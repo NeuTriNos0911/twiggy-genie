@@ -80,6 +80,14 @@ async function installStatefulBackendMock(page: Page, options: StatefulMockOptio
       "Kitchen cross-contamination cannot be fully excluded from catalogue data.",
   });
 
+  await page.route("**/api/auth/providers", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ google: { enabled: false } }),
+    });
+  });
+
   await page.route("**/api/auth/**", async (route) => {
     await route.fulfill({
       status: 200,
@@ -468,7 +476,11 @@ test.describe("Phase 6 Twiggy Genie Full-Stack Web UI E2E", () => {
   test("signup, login, and profile settings update end-to-end", async ({ page }) => {
     await installStatefulBackendMock(page);
 
+    await page.goto("/login");
+    await expect(page.getByTestId("google-sso-btn")).toBeVisible();
+
     await page.goto("/signup");
+    await expect(page.getByTestId("google-sso-btn")).toBeVisible();
     await page.getByLabel("Name").fill("Asha Verma");
     await page.getByLabel("Email").fill("asha@example.com");
     await page.getByLabel(/Password/).fill("StrongPassword123!");

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { AppNav } from "@/components/AppNav";
+import { GoogleSignInButton } from "@/components/GoogleSignInButton";
 
 const CITIES = ["Bengaluru", "Mumbai", "Delhi", "Hyderabad", "Chennai", "Pune"] as const;
 const DIETS = ["veg", "jain", "eggetarian", "nonveg"] as const;
@@ -78,129 +79,134 @@ export default function SignupPage() {
           </p>
         </div>
 
-        <form
-          onSubmit={handleSubmit}
-          className="flex flex-col gap-4 rounded-2xl border border-[#E6DCCB] bg-[#FFFDF9] p-6 shadow-xs"
-        >
-          <div className="grid gap-4 sm:grid-cols-2">
+        <div className="flex flex-col gap-4 rounded-2xl border border-[#E6DCCB] bg-[#FFFDF9] p-6 shadow-xs">
+          <GoogleSignInButton nextPath="/chat" />
+          <div className="flex items-center gap-3 text-xs text-[#78716C]">
+            <span className="h-px flex-1 bg-[#E6DCCB]" />
+            <span>or register with email</span>
+            <span className="h-px flex-1 bg-[#E6DCCB]" />
+          </div>
+          <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <label className="flex flex-col gap-1.5 text-sm font-semibold text-[#292524]">
+                Name
+                <input
+                  type="text"
+                  required
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder="Asha Verma"
+                  className="rounded-xl border border-[#D6CBB8] bg-white px-3.5 py-2 text-sm font-normal text-[#1C1917] focus:border-[#EA580C] focus:outline-none"
+                />
+              </label>
+              <label className="flex flex-col gap-1.5 text-sm font-semibold text-[#292524]">
+                Email
+                <input
+                  type="email"
+                  required
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="asha@example.com"
+                  className="rounded-xl border border-[#D6CBB8] bg-white px-3.5 py-2 text-sm font-normal text-[#1C1917] focus:border-[#EA580C] focus:outline-none"
+                />
+              </label>
+            </div>
+
             <label className="flex flex-col gap-1.5 text-sm font-semibold text-[#292524]">
-              Name
+              Password (min 8 chars)
+              <input
+                type="password"
+                required
+                minLength={8}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                className="rounded-xl border border-[#D6CBB8] bg-white px-3.5 py-2 text-sm font-normal text-[#1C1917] focus:border-[#EA580C] focus:outline-none"
+              />
+            </label>
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <label className="flex flex-col gap-1.5 text-sm font-semibold text-[#292524]">
+                City
+                <select
+                  value={city}
+                  onChange={(e) => setCity(e.target.value)}
+                  className="rounded-xl border border-[#D6CBB8] bg-white px-3.5 py-2 text-sm font-normal text-[#1C1917] focus:border-[#EA580C] focus:outline-none"
+                >
+                  {CITIES.map((c) => (
+                    <option key={c} value={c}>
+                      {c}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="flex flex-col gap-1.5 text-sm font-semibold text-[#292524]">
+                Diet
+                <select
+                  value={diet}
+                  onChange={(e) => setDiet(e.target.value)}
+                  className="rounded-xl border border-[#D6CBB8] bg-white px-3.5 py-2 text-sm font-normal text-[#1C1917] focus:border-[#EA580C] focus:outline-none"
+                >
+                  {DIETS.map((d) => (
+                    <option key={d} value={d}>
+                      {d}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+
+            <label className="flex flex-col gap-1.5 text-sm font-semibold text-[#292524]">
+              Delivery Address
               <input
                 type="text"
                 required
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="Asha Verma"
+                value={address}
+                onChange={(e) => setAddress(e.target.value)}
                 className="rounded-xl border border-[#D6CBB8] bg-white px-3.5 py-2 text-sm font-normal text-[#1C1917] focus:border-[#EA580C] focus:outline-none"
               />
             </label>
-            <label className="flex flex-col gap-1.5 text-sm font-semibold text-[#292524]">
-              Email
-              <input
-                type="email"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="asha@example.com"
-                className="rounded-xl border border-[#D6CBB8] bg-white px-3.5 py-2 text-sm font-normal text-[#1C1917] focus:border-[#EA580C] focus:outline-none"
-              />
-            </label>
-          </div>
 
-          <label className="flex flex-col gap-1.5 text-sm font-semibold text-[#292524]">
-            Password (min 8 chars)
-            <input
-              type="password"
-              required
-              minLength={8}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              className="rounded-xl border border-[#D6CBB8] bg-white px-3.5 py-2 text-sm font-normal text-[#1C1917] focus:border-[#EA580C] focus:outline-none"
-            />
-          </label>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <label className="flex flex-col gap-1.5 text-sm font-semibold text-[#292524]">
+                Allergens (comma separated)
+                <input
+                  type="text"
+                  value={allergensText}
+                  onChange={(e) => setAllergensText(e.target.value)}
+                  placeholder="peanut, dairy"
+                  className="rounded-xl border border-[#D6CBB8] bg-white px-3.5 py-2 text-sm font-normal text-[#1C1917] focus:border-[#EA580C] focus:outline-none"
+                />
+              </label>
+              <label className="flex flex-col gap-1.5 text-sm font-semibold text-[#292524]">
+                Default Budget (INR)
+                <input
+                  type="number"
+                  min={1}
+                  value={budget}
+                  onChange={(e) => setBudget(e.target.value)}
+                  className="rounded-xl border border-[#D6CBB8] bg-white px-3.5 py-2 text-sm font-normal text-[#1C1917] focus:border-[#EA580C] focus:outline-none"
+                />
+              </label>
+            </div>
 
-          <div className="grid gap-4 sm:grid-cols-2">
-            <label className="flex flex-col gap-1.5 text-sm font-semibold text-[#292524]">
-              City
-              <select
-                value={city}
-                onChange={(e) => setCity(e.target.value)}
-                className="rounded-xl border border-[#D6CBB8] bg-white px-3.5 py-2 text-sm font-normal text-[#1C1917] focus:border-[#EA580C] focus:outline-none"
+            {error && (
+              <p
+                role="alert"
+                className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-red-800"
               >
-                {CITIES.map((c) => (
-                  <option key={c} value={c}>
-                    {c}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="flex flex-col gap-1.5 text-sm font-semibold text-[#292524]">
-              Diet
-              <select
-                value={diet}
-                onChange={(e) => setDiet(e.target.value)}
-                className="rounded-xl border border-[#D6CBB8] bg-white px-3.5 py-2 text-sm font-normal text-[#1C1917] focus:border-[#EA580C] focus:outline-none"
-              >
-                {DIETS.map((d) => (
-                  <option key={d} value={d}>
-                    {d}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
+                {error}
+              </p>
+            )}
 
-          <label className="flex flex-col gap-1.5 text-sm font-semibold text-[#292524]">
-            Delivery Address
-            <input
-              type="text"
-              required
-              value={address}
-              onChange={(e) => setAddress(e.target.value)}
-              className="rounded-xl border border-[#D6CBB8] bg-white px-3.5 py-2 text-sm font-normal text-[#1C1917] focus:border-[#EA580C] focus:outline-none"
-            />
-          </label>
-
-          <div className="grid gap-4 sm:grid-cols-2">
-            <label className="flex flex-col gap-1.5 text-sm font-semibold text-[#292524]">
-              Allergens (comma separated)
-              <input
-                type="text"
-                value={allergensText}
-                onChange={(e) => setAllergensText(e.target.value)}
-                placeholder="peanut, dairy"
-                className="rounded-xl border border-[#D6CBB8] bg-white px-3.5 py-2 text-sm font-normal text-[#1C1917] focus:border-[#EA580C] focus:outline-none"
-              />
-            </label>
-            <label className="flex flex-col gap-1.5 text-sm font-semibold text-[#292524]">
-              Default Budget (INR)
-              <input
-                type="number"
-                min={1}
-                value={budget}
-                onChange={(e) => setBudget(e.target.value)}
-                className="rounded-xl border border-[#D6CBB8] bg-white px-3.5 py-2 text-sm font-normal text-[#1C1917] focus:border-[#EA580C] focus:outline-none"
-              />
-            </label>
-          </div>
-
-          {error && (
-            <p
-              role="alert"
-              className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-red-800"
+            <button
+              type="submit"
+              disabled={submitting}
+              className="rounded-xl bg-[#EA580C] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#C2410C] disabled:opacity-50"
             >
-              {error}
-            </p>
-          )}
-
-          <button
-            type="submit"
-            disabled={submitting}
-            className="rounded-xl bg-[#EA580C] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#C2410C] disabled:opacity-50"
-          >
-            {submitting ? "Creating account..." : "Create account"}
-          </button>
-        </form>
+              {submitting ? "Creating account..." : "Create account"}
+            </button>
+          </form>
+        </div>
 
         <p className="text-center text-sm text-[#57534E]">
           Already registered?{" "}

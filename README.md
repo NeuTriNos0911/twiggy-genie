@@ -156,3 +156,20 @@ Full schemas and client setup guides live in [MCP_CONTRACT.md](./MCP_CONTRACT.md
 | **B3 Group Ordering**            | Fully functional | Drizzle migration `drizzle/0002_spotty_stone_men.sql`, `src/services/group-orders.ts`, 8 `/api/groups/*` endpoints, and `/group` + `/group/[code]` UI. Enforces CSPRNG expiring links, host approval, per-participant diet/allergens, item ownership, optimistic version locking, host-only `> ₹2,000` checkout, and single-user confirmation isolation. Apply `npm run db:migrate` to Neon production DB on deploy. |
 | **B4 Time-of-Day Suggestions**   | Fully functional | `src/lib/meal-time.ts` maps local time (`breakfast`/`lunch`/`evening_snack`/`dinner`/`late_night`) to dataset cuisines and starter prompts in `/chat` and `/discover`. Does not invent weather or availability.                                                                                                                                                                                                      |
 | **G2 Preference Memory**         | Fully functional | `src/services/preferences.ts` + `GET /api/profile/preferences` aggregate authenticated non-cancelled orders only and revalidate live price (`priceChanged`/`lastPaidPriceInr`), `isOpen`, diet, and allergens on every read.                                                                                                                                                                                         |
+
+---
+
+## Google OAuth 2.0 / OIDC SSO & Live Production Setup
+
+Twiggy Genie includes **Continue with Google** (OAuth 2.0 + PKCE `S256` + HMAC-signed `state` cookie + JWKS-verified OIDC `id_token`) on `/login` and `/signup` with zero database migration required.
+
+1. In **Google Cloud Console → APIs & Services → Credentials → Create OAuth client ID (Web application)**:
+   - Authorized redirect URI: `https://twiggy-genie-nine-chi.vercel.app/api/auth/google/callback` (and `http://localhost:3000/api/auth/google/callback` for local dev).
+2. Add these environment variables in Vercel (and `.env.local`):
+   - `GOOGLE_CLIENT_ID`
+   - `GOOGLE_CLIENT_SECRET`
+   - `GOOGLE_GENERATIVE_AI_API_KEY` (to enable live Gemini responses in `/chat` and `npm run eval -- --mode live`)
+3. Run the live production Playwright audit (clicks every page/button and tests all 11 `/mcp` tools + guardrails):
+   ```bash
+   PLAYWRIGHT_CHANNEL=chrome PLAYWRIGHT_BASE_URL=https://twiggy-genie-nine-chi.vercel.app PLAYWRIGHT_LIVE_AUDIT=1 npx playwright test tests/e2e/live-production-audit.spec.ts
+   ```

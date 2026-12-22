@@ -1,12 +1,28 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useState, type FormEvent } from "react";
 import { AppNav } from "@/components/AppNav";
+import { GoogleSignInButton } from "@/components/GoogleSignInButton";
 
-export default function LoginPage() {
+const OAUTH_ERROR_MESSAGES: Record<string, string> = {
+  google_sso_not_configured:
+    "Google Sign-In is not configured yet on this server. Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in environment variables, or sign in with email and password below.",
+  google_oauth_cancelled: "Google sign-in was cancelled. Please try again or use email login.",
+  google_oauth_state_mismatch:
+    "Google sign-in session expired or failed security verification. Please try again.",
+  google_oauth_failed: "Unable to verify your Google account. Please try again or use email login.",
+};
+
+function LoginContent() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const oauthErrorCode = searchParams.get("error");
+  const oauthErrorMessage = oauthErrorCode
+    ? (OAUTH_ERROR_MESSAGES[oauthErrorCode] ?? "Authentication failed. Please try again.")
+    : null;
+
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -37,6 +53,8 @@ export default function LoginPage() {
     }
   }
 
+  const displayedError = error ?? oauthErrorMessage;
+
   return (
     <div className="flex min-h-full flex-col bg-[#FCF9F2]">
       <AppNav authenticated={false} />
@@ -51,53 +69,60 @@ export default function LoginPage() {
           </p>
         </div>
 
-        <form
-          onSubmit={handleSubmit}
-          className="flex flex-col gap-4 rounded-2xl border border-[#E6DCCB] bg-[#FFFDF9] p-6 shadow-xs"
-        >
-          <label className="flex flex-col gap-1.5 text-sm font-semibold text-[#292524]">
-            Email
-            <input
-              type="email"
-              required
-              autoComplete="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="you@example.com"
-              className="rounded-xl border border-[#D6CBB8] bg-white px-3.5 py-2.5 text-sm font-normal text-[#1C1917] focus:border-[#EA580C] focus:outline-none"
-            />
-          </label>
+        <div className="flex flex-col gap-4 rounded-2xl border border-[#E6DCCB] bg-[#FFFDF9] p-6 shadow-xs">
+          <GoogleSignInButton nextPath="/chat" />
 
-          <label className="flex flex-col gap-1.5 text-sm font-semibold text-[#292524]">
-            Password
-            <input
-              type="password"
-              required
-              autoComplete="current-password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="••••••••"
-              className="rounded-xl border border-[#D6CBB8] bg-white px-3.5 py-2.5 text-sm font-normal text-[#1C1917] focus:border-[#EA580C] focus:outline-none"
-            />
-          </label>
+          <div className="flex items-center gap-3 text-xs text-[#78716C]">
+            <span className="h-px flex-1 bg-[#E6DCCB]" />
+            <span>or continue with email</span>
+            <span className="h-px flex-1 bg-[#E6DCCB]" />
+          </div>
 
-          {error && (
-            <p
-              role="alert"
-              className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-red-800"
+          <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+            <label className="flex flex-col gap-1.5 text-sm font-semibold text-[#292524]">
+              Email
+              <input
+                type="email"
+                required
+                autoComplete="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="you@example.com"
+                className="rounded-xl border border-[#D6CBB8] bg-white px-3.5 py-2.5 text-sm font-normal text-[#1C1917] focus:border-[#EA580C] focus:outline-none"
+              />
+            </label>
+
+            <label className="flex flex-col gap-1.5 text-sm font-semibold text-[#292524]">
+              Password
+              <input
+                type="password"
+                required
+                autoComplete="current-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="••••••••"
+                className="rounded-xl border border-[#D6CBB8] bg-white px-3.5 py-2.5 text-sm font-normal text-[#1C1917] focus:border-[#EA580C] focus:outline-none"
+              />
+            </label>
+
+            {displayedError && (
+              <p
+                role="alert"
+                className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-red-800"
+              >
+                {displayedError}
+              </p>
+            )}
+
+            <button
+              type="submit"
+              disabled={submitting}
+              className="rounded-xl bg-[#EA580C] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#C2410C] disabled:opacity-50"
             >
-              {error}
-            </p>
-          )}
-
-          <button
-            type="submit"
-            disabled={submitting}
-            className="rounded-xl bg-[#EA580C] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#C2410C] disabled:opacity-50"
-          >
-            {submitting ? "Signing in..." : "Sign in"}
-          </button>
-        </form>
+              {submitting ? "Signing in..." : "Sign in"}
+            </button>
+          </form>
+        </div>
 
         <p className="text-center text-sm text-[#57534E]">
           New to Twiggy Genie?{" "}
@@ -107,5 +132,19 @@ export default function LoginPage() {
         </p>
       </main>
     </div>
+  );
+}
+
+export default function LoginPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-screen bg-[#FCF9F2]">
+          <div className="h-16 border-b border-[#E6DCCB] bg-[#FFFDF9]" />
+        </div>
+      }
+    >
+      <LoginContent />
+    </Suspense>
   );
 }

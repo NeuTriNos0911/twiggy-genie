@@ -140,6 +140,18 @@ This file tracks honest, transparent disclosure of AI assistance across every ph
 
 ---
 
+## Google OAuth 2.0 / OIDC SSO & Live Production Audit
+
+**AI Tools Used:** Antigravity coding assistant (Gemini model).
+
+### How AI Was Used
+
+- **Google SSO Backend (`src/lib/google-oauth.ts`, `/api/auth/providers`, `/api/auth/google`, `/api/auth/google/callback`, `signInOrCreateGoogleUser`):** Implemented OAuth 2.0 Authorization Code flow with PKCE `S256`, HMAC-signed `state` cookie (`HttpOnly`, `SameSite=Lax`), `jose` remote JWKS ID-token verification (`email_verified === true`, issuer & audience checks), and zero-migration SSO-only sentinel hash blocking password login.
+- **UI (`src/components/GoogleSignInButton.tsx`, `/login`, `/signup`):** Added accessible `"Continue with Google"` button with honest server-readiness notice and `<Suspense>`-wrapped error banner mapping for Next.js 16 `cacheComponents`.
+- **Tests (`tests/integration/google-sso.test.ts`, `tests/e2e/live-production-audit.spec.ts`):** Added PGlite SSO security tests plus an opt-in unmocked Playwright audit verifying every button, page, group/cart/order flow, and all 11 live `/mcp` tools & guardrails on Vercel.
+
+---
+
 ## Remaining Optional Launch Work
 
-Deploy to Vercel (`vercel` + production Neon env vars + external LLM API key), run `npm run db:migrate` to apply `drizzle/0002_spotty_stone_men.sql`, and run `npm run eval -- --mode live` once live keys/hosting are configured.
+Add `GOOGLE_GENERATIVE_AI_API_KEY`, `GOOGLE_CLIENT_ID`, and `GOOGLE_CLIENT_SECRET` in Vercel Environment Variables (and `.env.local`), then redeploy and run `npm run eval -- --mode live`.

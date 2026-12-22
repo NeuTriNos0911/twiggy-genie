@@ -881,3 +881,101 @@ export async function createEvalUserToken(
     profile,
   };
 }
+
+/**
+ * Signs in or provisions a non-eval account authenticated via verified Google OIDC ID token.
+ * Stores a non-scrypt sentinel `"sso:google:<sha256(sub)>"` in `password_hash` so password
+ * login can never authenticate an SSO-only user and no schema migration is required.
+ */
+export async function signInOrCreateGoogleUser(
+  input: { googleSub: string; email: string; name?: string },
+  options: AuthServiceOptions = {},
+): Promise<AuthSessionResult> {
+  const email = input.email.trim().toLowerCase();
+  const googleSub = input.googleSub.trim();
+  if (!email || !googleSub) {
+    throw new AuthServiceError("VALIDATION_ERROR", 400, "Verified Google email and sub required.");
+  }
+
+  const db = options.db ?? getDb();
+  const defaultCity: SupportedCity = "Bengaluru";
+  const cityMeta = getCityMetadata(defaultCity);
+  const displayName =
+    input.name && input.name.trim().length > 0
+      ? input.name.trim().slice(0, 120)
+      : (email.split("@")[0]?.slice(0, 120) ?? "Twiggy User");
+
+  const resolvedUserId = await db.transaction(async (tx) => {
+    const [existing] = await tx
+      .select({ id: users.id, isEval: users.isEval })
+      .from(users)
+      .where(and(eq(users.email, email), eq(users.isEval, false)))
+      .limit(1);
+
+    if (existing) {
+      return existing.id;
+    }
+
+    const [insertedUser] = await tx
+      .insert(users)
+      .values({
+        name: displayName,
+        email,
+        passwordHash: `sso:google:${sha256Hex(googleSub)}`,
+        isEval: false,
+      })
+      .returning({ id: users.id });
+
+    if (!insertedUser) {
+      throw new Error("Failed to insert Google SSO user.");
+    }
+
+    const [insertedAddress] = await tx
+      .insert(deliveryAddresses)
+      .values({
+        userId: insertedUser.id,
+        label: "Primary",
+        addressLine: cityMeta.defaultAddressLine,
+        city: defaultCity,
+        lat: cityMeta.lat,
+        lng: cityMeta.lng,
+        isDefault: true,
+      })
+      .returning({ id: deliveryAddresses.id });
+
+    if (!insertedAddress) {
+      throw new Error("Failed to insert default address for Google SSO user.");
+    }
+
+    await tx.insert(userProfiles).values({
+      userId: insertedUser.id,
+      diet: "veg",
+      allergens: [],
+      defaultBudgetPaise: null,
+      city: defaultCity,
+      defaultAddressId: insertedAddress.id,
+    });
+
+    return insertedUser.id;
+  });
+
+  const profile = await loadUserProfileDto(db, resolvedUserId);
+  if (!profile) {
+    throw new Error("Failed to load Google SSO user profile.");
+  }
+
+  const signed = await signAccessToken(
+    { userId: resolvedUserId, kind: "user" },
+    {
+      secret: options.jwtSecret,
+      ttlSeconds: options.jwtTtlSeconds,
+      now: options.now,
+    },
+  );
+
+  return {
+    token: signed.token,
+    expiresAt: signed.expiresAt.toISOString(),
+    user: profile,
+  };
+}
