@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { AppNav } from "@/components/AppNav";
 import { CartSidebar, type CartSidebarData } from "@/components/CartSidebar";
+import { getMealTimeContext, type MealTimeContext } from "@/lib/meal-time";
 
 interface DishResult {
   id: string;
@@ -73,6 +74,15 @@ export default function DiscoverPage() {
   const [conflictDishId, setConflictDishId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ type: "ok" | "err"; text: string } | null>(null);
   const [mobileCartOpen, setMobileCartOpen] = useState(false);
+  const [mealContext, setMealContext] = useState<MealTimeContext | null>(null);
+
+  useEffect(() => {
+    const rafId = window.requestAnimationFrame(() => {
+      const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "Asia/Kolkata";
+      setMealContext(getMealTimeContext(new Date(), tz));
+    });
+    return () => window.cancelAnimationFrame(rafId);
+  }, []);
 
   const fetchCart = useCallback(async () => {
     const res = await fetch("/api/cart");
@@ -238,6 +248,32 @@ export default function DiscoverPage() {
               Filtered automatically by your stored dietary preferences and allergen guardrails.
             </p>
           </div>
+
+          {mealContext && (
+            <div
+              data-testid="discover-meal-time-strip"
+              className="flex flex-wrap items-center gap-2 rounded-2xl border border-[#E6DCCB] bg-[#FFF8EE] px-4 py-2.5 text-xs"
+            >
+              <span className="font-semibold text-[#C2410C]">Good for {mealContext.label}:</span>
+              {mealContext.recommendedCuisines.map((c) => (
+                <button
+                  key={c}
+                  type="button"
+                  onClick={() => {
+                    setCuisine(c);
+                    setOffset(0);
+                  }}
+                  className={`rounded-full px-3 py-1 font-medium transition ${
+                    cuisine === c
+                      ? "bg-[#EA580C] text-white"
+                      : "border border-[#D6CBB8] bg-white text-[#292524] hover:bg-[#F5EFE3]"
+                  }`}
+                >
+                  {c}
+                </button>
+              ))}
+            </div>
+          )}
 
           <form
             onSubmit={handleFilterSubmit}

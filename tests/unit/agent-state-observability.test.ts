@@ -250,9 +250,42 @@ describe("Phase 4 Genie state machine, confirmation gate, provider & redaction",
     expect(c.spiceLevelMin).toBeUndefined();
     expect(c.spiceLevelMax).toBe(2);
 
-    // 03:00 UTC == 08:30 IST (Breakfast), 15:00 UTC == 20:30 IST (Dinner)
+    // 03:00 UTC == 08:30 IST (Breakfast), 06:30 UTC == 12:00 IST (Lunch), 11:30 UTC == 17:00 IST (Snack),
+    // 15:00 UTC == 20:30 IST (Dinner), 19:00 UTC == 00:30 IST (Late Night)
     expect(getTimeOfDayMealContext(new Date("2026-12-22T03:00:00.000Z")).period).toBe("breakfast");
+    expect(getTimeOfDayMealContext(new Date("2026-12-22T06:30:00.000Z")).period).toBe("lunch");
+    expect(getTimeOfDayMealContext(new Date("2026-12-22T11:30:00.000Z")).period).toBe(
+      "evening_snack",
+    );
     expect(getTimeOfDayMealContext(new Date("2026-12-22T15:00:00.000Z")).period).toBe("dinner");
+    expect(getTimeOfDayMealContext(new Date("2026-12-22T19:00:00.000Z")).period).toBe("late_night");
+
+    // Exact prompt Hinglish & Hindi examples
+    const h1 = updateConstraintsFromUserText(
+      { statedAllergens: [] },
+      "Bhai kuch spicy veg order karna hai, 300 ke andar.",
+    );
+    expect(h1.maxPrice).toBe(300);
+    expect(h1.spiceLevelMin).toBe(3);
+    expect(
+      classifyUserConfirmationIntent("Bhai kuch spicy veg order karna hai, 300 ke andar."),
+    ).toBe("neutral");
+
+    expect(classifyUserConfirmationIntent("Isko do kar do.")).toBe("neutral");
+
+    const h3 = updateConstraintsFromUserText({ statedAllergens: [] }, "Peanuts nahi hone chahiye.");
+    expect(h3.statedAllergens).toContain("peanuts");
+    expect(h3.statedAllergens).not.toContain("nuts");
+
+    const hAlias = updateConstraintsFromUserText(
+      { statedAllergens: [] },
+      "Moongfali nahi chahiye, aur kaju bhi avoid",
+    );
+    expect(hAlias.statedAllergens).toContain("peanut");
+
+    expect(classifyUserConfirmationIntent("Haan, order kar do.")).toBe("affirm");
+    expect(classifyUserConfirmationIntent("हाँ, ऑर्डर कर दो")).toBe("affirm");
+    expect(classifyUserConfirmationIntent("नहीं, रहने दो")).toBe("decline");
 
     const prompt = buildGenieSystemPrompt({
       profile: {
@@ -283,5 +316,6 @@ describe("Phase 4 Genie state machine, confirmation gate, provider & redaction",
     });
     expect(prompt).toContain("Evening / Dinner (IST)");
     expect(prompt).toContain("Past orders: 2 (avg ₹343)");
+    expect(prompt).toContain("Do not invent weather");
   });
 });

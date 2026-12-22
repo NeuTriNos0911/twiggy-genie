@@ -12,6 +12,7 @@ interface AppNavProps {
 const NAV_LINKS = [
   { href: "/chat", label: "Genie Chat" },
   { href: "/discover", label: "Discover" },
+  { href: "/group", label: "Group" },
   { href: "/orders", label: "Orders" },
   { href: "/profile", label: "Profile" },
 ];

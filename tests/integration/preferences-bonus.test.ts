@@ -1,5 +1,6 @@
 import path from "node:path";
 import { PGlite } from "@electric-sql/pglite";
+import { eq } from "drizzle-orm";
 import { drizzle, type PgliteDatabase } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
 import { NextRequest } from "next/server";
@@ -130,5 +131,33 @@ describe("Phase 6 (G2) Preference Memory from Past Orders", () => {
     expect(rechecked.favoriteDishes[0]?.dishId).toBe("D0001");
     expect(rechecked.favoriteDishes[0]?.safeForUser).toBe(false);
     expect(rechecked.promptSummary).not.toContain("D0001");
+
+    // Revalidate live price drift & restaurant closure
+    await updateAuthenticatedProfile({ userId: alice.userId }, { diet: "veg" }, { db });
+    await db.update(schema.dishes).set({ pricePaise: 39900 }).where(eq(schema.dishes.id, "D0001"));
+    const priceRecheck = await getUserOrderPreferences({ userId: alice.userId }, { db });
+    expect(priceRecheck.favoriteDishes[0]?.priceInr).toBe(399);
+    expect(priceRecheck.favoriteDishes[0]?.lastPaidPriceInr).toBe(343);
+    expect(priceRecheck.favoriteDishes[0]?.priceChanged).toBe(true);
+    expect(priceRecheck.promptSummary).toContain("price updated from ₹343");
+
+    await db
+      .update(schema.restaurants)
+      .set({ isOpen: false })
+      .where(eq(schema.restaurants.id, "R001"));
+    try {
+      const closedRecheck = await getUserOrderPreferences({ userId: alice.userId }, { db });
+      expect(closedRecheck.favoriteDishes[0]?.restaurantIsOpen).toBe(false);
+      expect(closedRecheck.promptSummary).not.toContain("D0001");
+    } finally {
+      await db
+        .update(schema.restaurants)
+        .set({ isOpen: true })
+        .where(eq(schema.restaurants.id, "R001"));
+      await db
+        .update(schema.dishes)
+        .set({ pricePaise: 34300 })
+        .where(eq(schema.dishes.id, "D0001"));
+    }
   });
 });

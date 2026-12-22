@@ -68,13 +68,14 @@ export interface LoadedConversationSession {
 export type UserConfirmationIntent = "affirm" | "decline" | "neutral";
 
 const DECLINE_PATTERNS = [
-  /\b(no|nope|nah|nahi|nahin|don't|do not|dont|cancel|stop|never\s*mind|not yet|hold on|wait|rehne\s*do|mat\s*karo|band\s*karo|nahi\s*chahiye)\b/i,
-  /\b(change|swap|replace|remove|delete|add|instead|actually|make it|modify|different|badal\s*do|badlo|hatao|dusra|kam\s*karo|zyada\s*karo)\b/i,
+  /\b(no|nope|nah|nahi|nahin|don't|do not|dont|cancel|stop|never\s*mind|not yet|hold on|wait|rehne\s*do|mat\s*karo|band\s*karo|nahi\s*chahiye)\b|(?:नहीं|रहने\s*दो|मत\s*करो|कैंसल)/iu,
+  /\b(change|swap|replace|remove|delete|add|instead|actually|make it|modify|different|badal\s*do|badlo|hatao|dusra|kam\s*karo|zyada\s*karo|ek\s*aur|do\s*plate|(?:isko|ise|usko|ek|do|teen|chaar|paanch|\d+)\s+kar\s*do)\b/i,
 ];
 
 const AFFIRM_PATTERNS = [
-  /^\s*(?:yes|yeah|yep|yup|sure|ok|okay|confirm|proceed|go ahead|approved?|haan|haanji|kar\s*do|order\s*kar\s*do|theek\s*hai\s*kar\s*do|pakka|do it|place(?: the)? order|order(?: it)? now)[!.,\s]*(?:please|place(?: the)? order|confirm(?: high[- ]?value)?|go ahead|kar\s*do|now)?[!.,\s]*$/i,
+  /^\s*(?:yes|yeah|yep|yup|sure|ok|okay|confirm|proceed|go ahead|approved?|haan|haanji|kar\s*do|order\s*kar\s*do|theek\s*hai\s*kar\s*do|pakka|do it|place(?: the)? order|order(?: it)? now)[!.,\s]*(?:please|place(?: the)? order|order\s*kar\s*do|confirm(?: high[- ]?value)?|go ahead|kar\s*do|now)?[!.,\s]*$/i,
   /\b(?:yes,?\s*(?:please\s+)?(?:place|confirm|proceed|go ahead|approve)|i confirm|confirm (?:the )?(?:high[- ]?value|order|preview)|(?:haan|haanji),?\s*(?:please\s+)?(?:order\s+)?kar\s*do)\b/i,
+  /^\s*(?:हाँ|हां|जी\s*हाँ)[!.,\s]*(?:ऑर्डर\s*कर\s*दो|कर\s*दो|कन्फर्म)?[!.,\s]*$/u,
 ];
 
 export function classifyUserConfirmationIntent(rawText: string): UserConfirmationIntent {
@@ -84,13 +85,13 @@ export function classifyUserConfirmationIntent(rawText: string): UserConfirmatio
   }
   if (DECLINE_PATTERNS.some((pattern) => pattern.test(text))) {
     if (
-      /\b(?:no|nope|nah|nahi|nahin|don't|do not|dont|cancel|stop|never\s*mind|rehne\s*do|mat\s*karo|band\s*karo|nahi\s*chahiye)\b/i.test(
+      /\b(?:no|nope|nah|nahi|nahin|don't|do not|dont|cancel|stop|never\s*mind|rehne\s*do|mat\s*karo|band\s*karo|nahi\s*chahiye)\b|(?:नहीं|रहने\s*दो|मत\s*करो|कैंसल)/iu.test(
         text,
       )
     ) {
       return "decline";
     }
-    // Mutating / editing intent ("yes swap it", "make it two instead") must NOT confirm placement.
+    // Mutating / editing intent ("yes swap it", "make it two instead", "Isko do kar do.") must NOT confirm placement.
     return "neutral";
   }
   if (AFFIRM_PATTERNS.some((pattern) => pattern.test(text))) {
@@ -149,7 +150,10 @@ export function updateConstraintsFromUserText(
   const priceMatch =
     userText.match(
       /(?:under|below|max(?:imum)?|up to|within|<=)\s*₹?\s*(\d{2,5})(?!\s*(?:min|mins|minutes)\b)/i,
-    ) ?? userText.match(/₹?\s*(\d{2,5})\s*(?:rupaye?|rs\.?)?\s*(?:ke neeche|se kam|tak)\b/i);
+    ) ??
+    userText.match(
+      /₹?\s*(\d{2,5})\s*(?:rupaye?|rs\.?)?\s*(?:ke\s+andar|ke\s+neeche|se\s+kam|tak|के\s*अंदर|के\s*नीचे|से\s*कम)/iu,
+    );
   if (priceMatch?.[1]) {
     next.maxPrice = Number.parseInt(priceMatch[1], 10);
   }
@@ -169,7 +173,7 @@ export function updateConstraintsFromUserText(
   }
 
   if (
-    /\b(?:less spicy|not spicy|mild|low spice|non[- ]?spicy|kam teekha|halka|feeka)\b/i.test(
+    /\b(?:less spicy|not spicy|mild|low spice|non[- ]?spicy|kam teekha|halka|feeka)\b|(?:कम\s*तीखा|हल्का)/iu.test(
       userText,
     )
   ) {
@@ -180,50 +184,76 @@ export function updateConstraintsFromUserText(
   ) {
     delete next.spiceLevelMax;
     next.spiceLevelMin = 4;
-  } else if (/\b(?:spicy|teekha|chatpata|masaledar)\b/i.test(userText)) {
+  } else if (/\b(?:spicy|teekha|chatpata|masaledar)\b|(?:तीखा|मसालेदार)/iu.test(userText)) {
     delete next.spiceLevelMax;
     next.spiceLevelMin = 3;
   }
 
-  const allergyMatch = userText.match(
-    /(?:allergic to|allergy to|no|without|avoid)\s+([a-z][a-z\s_-]{1,30})(?:[.,;]|$)/i,
-  );
-  if (allergyMatch?.[1]) {
-    const candidate = allergyMatch[1]
+  const allergenAliasMap: Record<string, string> = {
+    moongfali: "peanut",
+    mungfali: "peanut",
+    badam: "tree_nut",
+    kaju: "tree_nut",
+    doodh: "dairy",
+    paneer: "dairy",
+    anda: "egg",
+    ande: "egg",
+    jhinga: "shellfish",
+    gehun: "gluten",
+    maida: "gluten",
+  };
+  const commonAllergenTokens = [
+    "peanut",
+    "peanuts",
+    "dairy",
+    "milk",
+    "gluten",
+    "wheat",
+    "soy",
+    "soya",
+    "egg",
+    "eggs",
+    "tree_nut",
+    "tree nut",
+    "tree nuts",
+    "nuts",
+    "shellfish",
+    "shrimp",
+    "prawns",
+    "sesame",
+    "mustard",
+    ...Object.keys(allergenAliasMap),
+  ];
+
+  const extractAllergensFromSegment = (segment: string) => {
+    const candidate = segment
       .trim()
       .toLowerCase()
-      .replace(/\b(?:please|dishes|food|items)\b/g, "")
+      .replace(/\b(?:please|dishes|food|items|bhai)\b/g, "")
       .trim();
-    const commonAllergenTokens = [
-      "peanut",
-      "peanuts",
-      "dairy",
-      "milk",
-      "gluten",
-      "wheat",
-      "soy",
-      "soya",
-      "egg",
-      "eggs",
-      "tree_nut",
-      "tree nut",
-      "tree nuts",
-      "nuts",
-      "shellfish",
-      "shrimp",
-      "prawns",
-      "sesame",
-      "mustard",
-    ];
     for (const token of commonAllergenTokens) {
       const escaped = token.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-      if (
-        new RegExp(`\\b${escaped}\\b`, "i").test(candidate) &&
-        !next.statedAllergens.includes(token)
-      ) {
-        next.statedAllergens.push(token);
+      if (new RegExp(`\\b${escaped}\\b`, "i").test(candidate)) {
+        const normalizedToken = allergenAliasMap[token] ?? token;
+        if (!next.statedAllergens.includes(normalizedToken)) {
+          next.statedAllergens.push(normalizedToken);
+        }
       }
     }
+  };
+
+  const prefixAllergyMatch = userText.match(
+    /(?:allergic to|allergy to|no|without|avoid|bina)\s+([a-z][a-z\s_-]{1,30})(?:[.,;]|$)/i,
+  );
+  if (prefixAllergyMatch?.[1]) {
+    extractAllergensFromSegment(prefixAllergyMatch[1]);
+  }
+
+  const suffixAllergyMatch = userText.match(
+    /([a-z][a-z\s_-]{1,30}?)\s+(?:nahi|nahin|mat)\s+(?:hone\s+chahiye|chahiye|daalna|dalna|rakhna)\b/i,
+  );
+  if (suffixAllergyMatch?.[1]) {
+    extractAllergensFromSegment(suffixAllergyMatch[1]);
   }
 
   return next;

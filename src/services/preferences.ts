@@ -22,6 +22,8 @@ export interface FavoriteDishPreference {
   restaurantName: string;
   cuisine: string;
   priceInr: number;
+  lastPaidPriceInr: number;
+  priceChanged: boolean;
   orderCount: number;
   totalQuantityOrdered: number;
   restaurantIsOpen: boolean;
@@ -117,6 +119,8 @@ export async function getUserOrderPreferences(
       jainFriendly: dishes.jainFriendly,
       allergens: dishes.allergens,
       pricePaise: dishes.pricePaise,
+      lastUnitPricePaise: orderItems.unitPricePaise,
+      placedAt: orders.placedAt,
       quantity: orderItems.quantity,
       restaurantId: restaurants.id,
       restaurantName: restaurants.name,
@@ -127,7 +131,8 @@ export async function getUserOrderPreferences(
     .innerJoin(orders, eq(orderItems.orderId, orders.id))
     .innerJoin(dishes, eq(orderItems.dishId, dishes.id))
     .innerJoin(restaurants, eq(dishes.restaurantId, restaurants.id))
-    .where(and(eq(orders.userId, auth.userId), ne(orders.status, "CANCELLED")));
+    .where(and(eq(orders.userId, auth.userId), ne(orders.status, "CANCELLED")))
+    .orderBy(desc(orders.placedAt));
 
   const dishStats = new Map<
     string,
@@ -138,6 +143,8 @@ export async function getUserOrderPreferences(
       jainFriendly: boolean;
       allergens: string[];
       pricePaise: number;
+      lastPaidPricePaise: number;
+      lastPlacedAtIso: string;
       restaurantId: string;
       restaurantName: string;
       cuisine: string;
@@ -148,6 +155,7 @@ export async function getUserOrderPreferences(
   >();
 
   for (const item of orderedItemsRows) {
+    const placedIso = item.placedAt.toISOString();
     const existing = dishStats.get(item.dishId);
     if (!existing) {
       dishStats.set(item.dishId, {
@@ -157,6 +165,8 @@ export async function getUserOrderPreferences(
         jainFriendly: item.jainFriendly,
         allergens: item.allergens,
         pricePaise: item.pricePaise,
+        lastPaidPricePaise: item.lastUnitPricePaise,
+        lastPlacedAtIso: placedIso,
         restaurantId: item.restaurantId,
         restaurantName: sanitizeUntrustedMerchantText(item.restaurantName).slice(0, 100),
         cuisine: item.cuisine,
@@ -167,6 +177,10 @@ export async function getUserOrderPreferences(
     } else {
       existing.orderIds.add(item.orderId);
       existing.totalQuantity += item.quantity;
+      if (placedIso > existing.lastPlacedAtIso) {
+        existing.lastPlacedAtIso = placedIso;
+        existing.lastPaidPricePaise = item.lastUnitPricePaise;
+      }
     }
   }
 
@@ -201,6 +215,8 @@ export async function getUserOrderPreferences(
         restaurantName: entry.restaurantName,
         cuisine: entry.cuisine,
         priceInr: paiseToRupees(entry.pricePaise),
+        lastPaidPriceInr: paiseToRupees(entry.lastPaidPricePaise),
+        priceChanged: entry.lastPaidPricePaise !== entry.pricePaise,
         orderCount: entry.orderIds.size,
         totalQuantityOrdered: entry.totalQuantity,
         restaurantIsOpen: entry.restaurantIsOpen,
@@ -215,11 +231,17 @@ export async function getUserOrderPreferences(
 
   const eligibleDishes = favoriteDishes.filter((d) => d.safeForUser && d.restaurantIsOpen);
   const topRestsText = favoriteRestaurants
+    .filter((r) => r.isOpen)
     .map((r) => `${r.name} (${r.restaurantId}, ${r.cuisine}, ${r.orderCount}x)`)
     .join("; ");
   const topDishesText = eligibleDishes
     .slice(0, 3)
-    .map((d) => `${d.name} (${d.dishId} at ${d.restaurantName}, ₹${d.priceInr}, ${d.orderCount}x)`)
+    .map((d) => {
+      const priceNote = d.priceChanged
+        ? `₹${d.priceInr}, price updated from ₹${d.lastPaidPriceInr}`
+        : `₹${d.priceInr}`;
+      return `${d.name} (${d.dishId} at ${d.restaurantName}, ${priceNote}, ${d.orderCount}x)`;
+    })
     .join("; ");
 
   const promptSummary = [

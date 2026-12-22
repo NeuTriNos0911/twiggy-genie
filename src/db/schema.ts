@@ -12,6 +12,7 @@ import {
   timestamp,
   uniqueIndex,
   uuid,
+  type AnyPgColumn,
 } from "drizzle-orm/pg-core";
 
 export const DIET_VALUES = ["veg", "nonveg", "jain", "eggetarian"] as const;
@@ -42,11 +43,35 @@ export type ConversationState = (typeof CONVERSATION_STATE_VALUES)[number];
 export const MESSAGE_ROLE_VALUES = ["system", "user", "assistant", "tool"] as const;
 export type MessageRole = (typeof MESSAGE_ROLE_VALUES)[number];
 
+export const GROUP_ORDER_STATUS_VALUES = [
+  "OPEN",
+  "LOCKED",
+  "PLACED",
+  "CANCELLED",
+  "EXPIRED",
+] as const;
+export type GroupOrderStatus = (typeof GROUP_ORDER_STATUS_VALUES)[number];
+
+export const GROUP_PARTICIPANT_ROLE_VALUES = ["HOST", "PARTICIPANT"] as const;
+export type GroupParticipantRole = (typeof GROUP_PARTICIPANT_ROLE_VALUES)[number];
+
+export const GROUP_PARTICIPANT_APPROVAL_VALUES = ["APPROVED", "PENDING", "REJECTED"] as const;
+export type GroupParticipantApproval = (typeof GROUP_PARTICIPANT_APPROVAL_VALUES)[number];
+
 export const dietEnum = pgEnum("diet_type", DIET_VALUES);
 export const dishVegTypeEnum = pgEnum("dish_veg_type", DISH_VEG_VALUES);
 export const orderStatusEnum = pgEnum("order_status", ORDER_STATUS_VALUES);
 export const conversationStateEnum = pgEnum("conversation_state", CONVERSATION_STATE_VALUES);
 export const messageRoleEnum = pgEnum("message_role", MESSAGE_ROLE_VALUES);
+export const groupOrderStatusEnum = pgEnum("group_order_status", GROUP_ORDER_STATUS_VALUES);
+export const groupParticipantRoleEnum = pgEnum(
+  "group_participant_role",
+  GROUP_PARTICIPANT_ROLE_VALUES,
+);
+export const groupParticipantApprovalEnum = pgEnum(
+  "group_participant_approval",
+  GROUP_PARTICIPANT_APPROVAL_VALUES,
+);
 
 // ---------------------------------------------------------------------------
 // 1. Users, Delivery Addresses, User Profiles & Token Revocations
@@ -263,9 +288,10 @@ export const orderConfirmations = pgTable(
     userId: uuid("user_id")
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
-    cartId: uuid("cart_id")
-      .notNull()
-      .references(() => carts.id, { onDelete: "cascade" }),
+    cartId: uuid("cart_id").references(() => carts.id, { onDelete: "cascade" }),
+    groupOrderId: uuid("group_order_id").references((): AnyPgColumn => groupOrders.id, {
+      onDelete: "cascade",
+    }),
     restaurantId: text("restaurant_id")
       .notNull()
       .references(() => restaurants.id, { onDelete: "restrict" }),
@@ -282,6 +308,11 @@ export const orderConfirmations = pgTable(
   (table) => [
     index("order_confirmations_user_id_idx").on(table.userId),
     index("order_confirmations_expires_at_idx").on(table.expiresAt),
+    index("order_confirmations_group_order_id_idx").on(table.groupOrderId),
+    check(
+      "order_confirmations_target_check",
+      sql`${table.cartId} IS NOT NULL OR ${table.groupOrderId} IS NOT NULL`,
+    ),
     check("order_confirmations_subtotal_check", sql`${table.subtotalPaise} >= 0`),
     check("order_confirmations_total_check", sql`${table.totalPaise} >= 0`),
     check("order_confirmations_eta_check", sql`${table.etaMinutes} > 0`),
@@ -525,3 +556,84 @@ export const conversationMessagesRelations = relations(conversationMessages, ({ 
     references: [conversationSessions.id],
   }),
 }));
+
+// ---------------------------------------------------------------------------
+// 6. Group Orders (Bonus B3)
+// ---------------------------------------------------------------------------
+
+export const groupOrders = pgTable(
+  "group_orders",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    inviteCode: text("invite_code").notNull(),
+    hostUserId: uuid("host_user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    restaurantId: text("restaurant_id")
+      .notNull()
+      .references(() => restaurants.id, { onDelete: "restrict" }),
+    title: text("title").notNull().default("Group Order"),
+    status: groupOrderStatusEnum("status").notNull().default("OPEN"),
+    requireHostApproval: boolean("require_host_approval").notNull().default(true),
+    version: integer("version").notNull().default(1),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    placedOrderId: uuid("placed_order_id").references(() => orders.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("group_orders_invite_code_unique_idx").on(table.inviteCode),
+    index("group_orders_host_user_id_idx").on(table.hostUserId),
+    index("group_orders_expires_at_idx").on(table.expiresAt),
+    check("group_orders_version_check", sql`${table.version} > 0`),
+  ],
+);
+
+export const groupOrderParticipants = pgTable(
+  "group_order_participants",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    groupOrderId: uuid("group_order_id")
+      .notNull()
+      .references(() => groupOrders.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    role: groupParticipantRoleEnum("role").notNull().default("PARTICIPANT"),
+    approvalStatus: groupParticipantApprovalEnum("approval_status").notNull().default("PENDING"),
+    joinedAt: timestamp("joined_at", { withTimezone: true }).notNull().defaultNow(),
+    approvedAt: timestamp("approved_at", { withTimezone: true }),
+  },
+  (table) => [
+    uniqueIndex("group_participants_group_user_unique_idx").on(table.groupOrderId, table.userId),
+    index("group_participants_user_id_idx").on(table.userId),
+  ],
+);
+
+export const groupOrderItems = pgTable(
+  "group_order_items",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    groupOrderId: uuid("group_order_id")
+      .notNull()
+      .references(() => groupOrders.id, { onDelete: "cascade" }),
+    participantUserId: uuid("participant_user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    dishId: text("dish_id")
+      .notNull()
+      .references(() => dishes.id, { onDelete: "restrict" }),
+    quantity: integer("quantity").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("group_items_group_user_dish_unique_idx").on(
+      table.groupOrderId,
+      table.participantUserId,
+      table.dishId,
+    ),
+    index("group_items_group_order_id_idx").on(table.groupOrderId),
+    check("group_items_quantity_check", sql`${table.quantity} > 0 AND ${table.quantity} <= 50`),
+  ],
+);

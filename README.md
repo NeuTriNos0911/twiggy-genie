@@ -109,8 +109,8 @@ Full schemas and client setup guides live in [MCP_CONTRACT.md](./MCP_CONTRACT.md
 ### Actual Observed Results
 
 - **Hidden-Test-Style Adversarial `/mcp` Security Suite ([`eval-results/latest-report.md`](./eval-results/latest-report.md)):** **23/23 (100%)** passed against PGlite PostgreSQL (`120` restaurants, `3,000` dishes) and `@modelcontextprotocol/client` over `/mcp` (`0` deterministic safety violations across unauthenticated/invalid/expired JWTs, diet conflicts, allergen aliases, malformed quantities, budget boundaries, >₹2,000 confirmation, concurrent `place_order` replay, expired/tampered/cross-user confirmations, invalid `CANNOT_CANCEL_STAGE` transitions, cross-user cart/order isolation, and all **8** prompt-injected merchant descriptions `R007, R023, R041, R058, R077, R096, R111, R118`).
-- **Playwright Browser E2E (`tests/e2e/twiggy-genie.spec.ts`):** **5/5** passed in headless Google Chrome against `next start`.
-- **Unit & PGlite Integration Suite:** **15/15** Vitest test files, **78/78** tests passed (including `tests/integration/eval-harness.test.ts` multi-turn `POST /api/eval/token` + `/mcp` confirmation & provider failure tests).
+- **Playwright Browser E2E (`tests/e2e/twiggy-genie.spec.ts`):** **7/7** passed in headless Google Chrome against `next start` (including voice STT/TTS/permission/unsupported fallback, meal-time banner, and group ordering UI).
+- **Unit & PGlite Integration Suite:** **16/16** Vitest test files, **80/80** tests passed (including `tests/integration/eval-harness.test.ts`, `tests/integration/preferences-bonus.test.ts`, and `tests/integration/group-orders.test.ts`).
 - **Dataset Intent Evaluation (`data/twiggy_genie_v1/intents.json`):** `0/0` live LLM intents executed (`40` skipped) because no external LLM provider API key is configured in the environment. No metrics are fabricated; `src/eval/report.ts` explicitly discloses pricing assumptions and reports cost as `unavailable` when usage or pricing is absent.
 
 ### Known Dataset Limitations & Inconsistencies
@@ -133,12 +133,26 @@ Full schemas and client setup guides live in [MCP_CONTRACT.md](./MCP_CONTRACT.md
 
 ## Web Application Routes
 
-| Route               | Purpose                                                                                                            |
-| ------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| `/`                 | Twiggy Genie warm cream/orange showcase (`AppNav`), CTAs, and interactive architecture overview                    |
-| `/login`, `/signup` | Session cookie + JWT Bearer authentication flows                                                                   |
-| `/profile`          | Name, city, delivery address, coordinates, dietary policy, allergens, and default budget settings                  |
-| `/discover`         | Restaurant & dish search with cuisine/budget/spice/open filters, pagination, `+ Add` cart & single-restaurant swap |
-| `/chat`             | Desktop 3-column / mobile drawer workspace: history, starter prompts, redacted MCP traces, cards, live cart        |
-| `/orders`           | Order history with lifecycle badges, cancellation for `PLACED`/`ACCEPTED`, and links to live tracking              |
-| `/orders/[id]`      | Live order tracker subscribing to `GET /api/orders/[id]/stream` (SSE) with reconnect & 4s polling fallback         |
+| Route               | Purpose                                                                                                           |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `/`                 | Twiggy Genie warm cream/orange showcase (`AppNav`), CTAs, and interactive architecture overview                   |
+| `/login`, `/signup` | Session cookie + JWT Bearer authentication flows                                                                  |
+| `/profile`          | Name, city, delivery address, coordinates, dietary policy, allergens, and default budget settings                 |
+| `/discover`         | Restaurant & dish search with cuisine/budget/spice/open filters, meal-time cuisine chips, `+ Add` cart & swap     |
+| `/chat`             | Desktop 3-column / mobile drawer workspace: history, voice controls, meal-time tips, `"Your Usual"`, live cart    |
+| `/group`            | Create expiring group ordering invite links or join existing hosted/invited group orders                          |
+| `/group/[code]`     | Collaborative group cart: host approval, per-participant diet/allergen enforcement, ownership, host-only checkout |
+| `/orders`           | Order history with lifecycle badges, cancellation for `PLACED`/`ACCEPTED`, and links to live tracking             |
+| `/orders/[id]`      | Live order tracker subscribing to `GET /api/orders/[id]/stream` (SSE) with reconnect & 4s polling fallback        |
+
+---
+
+## Bonus Features Status Matrix
+
+| Feature                          | Status           | Details & Limitations                                                                                                                                                                                                                                                                                                                                                                                                |
+| -------------------------------- | ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **B1 Voice Ordering (STT/TTS)**  | Fully functional | Uses browser Web Speech API (`en-IN` / `hi-IN`), mic permission checks, visible editable transcript, start/stop controls, TTS toggle, and text fallback (`SpeechRecognition` availability varies by browser). Never bypasses confirmation or `> ₹2,000` checks.                                                                                                                                                      |
+| **B2 Hindi / Hinglish Ordering** | Fully functional | Parses Hindi/Hinglish price (`300 ke andar`), spice, suffix allergens (`Peanuts nahi hone chahiye`, `moongfali`), quantity edits (`Isko do kar do` stays non-confirming), declines (`rehne do`/`नहीं`), and confirmations (`Haan, order kar do`/`हाँ, ऑर्डर कर दो`) with identical deterministic guardrails.                                                                                                            |
+| **B3 Group Ordering**            | Fully functional | Drizzle migration `drizzle/0002_spotty_stone_men.sql`, `src/services/group-orders.ts`, 8 `/api/groups/*` endpoints, and `/group` + `/group/[code]` UI. Enforces CSPRNG expiring links, host approval, per-participant diet/allergens, item ownership, optimistic version locking, host-only `> ₹2,000` checkout, and single-user confirmation isolation. Apply `npm run db:migrate` to Neon production DB on deploy. |
+| **B4 Time-of-Day Suggestions**   | Fully functional | `src/lib/meal-time.ts` maps local time (`breakfast`/`lunch`/`evening_snack`/`dinner`/`late_night`) to dataset cuisines and starter prompts in `/chat` and `/discover`. Does not invent weather or availability.                                                                                                                                                                                                      |
+| **G2 Preference Memory**         | Fully functional | `src/services/preferences.ts` + `GET /api/profile/preferences` aggregate authenticated non-cancelled orders only and revalidate live price (`priceChanged`/`lastPaidPriceInr`), `isOpen`, diet, and allergens on every read.                                                                                                                                                                                         |

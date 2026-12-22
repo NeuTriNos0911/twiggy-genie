@@ -91,10 +91,10 @@ Enforced in shared domain code (not solely via system prompt):
 
 ### Bonus (+30 pts, strictly after M1–M6 pass)
 
-- **B1** — Voice ordering (speech in and speech out).
-- **B2** — Hinglish natural-language understanding and replies.
-- **B3** — Group orders with shared links allowing friends to add items.
-- **B4** — Time-of-day or weather-aware recommendations.
+- **B1** — Voice ordering (speech in and speech out) — **Implemented** (`src/components/VoiceControls.tsx` using Web Speech API with permission handling, visible transcript, `en-IN`/`hi-IN`, start/stop controls, and text fallback).
+- **B2** — Hinglish natural-language understanding and replies — **Implemented** (Hindi, English, and Hinglish parsing in `src/agent/state.ts` & `src/agent/prompt.ts` under identical deterministic guardrails).
+- **B3** — Group orders with shared links allowing friends to add items — **Implemented** (`drizzle/0002_spotty_stone_men.sql`, `src/services/group-orders.ts`, `/api/groups/*`, `/group` & `/group/[code]` with host approval, ownership, per-participant safety checks, optimistic locking, and host-only confirmation).
+- **B4** — Time-of-day or weather-aware recommendations — **Implemented (Time-of-day only; no invented weather)** (`src/lib/meal-time.ts` surfaced in Genie prompt, `/chat`, and `/discover`).
 
 ---
 

@@ -555,4 +555,264 @@ test.describe("Phase 6 Twiggy Genie Full-Stack Web UI E2E", () => {
     ).toBeVisible();
     await expect(page.getByRole("button", { name: "Retry" }).first()).toBeVisible();
   });
+
+  test("supports voice transcription, permission error, unsupported fallback, and meal-time banner", async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      class MockSpeechRecognition {
+        lang = "en-IN";
+        continuous = false;
+        interimResults = true;
+        onresult: ((e: unknown) => void) | null = null;
+        onerror: ((e: unknown) => void) | null = null;
+        onend: (() => void) | null = null;
+        start() {
+          const mode = (window as unknown as { __mockSpeechMode?: string }).__mockSpeechMode;
+          setTimeout(() => {
+            if (mode === "deny") {
+              this.onerror?.({ error: "not-allowed" });
+              this.onend?.();
+              return;
+            }
+            this.onresult?.({
+              resultIndex: 0,
+              results: Object.assign(
+                [
+                  Object.assign([{ transcript: "Haan, order kar do" }], {
+                    isFinal: true,
+                    length: 1,
+                  }),
+                ],
+                { length: 1 },
+              ),
+            });
+            this.onend?.();
+          }, 50);
+        }
+        stop() {
+          this.onend?.();
+        }
+        abort() {
+          this.onend?.();
+        }
+      }
+      (window as unknown as { SpeechRecognition?: unknown }).SpeechRecognition =
+        MockSpeechRecognition;
+    });
+
+    await installStatefulBackendMock(page);
+    await page.goto("/chat");
+
+    await expect(page.getByTestId("meal-time-banner")).toBeVisible();
+    await page.getByTestId("voice-lang-select").selectOption("hi-IN");
+    await page.getByTestId("voice-toggle-btn").click();
+    await expect(page.getByTestId("voice-transcript-banner")).toContainText("Haan, order kar do");
+    await expect(page.getByLabel("Message Genie")).toHaveValue("Haan, order kar do");
+
+    // Permission denied error
+    await page.evaluate(() => {
+      (window as unknown as { __mockSpeechMode?: string }).__mockSpeechMode = "deny";
+    });
+    await page.getByTestId("voice-toggle-btn").click();
+    await expect(page.getByTestId("voice-error-notice")).toContainText("permission denied");
+
+    // Unsupported browser fallback
+    await page.addInitScript(() => {
+      delete (window as unknown as { SpeechRecognition?: unknown }).SpeechRecognition;
+      delete (window as unknown as { webkitSpeechRecognition?: unknown }).webkitSpeechRecognition;
+    });
+    await page.reload();
+    await expect(page.getByTestId("voice-unsupported-notice")).toBeVisible();
+  });
+
+  test("group ordering UI lets host approve participant, add dish, preview, and explicitly confirm", async ({
+    page,
+  }) => {
+    await installStatefulBackendMock(page);
+
+    const groupState = {
+      id: "grp-e2e-1",
+      inviteCode: "invite-e2e-code-1234567890",
+      title: "Team Dinner",
+      status: "OPEN",
+      requireHostApproval: true,
+      version: 1,
+      expiresAt: new Date(Date.now() + 3600_000).toISOString(),
+      isExpired: false,
+      isHost: true,
+      myApprovalStatus: "APPROVED",
+      placedOrderId: null,
+      restaurant: {
+        id: "R001",
+        name: "Chaat Hub 1",
+        city: "Bengaluru",
+        cuisine: "South Indian",
+        isOpen: true,
+      },
+      participants: [
+        {
+          userId: "u-host",
+          name: "Host User",
+          role: "HOST",
+          approvalStatus: "APPROVED",
+          joinedAt: new Date().toISOString(),
+          approvedAt: new Date().toISOString(),
+        },
+        {
+          userId: "u-friend",
+          name: "Friend User",
+          role: "PARTICIPANT",
+          approvalStatus: "PENDING",
+          joinedAt: new Date().toISOString(),
+          approvedAt: null,
+        },
+      ],
+      items: [] as Array<{
+        id: string;
+        dishId: string;
+        name: string;
+        vegType: string;
+        jainFriendly: boolean;
+        allergens: string[];
+        participantUserId: string;
+        participantName: string;
+        quantity: number;
+        unitPriceInr: number;
+        lineTotalInr: number;
+        canRemove: boolean;
+      }>,
+      totalQuantity: 0,
+      subtotalInr: 0,
+      totalInr: 0,
+      etaMinutes: null as number | null,
+      exceedsHighValueThreshold: false,
+      crossContaminationDisclaimer: "Allergen filtering checks declared dataset ingredient tags.",
+    };
+
+    await page.route(/\/api\/restaurants\/R001\/menu$/, async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          dishes: [
+            {
+              id: "D0001",
+              name: "Masala Dosa",
+              vegType: "veg",
+              jainFriendly: false,
+              spiceLevel: 3,
+              allergens: [],
+              priceInr: 343,
+              safeForUser: true,
+              blockedReasons: [],
+            },
+          ],
+        }),
+      });
+    });
+
+    await page.route(/\/api\/groups\/[^/]+\/participants\/[^/]+$/, async (route) => {
+      groupState.participants[1]!.approvalStatus = "APPROVED";
+      groupState.participants[1]!.approvedAt = new Date().toISOString();
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ group: groupState }),
+      });
+    });
+
+    await page.route(/\/api\/groups\/[^/]+\/items$/, async (route) => {
+      groupState.version += 1;
+      groupState.items = [
+        {
+          id: "gi-1",
+          dishId: "D0001",
+          name: "Masala Dosa",
+          vegType: "veg",
+          jainFriendly: false,
+          allergens: [],
+          participantUserId: "u-host",
+          participantName: "Host User",
+          quantity: 1,
+          unitPriceInr: 343,
+          lineTotalInr: 343,
+          canRemove: true,
+        },
+      ];
+      groupState.totalQuantity = 1;
+      groupState.subtotalInr = 343;
+      groupState.totalInr = 343;
+      groupState.etaMinutes = 25;
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ group: groupState }),
+      });
+    });
+
+    await page.route(/\/api\/groups\/[^/]+\/preview$/, async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          preview: {
+            confirmationId: "grp-conf-1",
+            groupOrderId: groupState.id,
+            inviteCode: groupState.inviteCode,
+            groupVersion: groupState.version,
+            expiresAt: new Date(Date.now() + 300_000).toISOString(),
+            restaurant: { id: "R001", name: "Chaat Hub 1", city: "Bengaluru", isOpen: true },
+            deliveryAddress: "MG Road, Bengaluru",
+            items: [
+              {
+                dishId: "D0001",
+                name: "Masala Dosa",
+                quantity: 1,
+                unitPriceInr: 343,
+                lineTotalInr: 343,
+              },
+            ],
+            subtotalInr: 343,
+            totalInr: 343,
+            etaMinutes: 25,
+            defaultBudgetInr: 500,
+            orderBudgetInr: null,
+            requiresDefaultBudgetConfirmation: false,
+            requiresHighValueConfirmation: false,
+            crossContaminationDisclaimer: groupState.crossContaminationDisclaimer,
+          },
+        }),
+      });
+    });
+
+    await page.route(/\/api\/groups\/[^/]+\/place$/, async (route) => {
+      await route.fulfill({
+        status: 201,
+        contentType: "application/json",
+        body: JSON.stringify({
+          order: { orderId: "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee", status: "PLACED" },
+        }),
+      });
+    });
+
+    await page.route(/\/api\/groups\/[^/?]+$/, async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ group: groupState }),
+      });
+    });
+
+    await page.goto(`/group/${groupState.inviteCode}`);
+    await expect(page.getByText("Team Dinner")).toBeVisible();
+    await page.getByRole("button", { name: "Approve" }).click();
+    await expect(page.getByText("Participant marked APPROVED.")).toBeVisible();
+    await page.getByRole("button", { name: "+ Add" }).click();
+    await expect(page.getByText("1x Masala Dosa")).toBeVisible();
+    await page.getByRole("button", { name: "Preview Group Order" }).click();
+    await expect(page.getByTestId("group-confirmation-card")).toBeVisible();
+    await page.getByRole("button", { name: "Confirm & Place" }).click();
+    await page.waitForURL("**/orders/aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee");
+  });
 });

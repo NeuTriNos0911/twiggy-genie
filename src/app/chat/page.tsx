@@ -4,7 +4,7 @@ import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport, isToolUIPart } from "ai";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { AppNav } from "@/components/AppNav";
 import { CartSidebar, type CartSidebarData } from "@/components/CartSidebar";
 import {
@@ -16,6 +16,12 @@ import {
   OrderConfirmationCard,
   type OrderPreviewSnapshot,
 } from "@/components/OrderConfirmationCard";
+import {
+  VoiceControls,
+  stripMarkdownForSpeech,
+  type VoiceLanguage,
+} from "@/components/VoiceControls";
+import { getMealTimeContext, type MealTimeContext } from "@/lib/meal-time";
 
 interface OrderPanelItem {
   orderId: string;
@@ -31,6 +37,8 @@ interface FavoriteDishShortcut {
   name: string;
   restaurantName: string;
   priceInr: number;
+  lastPaidPriceInr?: number;
+  priceChanged?: boolean;
   orderCount: number;
   safeForUser: boolean;
   restaurantIsOpen: boolean;
@@ -85,6 +93,31 @@ export default function ChatPage() {
   const [authChecked, setAuthChecked] = useState(false);
   const [mobileCartOpen, setMobileCartOpen] = useState(false);
   const [mobileHistoryOpen, setMobileHistoryOpen] = useState(false);
+  const [voiceLanguage, setVoiceLanguage] = useState<VoiceLanguage>("en-IN");
+  const [autoSpeak, setAutoSpeak] = useState(false);
+  const [speaking, setSpeaking] = useState(false);
+  const [mealContext, setMealContext] = useState<MealTimeContext | null>(null);
+  const lastSpokenMessageIdRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    const rafId = window.requestAnimationFrame(() => {
+      const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "Asia/Kolkata";
+      setMealContext(getMealTimeContext(new Date(), tz));
+    });
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      if (typeof window !== "undefined" && "speechSynthesis" in window) {
+        window.speechSynthesis.cancel();
+      }
+    };
+  }, []);
+
+  const stopSpeaking = useCallback(() => {
+    if (typeof window !== "undefined" && "speechSynthesis" in window) {
+      window.speechSynthesis.cancel();
+    }
+    setSpeaking(false);
+  }, []);
 
   const refreshSidebar = useCallback(async () => {
     try {
@@ -287,6 +320,42 @@ export default function ChatPage() {
 
   const isBusy = status === "submitted" || status === "streaming";
 
+  useEffect(() => {
+    if (!autoSpeak || status !== "ready" || messages.length === 0) {
+      return;
+    }
+    if (typeof window === "undefined" || !("speechSynthesis" in window)) {
+      return;
+    }
+    const latestAssistant = [...messages].reverse().find((m) => m.role === "assistant");
+    if (!latestAssistant || lastSpokenMessageIdRef.current === latestAssistant.id) {
+      return;
+    }
+    const text = latestAssistant.parts
+      .filter((p): p is { type: "text"; text: string } => p.type === "text" && Boolean(p.text))
+      .map((p) => p.text)
+      .join(" ");
+    const cleaned = stripMarkdownForSpeech(text);
+    if (!cleaned) {
+      return;
+    }
+    lastSpokenMessageIdRef.current = latestAssistant.id;
+    window.speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(cleaned);
+    utterance.lang = voiceLanguage;
+    utterance.onstart = () => setSpeaking(true);
+    utterance.onend = () => setSpeaking(false);
+    utterance.onerror = () => setSpeaking(false);
+    window.speechSynthesis.speak(utterance);
+  }, [autoSpeak, status, messages, voiceLanguage]);
+
+  const displayedStarterPrompts = useMemo(() => {
+    if (!mealContext) {
+      return STARTER_PROMPTS;
+    }
+    return [...new Set([...mealContext.starterPrompts, ...STARTER_PROMPTS])].slice(0, 4);
+  }, [mealContext]);
+
   async function submitPrompt(text: string) {
     const trimmed = text.trim();
     if (!trimmed || isBusy) return;
@@ -461,6 +530,19 @@ export default function ChatPage() {
             )}
           </div>
 
+          {mealContext && (
+            <div
+              data-testid="meal-time-banner"
+              className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E6DCCB] bg-[#FFF8EE] px-4 py-1.5 text-[11px] text-[#57534E]"
+            >
+              <span>
+                <strong className="text-[#C2410C]">{mealContext.label}</strong> ·{" "}
+                {mealContext.suggestionHint}
+              </span>
+              <span className="font-mono text-[10px] text-[#78716C]">Local time</span>
+            </div>
+          )}
+
           {activeOrder && (
             <div
               data-testid="chat-live-order-banner"
@@ -496,7 +578,7 @@ export default function ChatPage() {
                   </p>
                 </div>
                 <div className="grid gap-2 sm:grid-cols-2">
-                  {STARTER_PROMPTS.map((prompt) => (
+                  {displayedStarterPrompts.map((prompt) => (
                     <button
                       key={prompt}
                       type="button"
@@ -524,7 +606,11 @@ export default function ChatPage() {
                           onClick={() => handleAddDishFromCard(fav.dishId)}
                           className="rounded-full border border-orange-200 bg-orange-50 px-3 py-1 text-xs font-semibold text-[#C2410C] transition hover:bg-orange-100"
                         >
-                          + {fav.name} · ₹{fav.priceInr} ({fav.orderCount}x)
+                          + {fav.name} · ₹{fav.priceInr}
+                          {fav.priceChanged && fav.lastPaidPriceInr !== undefined
+                            ? ` (was ₹${fav.lastPaidPriceInr})`
+                            : ""}{" "}
+                          ({fav.orderCount}x)
                         </button>
                       ))}
                     </div>
@@ -624,6 +710,19 @@ export default function ChatPage() {
               </div>
             )}
           </div>
+
+          <VoiceControls
+            language={voiceLanguage}
+            onLanguageChange={setVoiceLanguage}
+            onTranscript={(text) =>
+              setInput((prev) => (prev.trim() ? `${prev.trim()} ${text}` : text))
+            }
+            autoSpeak={autoSpeak}
+            onAutoSpeakChange={setAutoSpeak}
+            speaking={speaking}
+            onStopSpeaking={stopSpeaking}
+            disabled={isBusy}
+          />
 
           <form
             onSubmit={handleSubmit}

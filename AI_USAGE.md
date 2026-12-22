@@ -125,6 +125,21 @@ This file tracks honest, transparent disclosure of AI assistance across every ph
 
 ---
 
+## Bonus Features Suite (B1 Voice, B2 Hindi/Hinglish, B3 Group Ordering, B4 Time-of-Day & G2 Price Revalidation)
+
+**AI Tools Used:** Antigravity coding assistant (Gemini model).
+
+### How AI Was Used
+
+- **B2 Hindi/English/Hinglish (`src/agent/state.ts`, `src/agent/prompt.ts`):** Added Devanagari & Hinglish decline/refusal, quantity-edit guard (`"Isko do kar do"` stays `"neutral"`), price (`"300 ke andar"`), suffix allergen (`"Peanuts nahi hone chahiye"`, `"moongfali"`, `"kaju"`), and confirmation (`"Haan, order kar do"`, `"हाँ, ऑर्डर कर दो"`) rules under identical server guardrails.
+- **G2 Preference Revalidation (`src/services/preferences.ts`):** Added live price drift tracking (`lastPaidPriceInr`, `priceChanged`) and excluded closed restaurants and unsafe dishes from eligible `'your usual'` recommendations.
+- **B4 Time-of-Day (`src/lib/meal-time.ts`, `/chat`, `/discover`):** Added deterministic local-time meal period recommendations (`breakfast`, `lunch`, `evening_snack`, `dinner`, `late_night`) grounded solely in dataset cuisines without inventing weather or availability.
+- **B1 Voice Ordering (`src/components/VoiceControls.tsx`, `/chat`):** Added Web Speech API STT + TTS with `en-IN`/`hi-IN` selector, mic permission handling, visible editable transcript, start/stop controls, and unsupported-browser text fallback; voice never skips confirmation.
+- **B3 Group Ordering (`drizzle/0002_spotty_stone_men.sql`, `src/services/group-orders.ts`, `/api/groups/*`, `/group`, `/group/[code]`):** Built expiring CSPRNG invite links, host participant approval, per-participant diet/allergen checks, item ownership enforcement, optimistic version locking, host-only `> ₹2,000` confirmation, and single-user confirmation isolation in `src/services/orders.ts`.
+- **Verification & Bugs Caught:** Fixed circular Drizzle FK inference (`(): AnyPgColumn => groupOrders.id`), `calculateTravelMinutes` point-object arguments, and participant sort comparator typo (`rankA - rankB`). Verified `format:check`, `lint`, `typecheck`, `16/16` Vitest files (`80/80` tests), `next build` (`29/29` routes), `23/23` adversarial `/mcp` suite, and `7/7` Playwright Chrome E2E tests.
+
+---
+
 ## Remaining Optional Launch Work
 
-Deploy to Vercel (`vercel` + production Neon env vars + external LLM API key) and run `npm run eval -- live` once live keys/hosting are configured.
+Deploy to Vercel (`vercel` + production Neon env vars + external LLM API key), run `npm run db:migrate` to apply `drizzle/0002_spotty_stone_men.sql`, and run `npm run eval -- --mode live` once live keys/hosting are configured.

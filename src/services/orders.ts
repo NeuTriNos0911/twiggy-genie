@@ -751,6 +751,14 @@ export async function acknowledgeOrderConfirmation(
     }
     const snap = parsedSnap.data;
 
+    if (!confirmation.cartId) {
+      throw new CommerceError(
+        "INVALID_CONFIRMATION",
+        409,
+        "Group order confirmations must be confirmed and placed through the group order endpoint.",
+      );
+    }
+
     if (!lockedCart || lockedCart.id !== confirmation.cartId) {
       throw new CommerceError(
         "CART_CHANGED_SINCE_PREVIEW",
@@ -936,6 +944,14 @@ export async function placeOrder(
       throw new CommerceError("INVALID_CONFIRMATION", 409, "Confirmation snapshot is corrupted.");
     }
     const snap = parsedSnap.data;
+
+    if (!confirmation.cartId) {
+      throw new CommerceError(
+        "INVALID_CONFIRMATION",
+        409,
+        "Group order confirmations must be confirmed and placed through the group order endpoint.",
+      );
+    }
 
     if (!lockedCart || lockedCart.id !== confirmation.cartId) {
       throw new CommerceError(

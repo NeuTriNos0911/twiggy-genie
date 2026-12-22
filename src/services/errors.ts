@@ -16,7 +16,13 @@ export type CommerceErrorCode =
   | "CART_CHANGED_SINCE_PREVIEW"
   | "CONFIRMATION_INVALIDATED"
   | "CANNOT_CANCEL_STAGE"
-  | "CROSS_USER_ACCESS_DENIED";
+  | "CROSS_USER_ACCESS_DENIED"
+  | "GROUP_EXPIRED"
+  | "GROUP_LOCKED"
+  | "HOST_ONLY_ACTION"
+  | "PARTICIPANT_NOT_APPROVED"
+  | "ITEM_OWNERSHIP_REQUIRED"
+  | "VERSION_CONFLICT";
 
 export class CommerceError extends Error {
   readonly code: CommerceErrorCode;
