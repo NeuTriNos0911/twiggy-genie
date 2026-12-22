@@ -1,6 +1,6 @@
 # MCP Server & Eval Token Contract
 
-> **Status (Phase 1):** `POST /api/eval/token` and JWT Bearer authentication (`/api/auth/*`, `/api/profile`) are **LIVE**. The `/mcp` Streamable HTTP endpoint goes live in Phase 3.
+> **Status (Phase 3):** `POST /api/eval/token`, JWT Bearer authentication (`/api/auth/*`, `/api/profile`), and the authenticated remote Streamable HTTP MCP server (`/mcp`) are **LIVE**.
 
 ---
 
@@ -45,9 +45,9 @@ Creates a fresh, isolated user matching the supplied profile and returns a JWT B
 
 ---
 
-### 1.2 `/mcp` — Remote Streamable HTTP MCP Endpoint (Phase 3)
+### 1.2 `/mcp` — Remote Streamable HTTP MCP Endpoint (Live — Phase 3)
 
-- **Transport:** `@modelcontextprotocol/server` v2 (`WebStandardStreamableHTTPServerTransport` / `createMcpHandler`), stateless per-request execution (no sticky sessions required on Vercel).
+- **Transport:** `@modelcontextprotocol/server` v2 (`createMcpHandler` with stateless per-request execution, supporting both 2026-07-28 and 2025-era Streamable HTTP clients with zero sticky sessions on Vercel).
 - **HTTP Methods:** `POST` (JSON-RPC requests/notifications), `GET` (SSE where requested), `DELETE` (stateless 200/405).
 - **Authentication:** Required header on every request:
   ```http
@@ -222,11 +222,12 @@ All guardrail and business-rule errors return MCP tool result `{ isError: true, 
 | `ORDER_BUDGET_EXCEEDED`                | Explicit user order budget cap exceeded                                |
 | `DEFAULT_BUDGET_CONFIRMATION_REQUIRED` | Total exceeds stored default budget without explicit confirmation      |
 | `HIGH_VALUE_CONFIRMATION_REQUIRED`     | Total > ₹2,000 without separate acknowledgement / `confirm_high_value` |
+| `VALIDATION_ERROR`                     | Malformed inputs, invalid quantity (`<= 0` or `> 50`), etc.            |
 | `CANNOT_CANCEL_STAGE`                  | Order past cancellable stage (`PLACED`/`ACCEPTED`)                     |
 
 ---
 
-## 4. Client Connection Examples (Live in Phase 3)
+## 4. Client Connection Examples (Live)
 
 ### Obtain an Eval Bearer Token (Phase 1+)
 

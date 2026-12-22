@@ -5,7 +5,7 @@ export interface HealthPayload {
   status: "ok";
   service: "twiggy-genie";
   version: string;
-  phase: "phase-2-commerce-api";
+  phase: "phase-3-mcp-server";
   timestamp: string;
   checks: {
     env: "ok";
@@ -26,7 +26,7 @@ export function buildHealthPayload(
     status: "ok",
     service: "twiggy-genie",
     version: "0.1.0",
-    phase: "phase-2-commerce-api",
+    phase: "phase-3-mcp-server",
     timestamp: now.toISOString(),
     checks: {
       env: "ok",

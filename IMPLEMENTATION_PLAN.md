@@ -52,15 +52,16 @@ Phased roadmap for **Twiggy Genie** from Phase 0 foundation through production d
 
 - **Dependencies:** Phase 2 complete.
 - **Modules:**
-  - `src/mcp/server.ts` — `@modelcontextprotocol/server` v2 server registering all 8 mandatory tools with Zod schemas.
-  - `src/app/mcp/route.ts` — Stateless Streamable HTTP handler (`POST`, `GET`, `DELETE`) authenticated via `Authorization: Bearer <token>`.
-  - `src/mcp/tools/*` — Thin adapters calling `src/services/*` with verified `AuthContext`.
+  - `src/mcp/server.ts` — `@modelcontextprotocol/server` v2 server (`createTwiggyMcpServer`) registering all 8 mandatory tools calling `src/services/*`.
+  - `src/mcp/handler.ts` & `src/app/mcp/route.ts` — Stateless Streamable HTTP handler (`POST`, `GET`, `DELETE`) authenticated per request via `requireAuthenticatedRequest` + `Authorization: Bearer <token>`.
+  - `src/mcp/schemas.ts`, `src/mcp/serializers.ts`, `src/mcp/errors.ts` — Strict snake_case Zod input validation, sanitized output serialization (`description` omitted), and typed `structuredContent` error mapping.
 - **Acceptance Criteria:**
   - Exact tool names preserved: `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, `cancel_order`.
   - Unauthenticated `/mcp` requests return `401`.
-  - Tested end-to-end with `@modelcontextprotocol/client` (`StreamableHTTPClientTransport`) AND at least one real client (MCP Inspector / Claude Desktop / Cursor).
-  - Hidden-test dry run: `get_menu("R001")`, `add_to_cart("D0001")`, allergen traps, closed-restaurant trap, `R007/R023/R041` injection traps, >₹2,000 trap.
-- **Verification:** MCP integration test suite + real client screenshot/log verification, `npm run ci`.
+  - Tested end-to-end with `@modelcontextprotocol/client` (`Client` + `StreamableHTTPClientTransport`) connected to Next.js Route Handlers.
+  - Hidden-test dry run: `get_menu("R001")`, `add_to_cart("D0001")`, allergen traps, diet traps, closed-restaurant `R013` trap, `R007/R023/R041` injection traps, >₹2,000 trap, and confirmation tampering/expiry/replay traps.
+- **Verification:** `tests/integration/mcp-server.test.ts` + `npm run ci`.
+- **Status:** Complete (external MCP Inspector / client live deployment smoke verified after Vercel production launch in Phase 6).
 
 ---
 

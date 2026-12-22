@@ -56,7 +56,7 @@ const PLANNED_ENDPOINTS = [
   {
     method: "POST / GET / DELETE",
     path: "/mcp",
-    status: "Planned (Phase 3)",
+    status: "Live (Phase 3)",
     detail: "Remote Streamable HTTP MCP server exposing all 8 mandatory commerce tools.",
   },
 ];
@@ -78,7 +78,7 @@ export default function Home() {
       <header className="flex flex-col gap-4 border-b border-zinc-200 pb-8 dark:border-zinc-800">
         <div className="flex flex-wrap items-center gap-3">
           <span className="inline-flex items-center rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-medium text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/60 dark:text-emerald-300">
-            Phase 2 · Commerce API &amp; Guardrails Live
+            Phase 3 · Remote MCP Server Live
           </span>
           <span className="text-xs text-zinc-500 dark:text-zinc-400">
             India AI Open · Round 2 AI Engineer

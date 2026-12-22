@@ -61,6 +61,18 @@ This file tracks honest, transparent disclosure of AI assistance across every ph
 
 ---
 
+## Phase 3 — Authenticated Remote MCP Server (`/mcp`)
+
+**AI Tools Used:** Antigravity coding assistant (Gemini model during Phase 3 execution).
+
+### How AI Was Used
+
+- **Stateless Streamable HTTP MCP Endpoint:** Built `/mcp` (`POST`, `GET`, `DELETE`) backed by `@modelcontextprotocol/server@2.6.0` (`createMcpHandler` + `McpServer`) wrapped cleanly with per-request JWT Bearer verification (`requireAuthenticatedRequest`) and `401 WWW-Authenticate: Bearer` challenges (`src/mcp/handler.ts`, `src/app/mcp/route.ts`).
+- **Mandatory MCP Tool Surface & Strict Validation:** Registered the exact 8 mandatory tools (`search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, `cancel_order`) with strict Zod input schemas (`src/mcp/schemas.ts`), snake_case structured outputs (`src/mcp/serializers.ts`), and typed error mapping (`src/mcp/errors.ts`), delegating exclusively to shared `src/services/*` without exposing raw untrusted merchant descriptions.
+- **Integration & Adversarial Testing:** Added end-to-end tests (`tests/integration/mcp-server.test.ts`) using `@modelcontextprotocol/client` (`Client` + `StreamableHTTPClientTransport`) connected directly to Next.js Route Handlers over PGlite PostgreSQL, covering auth rejection, `POST /api/eval/token` flow, and adversarial guardrail/confirmation traps.
+
+---
+
 ## Future Phases (Template)
 
-Append entries for Phases 3–6 noting: tool/model used, scope assisted, manual architectural decisions/overrides, and verification performed.
+Append entries for Phases 4–6 noting: tool/model used, scope assisted, manual architectural decisions/overrides, and verification performed.

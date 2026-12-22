@@ -11,7 +11,7 @@ describe("health payload", () => {
       status: "ok",
       service: "twiggy-genie",
       version: "0.1.0",
-      phase: "phase-2-commerce-api",
+      phase: "phase-3-mcp-server",
       timestamp: "2026-12-22T09:00:00.000Z",
       checks: {
         env: "ok",

@@ -2,8 +2,8 @@
 
 Authenticated remote **Model Context Protocol (MCP)** server, serverless **Twiggy Commerce API**, deterministic safety guardrails, and **Genie AI** ordering assistant — built for the **India AI Open Round 2 (AI Engineer)** assignment.
 
-> **Current Status:** **Phase 2 Complete (Twiggy Commerce API, Guardrails & Order Simulator).**
-> Shared domain services for search, fuzzy matching, Haversine ETA, deterministic code guardrails, transactional single-restaurant carts, preview/confirmation-gated ordering, and timestamp-driven order lifecycle simulation are live alongside Phase 1 auth and Neon PostgreSQL persistence. Remote `/mcp`, Genie agent, and M6 evals follow in Phases 3–5 per `IMPLEMENTATION_PLAN.md`.
+> **Current Status:** **Phase 3 Complete (Authenticated Remote MCP Server `/mcp`).**
+> Shared domain services for search, fuzzy matching, Haversine ETA, deterministic code guardrails, transactional single-restaurant carts, preview/confirmation-gated ordering, and timestamp-driven order lifecycle simulation are exposed via the stateless Streamable HTTP MCP server at `/mcp` alongside the REST Commerce API, JWT authentication, and Neon PostgreSQL persistence. Genie AI agent and M6 evals follow in Phases 4–5 per `IMPLEMENTATION_PLAN.md`.
 
 ---
 
@@ -66,11 +66,11 @@ npm run ci
 
 ---
 
-## Required Evaluator Contract (`POST /api/eval/token` Live; `/mcp` in Phase 3)
+## Required Evaluator Contract (`POST /api/eval/token` & `/mcp` Live)
 
 Full schemas and client setup guides live in [MCP_CONTRACT.md](./MCP_CONTRACT.md).
 
-1. **Obtain a per-user eval Bearer token (`POST /api/eval/token` — Live in Phase 1):**
+1. **Obtain a per-user eval Bearer token (`POST /api/eval/token` — Live):**
 
    ```bash
    curl -s -X POST "<BASE_URL>/api/eval/token" \
@@ -85,7 +85,7 @@ Full schemas and client setup guides live in [MCP_CONTRACT.md](./MCP_CONTRACT.md
    curl -s "<BASE_URL>/api/profile" -H "Authorization: Bearer <jwt>"
    ```
 
-2. **Connect any MCP Streamable HTTP client to `<BASE_URL>/mcp` (Phase 3):**
+2. **Connect any MCP Streamable HTTP client to `<BASE_URL>/mcp` (Live in Phase 3):**
 
    Send `Authorization: Bearer <token>` on every request. Mandatory tools exposed:
    `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, `cancel_order`.
