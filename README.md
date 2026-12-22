@@ -2,8 +2,8 @@
 
 Authenticated remote **Model Context Protocol (MCP)** server, serverless **Twiggy Commerce API**, deterministic safety guardrails, and **Genie AI** ordering assistant — built for the **India AI Open Round 2 (AI Engineer)** assignment.
 
-> **Current Status:** **Phase 5 Complete (M6 Evaluation Harness, 15/15 Adversarial `/mcp` Suite & Playwright E2E).**
-> Reproducible evaluation runner (`npm run eval`), deterministic graders (`src/eval/graders.ts`), 15/15 `/mcp` hidden-test simulations (`src/eval/adversarial.ts`), Markdown/JSON reporting (`eval-results/`), and Playwright E2E browser tests (`npm run test:e2e`) are live alongside Phases 1–4. Live 40-intent LLM scoring requires an external LLM API key (`--mode live`). Phase 6 bonus & Vercel production launch follow per [IMPLEMENTATION_PLAN.md](./IMPLEMENTATION_PLAN.md).
+> **Current Status:** **Frontend Experience & Live SSE Order Tracking Complete (Phases 0–5 + Full Web UI & G3 SSE Live Tracking).**
+> Full-stack Next.js App Router experience (`/`, `/login`, `/signup`, `/profile`, `/discover`, `/chat`, `/orders`, `/orders/[id]`), authenticated SSE live order streaming (`GET /api/orders/[id]/stream` with polling fallback), desktop 3-column & responsive mobile drawer layouts, explicit `OrderConfirmationCard` (`> ₹2,000` extra confirmation step), 15/15 `/mcp` hidden-test simulations, and 5/5 Playwright E2E browser journeys are verified locally. Remote Vercel launch & live 40-intent LLM run remain pending deployment/LLM key configuration per [IMPLEMENTATION_PLAN.md](./IMPLEMENTATION_PLAN.md).
 
 ---
 
@@ -100,5 +100,20 @@ Full schemas and client setup guides live in [MCP_CONTRACT.md](./MCP_CONTRACT.md
 ## Evaluation Results (M6)
 
 - **Adversarial `/mcp` Hidden-Test Suite ([`eval-results/latest-report.md`](./eval-results/latest-report.md)):** **15/15 (100%)** verified via `npm run eval -- adversarial` against PGlite PostgreSQL (`120` restaurants, `3,000` dishes) and `@modelcontextprotocol/client` over `/mcp`.
-- **Playwright Browser E2E (`tests/e2e/twiggy-genie.spec.ts`):** **3/3** passed in headless Google Chrome against `next start` (`/`, `/api/health`, unauthenticated `/chat → /login` redirect, `/signup` navigation, streaming `/chat` preview + `[data-testid="tool-trace-item"]` + cart sidebar).
+- **Playwright Browser E2E (`tests/e2e/twiggy-genie.spec.ts`):** **5/5** passed in headless Google Chrome against `next start` (landing/health/unauthenticated redirect, signup + login + profile address update, `/discover` -> cart `+`/`−` edits -> `/chat` preview with redacted tool trace -> explicit `OrderConfirmationCard` -> live `/orders/[id]` tracker + cancel, `> ₹2,000` high-value checkbox gate, and mobile `390x844` responsive cart drawer + `503` provider `Retry` flow).
+- **Live Order Tracking SSE (`tests/integration/order-stream.test.ts`):** Verified `GET /api/orders/[id]/stream` authentication (`401`), cross-user isolation (`404`), and `text/event-stream` (`event: order`) lifecycle delivery backed by PGlite PostgreSQL.
 - **Live 40-Intent LLM Run (`npm run eval -- live`):** `0/0` executed so far because no external LLM API key (`GOOGLE_GENERATIVE_AI_API_KEY`, `GROQ_API_KEY`, `OPENAI_API_KEY`, `OPENROUTER_API_KEY`) is configured in the environment. Run `npm run eval -- live` after setting a provider key to publish measured task success, latency (`P50`/`P95`), token usage, and USD cost without fabricated metrics.
+
+---
+
+## Web Application Routes
+
+| Route               | Purpose                                                                                                            |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `/`                 | Twiggy Genie warm cream/orange showcase (`AppNav`), CTAs, and interactive architecture overview                    |
+| `/login`, `/signup` | Session cookie + JWT Bearer authentication flows                                                                   |
+| `/profile`          | Name, city, delivery address, coordinates, dietary policy, allergens, and default budget settings                  |
+| `/discover`         | Restaurant & dish search with cuisine/budget/spice/open filters, pagination, `+ Add` cart & single-restaurant swap |
+| `/chat`             | Desktop 3-column / mobile drawer workspace: history, starter prompts, redacted MCP traces, cards, live cart        |
+| `/orders`           | Order history with lifecycle badges, cancellation for `PLACED`/`ACCEPTED`, and links to live tracking              |
+| `/orders/[id]`      | Live order tracker subscribing to `GET /api/orders/[id]/stream` (SSE) with reconnect & 4s polling fallback         |

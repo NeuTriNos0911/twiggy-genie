@@ -13,15 +13,15 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Twiggy Genie — AI Food Ordering & MCP Platform",
+  title: "Twiggy Genie — Smart Food Ordering & Remote MCP",
   description:
-    "Authenticated remote MCP server and conversational AI ordering assistant for Twiggy Commerce.",
+    "Authenticated remote MCP server and safety-first Genie AI food-ordering experience.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}>
-      <body className="flex min-h-full flex-col bg-zinc-50 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100">
+      <body className="flex min-h-full flex-col bg-[#FCF9F2] text-[#1C1917] selection:bg-orange-200 selection:text-stone-900">
         {children}
       </body>
     </html>

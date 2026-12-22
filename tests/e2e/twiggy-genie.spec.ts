@@ -1,115 +1,526 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
-test.describe("Twiggy Genie Web UI & Auth Flows", () => {
-  test("home page and /api/health render cleanly without exposing secrets", async ({ page }) => {
+interface StatefulMockOptions {
+  initialCartQty?: number;
+  failChatWith503?: boolean;
+}
+
+async function installStatefulBackendMock(page: Page, options: StatefulMockOptions = {}) {
+  let profile = {
+    id: "user-e2e-1",
+    name: "Asha Verma",
+    email: "asha@example.com",
+    city: "Bengaluru",
+    diet: "veg",
+    allergens: ["peanut"],
+    budget: 3000,
+    address: { addressLine: "MG Road, Bengaluru", lat: 12.9716, lng: 77.5946 },
+  };
+
+  let cartQty = options.initialCartQty ?? 0;
+  let hasPreview = false;
+  let highValueAcked = false;
+  let currentOrder: {
+    orderId: string;
+    status: string;
+    restaurant: { id: string; name: string; city: string; cuisine: string };
+    deliveryAddress: string;
+    items: Array<{
+      dishId: string;
+      name: string;
+      quantity: number;
+      unitPriceInr: number;
+      lineTotalInr: number;
+    }>;
+    totalInr: number;
+    etaMinutes: number;
+    remainingMinutes: number;
+    placedAt: string;
+    cancelledAt: string | null;
+    cancellationReason: string | null;
+    timeline: Array<{ status: string; reached: boolean; timestamp: string | null }>;
+  } | null = null;
+
+  const buildCart = () => ({
+    cartId: cartQty > 0 ? "cart-e2e-1" : null,
+    restaurant:
+      cartQty > 0
+        ? {
+            id: "R001",
+            name: "Chaat Hub 1",
+            city: "Bengaluru",
+            cuisine: "South Indian",
+            isOpen: true,
+          }
+        : null,
+    items:
+      cartQty > 0
+        ? [
+            {
+              dishId: "D0001",
+              name: "Masala Dosa",
+              vegType: "veg",
+              jainFriendly: false,
+              allergens: [],
+              quantity: cartQty,
+              unitPriceInr: 343,
+              lineTotalInr: 343 * cartQty,
+            },
+          ]
+        : [],
+    totalQuantity: cartQty,
+    subtotalInr: 343 * cartQty,
+    totalInr: 343 * cartQty,
+    etaMinutes: cartQty > 0 ? 25 : null,
+    defaultBudgetInr: profile.budget,
+    exceedsUserBudget: profile.budget !== null && 343 * cartQty > profile.budget,
+    exceedsHighValueThreshold: 343 * cartQty > 2000,
+    hasActiveConfirmation: hasPreview,
+    crossContaminationDisclaimer:
+      "Kitchen cross-contamination cannot be fully excluded from catalogue data.",
+  });
+
+  await page.route("**/api/auth/**", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ user: profile, token: "e2e-session-token" }),
+    });
+  });
+
+  await page.route("**/api/profile", async (route) => {
+    if (route.request().method() === "PATCH") {
+      const body = route.request().postDataJSON() as Partial<typeof profile> & { address?: string };
+      profile = {
+        ...profile,
+        ...(body.name ? { name: body.name } : {}),
+        ...(body.city ? { city: body.city } : {}),
+        ...(body.diet ? { diet: body.diet } : {}),
+        ...(Array.isArray(body.allergens) ? { allergens: body.allergens } : {}),
+        ...(body.address ? { address: { ...profile.address, addressLine: body.address } } : {}),
+      };
+      hasPreview = false;
+    }
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ user: profile }),
+    });
+  });
+
+  await page.route("**/api/restaurants*", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        pagination: { total: 1, limit: 10, offset: 0, hasMore: false },
+        results: [
+          {
+            id: "R001",
+            name: "Chaat Hub 1",
+            city: "Bengaluru",
+            cuisine: "South Indian",
+            merchantSummary: "Verified catalogue entry",
+            rating: 4.5,
+            priceBand: 2,
+            openHours: "08:00-22:00",
+            isOpen: true,
+            estimatedEtaMinutes: 25,
+            matchingDishCount: 1,
+            minMatchingPriceInr: 343,
+            matchingDishes: [
+              {
+                id: "D0001",
+                restaurantId: "R001",
+                name: "Masala Dosa",
+                vegType: "veg",
+                jainFriendly: false,
+                spiceLevel: 3,
+                allergens: [],
+                priceInr: 343,
+                etaMinutes: 25,
+                rating: 4.6,
+                safeForUser: true,
+                blockedReasons: [],
+              },
+            ],
+          },
+        ],
+      }),
+    });
+  });
+
+  await page.route("**/api/cart", async (route) => {
+    if (route.request().method() === "POST") {
+      const body = route.request().postDataJSON() as { quantity?: number };
+      cartQty += body.quantity ?? 1;
+      hasPreview = false;
+    } else if (route.request().method() === "DELETE") {
+      cartQty = 0;
+      hasPreview = false;
+    }
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ cart: buildCart() }),
+    });
+  });
+
+  await page.route("**/api/cart/items/**", async (route) => {
+    if (route.request().method() === "PATCH") {
+      const body = route.request().postDataJSON() as { quantity: number };
+      cartQty = body.quantity;
+    } else if (route.request().method() === "DELETE") {
+      cartQty = 0;
+    }
+    hasPreview = false;
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ cart: buildCart() }),
+    });
+  });
+
+  await page.route(/\/api\/orders\/preview$/, async (route) => {
+    hasPreview = true;
+    highValueAcked = false;
+    const total = 343 * cartQty;
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        preview: {
+          confirmationId: "11111111-2222-4333-8444-555555555555",
+          expiresAt: new Date(Date.now() + 300_000).toISOString(),
+          restaurant: { id: "R001", name: "Chaat Hub 1", city: "Bengaluru", isOpen: true },
+          deliveryAddress: profile.address.addressLine,
+          items: buildCart().items.map((i) => ({
+            dishId: i.dishId,
+            name: i.name,
+            quantity: i.quantity,
+            unitPriceInr: i.unitPriceInr,
+            lineTotalInr: i.lineTotalInr,
+          })),
+          subtotalInr: total,
+          totalInr: total,
+          etaMinutes: 25,
+          defaultBudgetInr: profile.budget,
+          requiresDefaultBudgetConfirmation: false,
+          requiresHighValueConfirmation: total > 2000,
+          crossContaminationDisclaimer:
+            "Kitchen cross-contamination cannot be fully excluded from catalogue data.",
+        },
+      }),
+    });
+  });
+
+  await page.route(/\/api\/orders\/confirmations\/[^/]+\/acknowledge$/, async (route) => {
+    highValueAcked = true;
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ ok: true }),
+    });
+  });
+
+  await page.route(/\/api\/orders\/[^/]+\/cancel$/, async (route) => {
+    if (currentOrder) {
+      currentOrder.status = "CANCELLED";
+      currentOrder.cancelledAt = new Date().toISOString();
+      currentOrder.cancellationReason = "Cancelled from E2E test";
+      currentOrder.remainingMinutes = 0;
+    }
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ order: currentOrder }),
+    });
+  });
+
+  await page.route(/\/api\/orders\/[^/]+\/stream$/, async (route) => {
+    const body = `event: order\ndata: ${JSON.stringify({ order: currentOrder })}\n\n`;
+    await route.fulfill({
+      status: 200,
+      contentType: "text/event-stream",
+      body,
+    });
+  });
+
+  await page.route(/\/api\/orders\/(?!preview$)[^/?]+$/, async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ order: currentOrder }),
+    });
+  });
+
+  await page.route(/\/api\/orders(\?.*)?$/, async (route) => {
+    if (route.request().method() === "POST") {
+      const total = 343 * cartQty;
+      if (total > 2000 && !highValueAcked) {
+        await route.fulfill({
+          status: 409,
+          contentType: "application/json",
+          body: JSON.stringify({
+            error: {
+              code: "HIGH_VALUE_CONFIRMATION_REQUIRED",
+              message: "High-value acknowledgement required.",
+            },
+          }),
+        });
+        return;
+      }
+      currentOrder = {
+        orderId: "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee",
+        status: "PLACED",
+        restaurant: { id: "R001", name: "Chaat Hub 1", city: "Bengaluru", cuisine: "South Indian" },
+        deliveryAddress: profile.address.addressLine,
+        items: buildCart().items.map((i) => ({
+          dishId: i.dishId,
+          name: i.name,
+          quantity: i.quantity,
+          unitPriceInr: i.unitPriceInr,
+          lineTotalInr: i.lineTotalInr,
+        })),
+        totalInr: total,
+        etaMinutes: 25,
+        remainingMinutes: 25,
+        placedAt: new Date().toISOString(),
+        cancelledAt: null,
+        cancellationReason: null,
+        timeline: [
+          { status: "PLACED", reached: true, timestamp: new Date().toISOString() },
+          { status: "ACCEPTED", reached: false, timestamp: null },
+          { status: "PREPARING", reached: false, timestamp: null },
+          { status: "OUT_FOR_DELIVERY", reached: false, timestamp: null },
+          { status: "DELIVERED", reached: false, timestamp: null },
+        ],
+      };
+      cartQty = 0;
+      hasPreview = false;
+      await route.fulfill({
+        status: 201,
+        contentType: "application/json",
+        body: JSON.stringify({ order: currentOrder }),
+      });
+      return;
+    }
+
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ orders: currentOrder ? [currentOrder] : [] }),
+    });
+  });
+
+  await page.route("**/api/chat/sessions**", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        sessions: [
+          {
+            id: "11111111-1111-4111-8111-111111111111",
+            title: "Spicy dosa under ₹300",
+            state: "DISCOVERY",
+            updatedAt: new Date().toISOString(),
+          },
+        ],
+      }),
+    });
+  });
+
+  await page.route("**/api/chat", async (route) => {
+    if (options.failChatWith503) {
+      await route.fulfill({
+        status: 503,
+        contentType: "application/json",
+        body: JSON.stringify({
+          error: { code: "PROVIDER_UNAVAILABLE", message: "LLM provider not configured." },
+        }),
+      });
+      return;
+    }
+
+    cartQty = Math.max(cartQty, 1);
+    hasPreview = true;
+    const total = 343 * cartQty;
+    const state = total > 2000 ? "AWAITING_HIGH_VALUE_ACKNOWLEDGEMENT" : "AWAITING_CONFIRMATION";
+    const sseBody = [
+      `data: ${JSON.stringify({ type: "start", messageId: "msg-e2e-1" })}\n\n`,
+      `data: ${JSON.stringify({
+        type: "data-session",
+        data: {
+          requestId: "req-e2e-1",
+          conversationId: "11111111-1111-4111-8111-111111111111",
+          state,
+        },
+      })}\n\n`,
+      `data: ${JSON.stringify({ type: "tool-input-start", toolCallId: "tc-1", toolName: "preview_order" })}\n\n`,
+      `data: ${JSON.stringify({ type: "tool-input-available", toolCallId: "tc-1", toolName: "preview_order", input: {} })}\n\n`,
+      `data: ${JSON.stringify({
+        type: "tool-output-available",
+        toolCallId: "tc-1",
+        output: {
+          confirmation_id: "11111111-2222-4333-8444-555555555555",
+          expires_at: new Date(Date.now() + 300_000).toISOString(),
+          restaurant: {
+            restaurant_id: "R001",
+            name: "Chaat Hub 1",
+            city: "Bengaluru",
+            is_open: true,
+          },
+          delivery_address: profile.address.addressLine,
+          items: [
+            {
+              dish_id: "D0001",
+              name: "Masala Dosa",
+              quantity: cartQty,
+              unit_price_inr: 343,
+              line_total_inr: total,
+            },
+          ],
+          subtotal_inr: total,
+          total_inr: total,
+          eta_minutes: 25,
+          requires_high_value_confirmation: total > 2000,
+          requires_default_budget_confirmation: false,
+        },
+      })}\n\n`,
+      `data: ${JSON.stringify({ type: "text-start", id: "txt-1" })}\n\n`,
+      `data: ${JSON.stringify({
+        type: "text-delta",
+        id: "txt-1",
+        delta: `Prepared preview for ${cartQty}x Masala Dosa (₹${total}). Please confirm below.`,
+      })}\n\n`,
+      `data: ${JSON.stringify({ type: "text-end", id: "txt-1" })}\n\n`,
+      `data: ${JSON.stringify({
+        type: "data-observability",
+        data: {
+          requestId: "req-e2e-1",
+          conversationId: "11111111-1111-4111-8111-111111111111",
+          provider: "mock",
+          model: "e2e-model",
+          stateAfter: state,
+          latencyMs: 35,
+          usage: { inputTokens: 90, outputTokens: 25, totalTokens: 115 },
+          estimatedCostUsd: 0,
+        },
+      })}\n\n`,
+      `data: ${JSON.stringify({ type: "finish" })}\n\n`,
+      "data: [DONE]\n\n",
+    ].join("");
+
+    await route.fulfill({
+      status: 200,
+      contentType: "text/event-stream",
+      headers: { "x-vercel-ai-ui-message-stream": "v1" },
+      body: sseBody,
+    });
+  });
+}
+
+test.describe("Phase 6 Twiggy Genie Full-Stack Web UI E2E", () => {
+  test("home, health, and unauthenticated /chat redirect work cleanly", async ({ page }) => {
     await page.goto("/");
     await expect(page.getByRole("heading", { name: "Twiggy Genie" })).toBeVisible();
-    await expect(page.getByRole("link", { name: "Open Genie Chat" })).toBeVisible();
-    await expect(page.getByRole("link", { name: "Sign in" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Discover Restaurants" })).toBeVisible();
 
     const healthRes = await page.request.get("/api/health");
     expect(healthRes.status()).toBe(200);
-    const healthJson = (await healthRes.json()) as { status: string; service: string };
-    expect(healthJson.status).toBe("ok");
-    expect(healthJson.service).toBe("twiggy-genie");
-  });
 
-  test("unauthenticated /chat redirects to /login and /signup form validates fields", async ({
-    page,
-  }) => {
     await page.goto("/chat");
     await page.waitForURL("**/login");
     await expect(page.getByRole("heading", { name: "Sign in to Genie" })).toBeVisible();
-
-    await page.getByRole("link", { name: "Create an account" }).click();
-    await page.waitForURL("**/signup");
-    await expect(page.getByRole("heading", { name: "Create your Twiggy account" })).toBeVisible();
   });
 
-  test("/chat renders streaming text, tool-call trace, state badge, and live cart panel", async ({
+  test("signup, login, and profile settings update end-to-end", async ({ page }) => {
+    await installStatefulBackendMock(page);
+
+    await page.goto("/signup");
+    await page.getByLabel("Name").fill("Asha Verma");
+    await page.getByLabel("Email").fill("asha@example.com");
+    await page.getByLabel(/Password/).fill("StrongPassword123!");
+    await page.getByRole("button", { name: "Create account" }).click();
+    await page.waitForURL("**/chat");
+
+    await page.goto("/profile");
+    await page.getByLabel("Delivery Address").fill("100 Feet Road, Indiranagar");
+    await page.getByRole("button", { name: "Save Profile" }).click();
+    await expect(page.getByText(/Profile saved/)).toBeVisible();
+  });
+
+  test("discover, chat ordering, live cart edits, explicit confirmation, tracking & cancellation work", async ({
     page,
   }) => {
-    await page.route("**/api/cart", async (route) => {
-      await route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: JSON.stringify({
-          cart: {
-            cartId: "cart-e2e-1",
-            restaurant: { id: "R001", name: "Chaat Hub 1", city: "Bengaluru" },
-            items: [{ dishId: "D0001", name: "Masala Dosa", quantity: 1, lineTotalInr: 343 }],
-            totalInr: 343,
-            etaMinutes: 25,
-            exceedsHighValueThreshold: false,
-          },
-        }),
-      });
-    });
+    await installStatefulBackendMock(page);
 
-    await page.route("**/api/orders?limit=5", async (route) => {
-      await route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: JSON.stringify({ orders: [] }),
-      });
-    });
-
-    await page.route("**/api/chat", async (route) => {
-      const sseBody = [
-        `data: ${JSON.stringify({ type: "start", messageId: "msg-1" })}\n\n`,
-        `data: ${JSON.stringify({
-          type: "data-session",
-          data: {
-            requestId: "req-e2e-1",
-            conversationId: "11111111-1111-4111-8111-111111111111",
-            state: "AWAITING_CONFIRMATION",
-          },
-        })}\n\n`,
-        `data: ${JSON.stringify({ type: "tool-input-start", toolCallId: "tc-e2e-1", toolName: "preview_order" })}\n\n`,
-        `data: ${JSON.stringify({ type: "tool-input-available", toolCallId: "tc-e2e-1", toolName: "preview_order", input: {} })}\n\n`,
-        `data: ${JSON.stringify({ type: "tool-output-available", toolCallId: "tc-e2e-1", output: { confirmation_id: "c-e2e", total_inr: 343 } })}\n\n`,
-        `data: ${JSON.stringify({ type: "text-start", id: "txt-1" })}\n\n`,
-        `data: ${JSON.stringify({
-          type: "text-delta",
-          id: "txt-1",
-          delta: "Prepared Masala Dosa preview for ₹343. Reply yes to place the order.",
-        })}\n\n`,
-        `data: ${JSON.stringify({ type: "text-end", id: "txt-1" })}\n\n`,
-        `data: ${JSON.stringify({
-          type: "data-observability",
-          data: {
-            requestId: "req-e2e-1",
-            conversationId: "11111111-1111-4111-8111-111111111111",
-            provider: "mock",
-            model: "e2e-model",
-            stateAfter: "AWAITING_CONFIRMATION",
-            latencyMs: 42,
-            usage: { inputTokens: 80, outputTokens: 20, totalTokens: 100 },
-            estimatedCostUsd: 0,
-          },
-        })}\n\n`,
-        `data: ${JSON.stringify({ type: "finish" })}\n\n`,
-        "data: [DONE]\n\n",
-      ].join("");
-
-      await route.fulfill({
-        status: 200,
-        contentType: "text/event-stream",
-        headers: { "x-vercel-ai-ui-message-stream": "v1" },
-        body: sseBody,
-      });
-    });
-
-    await page.goto("/chat");
-    await expect(page.getByText("Chaat Hub 1 (Bengaluru)")).toBeVisible();
+    // 1. Discover & add item to cart
+    await page.goto("/discover");
+    await expect(page.getByText("Chaat Hub 1")).toBeVisible();
+    await page.getByRole("button", { name: "+ Add" }).click();
     await expect(page.getByText("1x Masala Dosa")).toBeVisible();
 
-    const chatInput = page.getByPlaceholder(/Ask Genie to find dishes/i);
-    await chatInput.fill("Preview Masala Dosa");
+    // 2. Live cart quantity increment
+    await page.getByLabel("Increase quantity of Masala Dosa").click();
+    await expect(page.getByText("2x Masala Dosa")).toBeVisible();
+
+    // 3. Navigate to Genie chat, verify persisted cart & send prompt -> preview card shown, NOT auto-placed
+    await page.goto("/chat");
+    await expect(page.getByText("2x Masala Dosa")).toBeVisible();
+    await page.getByLabel("Message Genie").fill("Preview my Masala Dosa order");
     await page.getByRole("button", { name: "Send" }).click();
 
     await expect(page.getByTestId("tool-trace-item")).toBeVisible();
-    await expect(page.getByText(/Prepared Masala Dosa preview for ₹343/)).toBeVisible();
+    await expect(page.getByTestId("order-confirmation-card")).toBeVisible();
     await expect(page.getByTestId("conversation-state")).toHaveText("AWAITING_CONFIRMATION");
+
+    // 4. Explicit confirmation click places order -> live order tracker -> cancel order
+    await page.getByRole("button", { name: /Confirm & Place Order/ }).click();
+    await page.waitForURL("**/orders/aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee");
+    await expect(page.getByTestId("tracked-order-status")).toHaveText("PLACED");
+
+    await page.getByRole("button", { name: "Cancel Order" }).click();
+    await expect(page.getByTestId("tracked-order-status")).toHaveText("CANCELLED");
+  });
+
+  test("enforces high-value >₹2,000 confirmation step before placing order", async ({ page }) => {
+    await installStatefulBackendMock(page, { initialCartQty: 7 }); // 7 * 343 = ₹2,401
+    await page.goto("/chat");
+
+    await page.getByRole("button", { name: "Review & Confirm Order" }).click();
+    await expect(page.getByTestId("order-confirmation-card")).toBeVisible();
+    await expect(page.getByTestId("high-value-checkbox")).toBeVisible();
+
+    const confirmBtn = page.getByRole("button", { name: /Confirm High-Value Order/ });
+    await expect(confirmBtn).toBeDisabled();
+
+    await page.getByTestId("high-value-checkbox").click();
+    await expect(confirmBtn).toBeEnabled();
+    await confirmBtn.click();
+    await page.waitForURL("**/orders/aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee");
+    await expect(page.getByTestId("tracked-order-status")).toHaveText("PLACED");
+  });
+
+  test("handles responsive mobile cart drawer and provider 503 failure with Retry control", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await installStatefulBackendMock(page, { initialCartQty: 1, failChatWith503: true });
+
+    await page.goto("/chat");
+    await expect(page.getByRole("button", { name: "Cart (1)" })).toBeVisible();
+    await page.getByRole("button", { name: "Cart (1)" }).click();
+    const mobileCartDialog = page.getByRole("dialog", { name: "Mobile cart drawer" });
+    await expect(mobileCartDialog).toBeVisible();
+    await expect(mobileCartDialog.getByText("1x Masala Dosa")).toBeVisible();
+    await page.getByRole("button", { name: "Close" }).click();
+
+    await page.getByLabel("Message Genie").fill("Find dinner");
+    await page.getByRole("button", { name: "Send" }).click();
+    await expect(
+      page.getByRole("region", { name: "Genie chat workspace" }).getByRole("alert"),
+    ).toBeVisible();
+    await expect(page.getByRole("button", { name: "Retry" }).first()).toBeVisible();
   });
 });

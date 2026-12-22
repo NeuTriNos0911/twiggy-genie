@@ -103,13 +103,15 @@ Phased roadmap for **Twiggy Genie** from Phase 0 foundation through production d
 
 ---
 
-## Phase 6 — Good-to-Have, Bonus & Production Launch
+## Phase 6 — Frontend Polish, Live Order Tracking & Production Launch
 
 - **Dependencies:** M1–M6 complete and green.
-- **Scope:**
-  - **G2:** Preference memory from past orders.
-  - **G3:** Live order tracking pushed into chat via SSE.
-  - **Bonus (+30 pts, select high-impact working subset):** Hinglish support, time-of-day suggestions, voice ordering, or group ordering share links.
-  - Production Vercel deployment with Neon production branch, real env vars, smoke tests against live `/api/health`, `/api/eval/token`, `/mcp`, and `/chat`.
-  - Final walkthrough prep (architecture rationale, confirmation-ID defense, ask-vs-act policy, eval failure case study).
-- **Acceptance Criteria:** Public live Vercel URL verified end-to-end; all rubric docs updated; `npm run ci` passes cleanly.
+- **Delivered Scope (Frontend & G3 SSE Live Tracking):**
+  - Warm Twiggy visual identity (`#FCF9F2` cream canvas, `#EA580C` orange brand, `#1C1917` charcoal, `#15803D` green safety accents) across shared components (`AppNav`, `CartSidebar`, `OrderConfirmationCard`, `ChatToolOutputCards`).
+  - Full Web App routes: `/`, `/login`, `/signup`, `/profile`, `/discover`, `/chat` (3-column desktop + mobile drawers, starter prompts, Stop/Retry, redacted MCP traces, inline confirmation gate), `/orders`, and `/orders/[id]`.
+  - **G3 Live Order Tracking (`GET /api/orders/[id]/stream`):** Authenticated SSE stream backed by timestamp-driven persisted order state (`order-simulator.ts`), `heartbeat` + `reconnect` bound for Vercel limits, and automatic polling fallback on `/orders/[id]`.
+  - **Tests:** `tests/integration/order-stream.test.ts` (PGlite SSE auth/isolation/stream) and 5/5 Playwright Chrome E2E tests (`tests/e2e/twiggy-genie.spec.ts`).
+- **Remaining Launch / Optional Scope:**
+  - **G2 / Bonus (+30 pts, optional):** Preference memory from past orders; Hinglish, voice ordering, or group order share links.
+  - Production Vercel deployment with Neon production branch migrations/seeding (`db:migrate` + `db:seed`) and live URL + 40-intent LLM eval smoke tests.
+- **Acceptance Criteria:** New users can open the app, authenticate, discover/order through Genie or `/discover`, review the live cart, explicitly confirm (including `> ₹2,000`), and track/cancel an order end-to-end; verified locally via `npm run ci` + Playwright Chrome E2E (`5/5`).

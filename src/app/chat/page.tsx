@@ -5,20 +5,17 @@ import { DefaultChatTransport, isToolUIPart } from "ai";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
-
-interface CartPanelState {
-  cartId: string | null;
-  restaurant: { id: string; name: string; city: string } | null;
-  items: Array<{
-    dishId: string;
-    name: string;
-    quantity: number;
-    lineTotalInr: number;
-  }>;
-  totalInr: number;
-  etaMinutes: number | null;
-  exceedsHighValueThreshold: boolean;
-}
+import { AppNav } from "@/components/AppNav";
+import { CartSidebar, type CartSidebarData } from "@/components/CartSidebar";
+import {
+  ChatRecommendationCards,
+  extractOrderPreviewFromToolOutput,
+  summarizeRedactedToolOutput,
+} from "@/components/ChatToolOutputCards";
+import {
+  OrderConfirmationCard,
+  type OrderPreviewSnapshot,
+} from "@/components/OrderConfirmationCard";
 
 interface OrderPanelItem {
   orderId: string;
@@ -26,6 +23,20 @@ interface OrderPanelItem {
   totalInr: number;
   etaMinutes: number;
   restaurant: { name: string };
+}
+
+interface SessionSummary {
+  id: string;
+  title: string;
+  state: string;
+  updatedAt: string;
+}
+
+interface ProfileSummary {
+  city: string;
+  diet: string;
+  allergens: string[];
+  budget: number | null;
 }
 
 interface ObservabilitySnapshot {
@@ -39,36 +50,63 @@ interface ObservabilitySnapshot {
   estimatedCostUsd: number | null;
 }
 
+const STARTER_PROMPTS = [
+  "Find me something spicy under ₹300 within 30 min",
+  "Show South Indian veg dishes from Vidyarthi Bhavan",
+  "Order masala dosa and preview my cart",
+  "Track my latest order",
+];
+
 export default function ChatPage() {
   const router = useRouter();
   const [sessionId, setSessionId] = useState<string | undefined>(undefined);
+  const [sessions, setSessions] = useState<SessionSummary[]>([]);
+  const [profile, setProfile] = useState<ProfileSummary | null>(null);
   const [conversationState, setConversationState] = useState<string>("DISCOVERY");
   const [observability, setObservability] = useState<ObservabilitySnapshot | null>(null);
-  const [cart, setCart] = useState<CartPanelState | null>(null);
+  const [cart, setCart] = useState<CartSidebarData | null>(null);
   const [orders, setOrders] = useState<OrderPanelItem[]>([]);
+  const [activePreview, setActivePreview] = useState<OrderPreviewSnapshot | null>(null);
+  const [staleNotice, setStaleNotice] = useState<string | null>(null);
+  const [actionFeedback, setActionFeedback] = useState<string | null>(null);
   const [input, setInput] = useState("");
   const [authChecked, setAuthChecked] = useState(false);
+  const [mobileCartOpen, setMobileCartOpen] = useState(false);
+  const [mobileHistoryOpen, setMobileHistoryOpen] = useState(false);
 
   const refreshSidebar = useCallback(async () => {
     try {
-      const [cartRes, ordersRes] = await Promise.all([
+      const [cartRes, ordersRes, sessionsRes, profileRes] = await Promise.all([
         fetch("/api/cart"),
         fetch("/api/orders?limit=5"),
+        fetch("/api/chat/sessions"),
+        fetch("/api/profile"),
       ]);
       if (cartRes.status === 401 || ordersRes.status === 401) {
         router.push("/login");
         return;
       }
       if (cartRes.ok) {
-        const c = (await cartRes.json()) as { cart: CartPanelState };
+        const c = (await cartRes.json()) as { cart: CartSidebarData };
         setCart(c.cart);
+        if (!c.cart.hasActiveConfirmation) {
+          setActivePreview(null);
+        }
       }
       if (ordersRes.ok) {
         const o = (await ordersRes.json()) as { orders: OrderPanelItem[] };
         setOrders(o.orders);
       }
+      if (sessionsRes.ok) {
+        const s = (await sessionsRes.json()) as { sessions: SessionSummary[] };
+        setSessions(s.sessions);
+      }
+      if (profileRes.ok) {
+        const p = (await profileRes.json()) as { user: ProfileSummary };
+        setProfile(p.user);
+      }
     } catch {
-      // Non-fatal sidebar refresh failure
+      // Non-fatal sidebar refresh error
     } finally {
       setAuthChecked(true);
     }
@@ -76,24 +114,37 @@ export default function ChatPage() {
 
   useEffect(() => {
     let active = true;
-    Promise.all([fetch("/api/cart"), fetch("/api/orders?limit=5")])
-      .then(async ([cartRes, ordersRes]) => {
+    Promise.all([
+      fetch("/api/cart"),
+      fetch("/api/orders?limit=5"),
+      fetch("/api/chat/sessions"),
+      fetch("/api/profile"),
+    ])
+      .then(async ([cartRes, ordersRes, sessionsRes, profileRes]) => {
         if (!active) return;
         if (cartRes.status === 401 || ordersRes.status === 401) {
           router.push("/login");
           return;
         }
         if (cartRes.ok) {
-          const c = (await cartRes.json()) as { cart: CartPanelState };
+          const c = (await cartRes.json()) as { cart: CartSidebarData };
           if (active) setCart(c.cart);
         }
         if (ordersRes.ok) {
           const o = (await ordersRes.json()) as { orders: OrderPanelItem[] };
           if (active) setOrders(o.orders);
         }
+        if (sessionsRes.ok) {
+          const s = (await sessionsRes.json()) as { sessions: SessionSummary[] };
+          if (active) setSessions(s.sessions);
+        }
+        if (profileRes.ok) {
+          const p = (await profileRes.json()) as { user: ProfileSummary };
+          if (active) setProfile(p.user);
+        }
       })
       .catch(() => {
-        // Non-fatal initial sidebar fetch error
+        // Non-fatal initial load error
       })
       .finally(() => {
         if (active) setAuthChecked(true);
@@ -111,108 +162,265 @@ export default function ChatPage() {
     [],
   );
 
-  const { messages, sendMessage, status, error, stop, setMessages } = useChat({
-    transport,
-    onData: (part) => {
-      if (part.type === "data-session" && part.data && typeof part.data === "object") {
-        const d = part.data as { conversationId?: string; state?: string };
-        if (d.conversationId) {
-          setSessionId(d.conversationId);
+  const { messages, sendMessage, regenerate, status, error, stop, clearError, setMessages } =
+    useChat({
+      transport,
+      onData: (part) => {
+        if (part.type === "data-session" && part.data && typeof part.data === "object") {
+          const d = part.data as { conversationId?: string; state?: string };
+          if (d.conversationId) setSessionId(d.conversationId);
+          if (d.state) setConversationState(d.state);
+        } else if (
+          part.type === "data-observability" &&
+          part.data &&
+          typeof part.data === "object"
+        ) {
+          const obs = part.data as ObservabilitySnapshot;
+          setObservability(obs);
+          if (obs.stateAfter) setConversationState(obs.stateAfter);
+          void refreshSidebar();
         }
-        if (d.state) {
-          setConversationState(d.state);
+      },
+      onFinish: ({ message }) => {
+        for (const part of message.parts) {
+          if (isToolUIPart(part)) {
+            const toolName = part.type.replace(/^tool-/, "");
+            if (toolName === "preview_order" && "output" in part) {
+              const extracted = extractOrderPreviewFromToolOutput(part.output);
+              if (extracted) {
+                setActivePreview(extracted);
+                setStaleNotice(null);
+              }
+            } else if (
+              ["add_to_cart", "update_cart_item", "remove_from_cart", "replace_cart_item"].includes(
+                toolName,
+              )
+            ) {
+              setActivePreview(null);
+            }
+          }
         }
-      } else if (part.type === "data-observability" && part.data && typeof part.data === "object") {
-        const obs = part.data as ObservabilitySnapshot;
-        setObservability(obs);
-        if (obs.stateAfter) {
-          setConversationState(obs.stateAfter);
-        }
-        void refreshSidebar();
-      }
-    },
-  });
+      },
+    });
 
   const isBusy = status === "submitted" || status === "streaming";
+
+  async function submitPrompt(text: string) {
+    const trimmed = text.trim();
+    if (!trimmed || isBusy) return;
+    clearError();
+    setActionFeedback(null);
+    await sendMessage({ text: trimmed }, { body: sessionId ? { sessionId } : {} });
+  }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const trimmed = input.trim();
     if (!trimmed || isBusy) return;
     setInput("");
-    await sendMessage({ text: trimmed }, { body: sessionId ? { sessionId } : {} });
+    await submitPrompt(trimmed);
+  }
+
+  async function handleAddDishFromCard(dishId: string) {
+    setActionFeedback(null);
+    const res = await fetch("/api/cart", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ dishId, quantity: 1 }),
+    });
+    const json = (await res.json()) as { error?: { message?: string } };
+    if (!res.ok) {
+      setActionFeedback(json.error?.message ?? "Could not add dish to cart.");
+      return;
+    }
+    if (activePreview) {
+      setStaleNotice("Cart updated — previous order preview was invalidated.");
+      setActivePreview(null);
+    }
+    setActionFeedback(`Added dish ${dishId} to cart.`);
+    await refreshSidebar();
+  }
+
+  async function loadSession(id: string) {
+    const res = await fetch(`/api/chat/sessions/${encodeURIComponent(id)}`);
+    if (!res.ok) return;
+    const json = (await res.json()) as {
+      session: {
+        id: string;
+        state: string;
+        messages: Array<{ id: string; role: "user" | "assistant"; content: string }>;
+      };
+    };
+    setSessionId(json.session.id);
+    setConversationState(json.session.state);
+    setActivePreview(null);
+    setMessages(
+      json.session.messages
+        .filter((m) => m.role === "user" || m.role === "assistant")
+        .map((m) => ({
+          id: m.id,
+          role: m.role,
+          parts: [{ type: "text" as const, text: m.content }],
+        })),
+    );
+    setMobileHistoryOpen(false);
   }
 
   function startNewConversation() {
     setSessionId(undefined);
     setConversationState("DISCOVERY");
     setObservability(null);
+    setActivePreview(null);
+    setStaleNotice(null);
     setMessages([]);
+    setMobileHistoryOpen(false);
   }
 
   if (!authChecked) {
     return (
-      <main className="mx-auto flex w-full max-w-6xl flex-1 items-center justify-center px-6 py-16 text-sm text-zinc-500">
-        Verifying session...
-      </main>
+      <div className="flex min-h-full flex-col bg-[#FCF9F2]">
+        <AppNav authenticated />
+        <main className="mx-auto flex w-full max-w-6xl flex-1 items-center justify-center px-6 py-16 text-sm text-[#78716C]">
+          Verifying session...
+        </main>
+      </div>
     );
   }
 
+  const historyRailContent = (
+    <div className="flex flex-col gap-3">
+      <div className="flex items-center justify-between">
+        <h2 className="text-xs font-bold tracking-wide text-[#57534E] uppercase">Conversations</h2>
+        <button
+          type="button"
+          onClick={startNewConversation}
+          className="rounded-lg bg-[#EA580C] px-2.5 py-1 text-xs font-semibold text-white hover:bg-[#C2410C]"
+        >
+          + New
+        </button>
+      </div>
+
+      {sessions.length === 0 ? (
+        <p className="text-xs text-[#78716C]">No saved sessions yet.</p>
+      ) : (
+        <ul className="space-y-1.5">
+          {sessions.map((s) => (
+            <li key={s.id}>
+              <button
+                type="button"
+                onClick={() => loadSession(s.id)}
+                className={`w-full rounded-xl border px-3 py-2 text-left text-xs transition ${
+                  sessionId === s.id
+                    ? "border-[#EA580C] bg-orange-50 text-[#1C1917]"
+                    : "border-[#E6DCCB] bg-[#FFFDF9] text-[#44403C] hover:bg-[#F5EFE3]"
+                }`}
+              >
+                <div className="truncate font-semibold">{s.title}</div>
+                <div className="mt-0.5 font-mono text-[10px] text-[#78716C]">{s.state}</div>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+
   return (
-    <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 px-4 py-8 sm:px-8">
-      <header className="flex flex-wrap items-center justify-between gap-4 border-b border-zinc-200 pb-4 dark:border-zinc-800">
-        <div className="flex items-center gap-3">
-          <Link href="/" className="text-lg font-semibold text-zinc-950 dark:text-zinc-50">
-            Twiggy Genie
-          </Link>
-          <span
-            data-testid="conversation-state"
-            className="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/60 dark:text-emerald-300"
-          >
-            {conversationState}
-          </span>
-        </div>
+    <div className="flex min-h-full flex-col bg-[#FCF9F2]">
+      <AppNav
+        authenticated
+        rightSlot={
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setMobileHistoryOpen(true)}
+              className="rounded-lg border border-[#D6CBB8] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#1C1917] xl:hidden"
+            >
+              History
+            </button>
+            <button
+              type="button"
+              onClick={() => setMobileCartOpen(true)}
+              className="rounded-lg bg-[#EA580C] px-2.5 py-1.5 text-xs font-semibold text-white lg:hidden"
+            >
+              Cart ({cart?.totalQuantity ?? 0})
+            </button>
+          </div>
+        }
+      />
 
-        <nav className="flex items-center gap-3 text-xs font-medium">
-          <button
-            type="button"
-            onClick={startNewConversation}
-            className="rounded-lg border border-zinc-300 px-3 py-1.5 text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800"
-          >
-            New Chat
-          </button>
-          <Link
-            href="/profile"
-            className="rounded-lg border border-zinc-300 px-3 py-1.5 text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800"
-          >
-            Profile
-          </Link>
-        </nav>
-      </header>
+      <main className="mx-auto grid w-full max-w-7xl flex-1 gap-5 px-4 py-6 sm:px-6 lg:grid-cols-[1fr_340px] xl:grid-cols-[240px_1fr_340px]">
+        <aside
+          aria-label="Conversation history"
+          className="hidden rounded-2xl border border-[#E6DCCB] bg-[#FFFDF9] p-4 xl:block"
+        >
+          {historyRailContent}
+        </aside>
 
-      <div className="grid flex-1 gap-6 lg:grid-cols-[1fr_340px]">
-        <section className="flex flex-col rounded-xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900/60">
-          <div className="flex-1 space-y-4 overflow-y-auto p-5" style={{ minHeight: "420px" }}>
+        <section
+          aria-label="Genie chat workspace"
+          className="flex flex-col overflow-hidden rounded-2xl border border-[#E6DCCB] bg-[#FFFDF9] shadow-xs"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E6DCCB] bg-[#F5EFE3]/60 px-4 py-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-sm font-bold text-[#1C1917]">Genie Assistant</span>
+              <span
+                data-testid="conversation-state"
+                className="rounded-full border border-emerald-200 bg-[#ECFDF5] px-2.5 py-0.5 font-mono text-[11px] font-semibold text-[#15803D]"
+              >
+                {conversationState}
+              </span>
+            </div>
+            {profile && (
+              <span className="font-mono text-[11px] text-[#57534E]">
+                {profile.city} · {profile.diet}
+                {profile.allergens.length > 0 ? ` · no ${profile.allergens.join(",")}` : ""}
+              </span>
+            )}
+          </div>
+
+          <div
+            className="flex-1 space-y-4 overflow-y-auto p-4 sm:p-5"
+            style={{ minHeight: "440px" }}
+          >
             {messages.length === 0 && (
-              <div className="rounded-lg border border-dashed border-zinc-300 p-6 text-sm text-zinc-500 dark:border-zinc-700">
-                Try:{" "}
-                <span className="font-mono">&quot;Find me something spicy under ₹300&quot;</span> or{" "}
-                <span className="font-mono">
-                  &quot;Order masala dosa from Vidyarthi Bhavan&quot;
-                </span>
+              <div className="space-y-4 rounded-2xl border border-dashed border-[#D6CBB8] bg-[#FCF9F2] p-5">
+                <div>
+                  <h1 className="text-base font-bold text-[#1C1917]">
+                    What are you craving today?
+                  </h1>
+                  <p className="mt-1 text-xs text-[#57534E]">
+                    Genie searches restaurants via /mcp, checks your dietary and allergen limits,
+                    edits quantities cleanly, and always asks before placing an order.
+                  </p>
+                </div>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {STARTER_PROMPTS.map((prompt) => (
+                    <button
+                      key={prompt}
+                      type="button"
+                      onClick={() => submitPrompt(prompt)}
+                      className="rounded-xl border border-[#E6DCCB] bg-white px-3 py-2 text-left text-xs font-medium text-[#292524] transition hover:border-[#EA580C] hover:bg-orange-50/40"
+                    >
+                      “{prompt}”
+                    </button>
+                  ))}
+                </div>
               </div>
             )}
 
             {messages.map((msg) => (
               <div
                 key={msg.id}
-                className={`flex flex-col gap-2 rounded-xl px-4 py-3 text-sm ${
+                className={`flex flex-col gap-2 rounded-2xl px-4 py-3 text-sm ${
                   msg.role === "user"
-                    ? "ml-auto max-w-[85%] bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900"
-                    : "mr-auto max-w-[92%] border border-zinc-200 bg-zinc-50 text-zinc-900 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-100"
+                    ? "ml-auto max-w-[85%] bg-[#1C1917] text-white"
+                    : "mr-auto max-w-[94%] border border-[#E6DCCB] bg-[#FCF9F2] text-[#1C1917]"
                 }`}
               >
-                <div className="text-[11px] font-semibold uppercase opacity-60">{msg.role}</div>
+                <div className="text-[10px] font-bold tracking-wider uppercase opacity-60">
+                  {msg.role === "user" ? "You" : "Genie"}
+                </div>
                 {msg.parts.map((part, idx) => {
                   if (part.type === "text") {
                     return (
@@ -224,18 +432,28 @@ export default function ChatPage() {
                   if (isToolUIPart(part)) {
                     const toolName = part.type.replace(/^tool-/, "");
                     const toolState = "state" in part ? part.state : "called";
+                    const summary =
+                      "output" in part ? summarizeRedactedToolOutput(toolName, part.output) : null;
                     return (
                       <div
                         key={idx}
                         data-testid="tool-trace-item"
-                        className="rounded-lg border border-zinc-200 bg-white px-3 py-2 font-mono text-xs text-zinc-700 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300"
+                        className="rounded-xl border border-[#E6DCCB] bg-white px-3 py-2 text-xs text-[#292524]"
                       >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="font-semibold">{toolName}</span>
-                          <span className="rounded bg-zinc-100 px-1.5 py-0.5 text-[10px] uppercase dark:bg-zinc-800">
+                        <div className="flex items-center justify-between gap-2 font-mono">
+                          <span className="font-bold text-[#EA580C]">MCP · {toolName}</span>
+                          <span className="rounded bg-[#F5EFE3] px-1.5 py-0.5 text-[10px] text-[#57534E] uppercase">
                             {toolState}
                           </span>
                         </div>
+                        {summary && <p className="mt-1 text-[11px] text-[#57534E]">{summary}</p>}
+                        {"output" in part && (
+                          <ChatRecommendationCards
+                            toolName={toolName}
+                            output={part.output}
+                            onAddDish={handleAddDishFromCard}
+                          />
+                        )}
                       </div>
                     );
                   }
@@ -244,94 +462,124 @@ export default function ChatPage() {
               </div>
             ))}
 
+            {activePreview && (
+              <OrderConfirmationCard
+                preview={activePreview}
+                onSuccess={async (orderId) => {
+                  setActivePreview(null);
+                  setConversationState("ORDER_PLACED");
+                  await refreshSidebar();
+                  router.push(`/orders/${orderId}`);
+                }}
+                onCancel={() => {
+                  setActivePreview(null);
+                  setConversationState("CART_READY");
+                }}
+              />
+            )}
+
+            {actionFeedback && (
+              <div className="rounded-xl border border-[#E6DCCB] bg-[#F5EFE3] px-3 py-2 text-xs text-[#292524]">
+                {actionFeedback}
+              </div>
+            )}
+
             {error && (
-              <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-700 dark:border-red-900 dark:bg-red-950/60 dark:text-red-300">
-                {error.message || "Chat request failed."}
+              <div
+                role="alert"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-800"
+              >
+                <span>{error.message || "Chat request failed. Provider may be unavailable."}</span>
+                <button
+                  type="button"
+                  onClick={() => regenerate()}
+                  className="rounded-lg bg-red-700 px-3 py-1 font-semibold text-white hover:bg-red-800"
+                >
+                  Retry
+                </button>
               </div>
             )}
           </div>
 
           <form
             onSubmit={handleSubmit}
-            className="flex gap-2 border-t border-zinc-200 p-4 dark:border-zinc-800"
+            className="flex flex-wrap gap-2 border-t border-[#E6DCCB] bg-[#FFFDF9] p-4"
           >
             <input
               type="text"
               value={input}
               onChange={(e) => setInput(e.target.value)}
+              aria-label="Message Genie"
               placeholder="Ask Genie to find dishes, edit your cart, or confirm an order..."
-              className="flex-1 rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 focus:border-zinc-900 focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+              className="min-w-0 flex-1 rounded-xl border border-[#D6CBB8] bg-white px-3.5 py-2.5 text-sm text-[#1C1917] focus:border-[#EA580C] focus:outline-none"
             />
             {isBusy ? (
               <button
                 type="button"
                 onClick={stop}
-                className="rounded-lg border border-zinc-300 px-4 py-2 text-sm font-medium text-zinc-800 dark:border-zinc-700 dark:text-zinc-200"
+                className="rounded-xl border border-[#D6CBB8] bg-white px-4 py-2 text-sm font-semibold text-[#1C1917] hover:bg-[#F5EFE3]"
               >
                 Stop
               </button>
             ) : (
-              <button
-                type="submit"
-                disabled={!input.trim()}
-                className="rounded-lg bg-zinc-900 px-4 py-2 text-sm font-medium text-white disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900"
-              >
-                Send
-              </button>
+              <div className="flex gap-2">
+                {messages.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => regenerate()}
+                    className="rounded-xl border border-[#D6CBB8] bg-white px-3 py-2 text-xs font-semibold text-[#44403C] hover:bg-[#F5EFE3]"
+                  >
+                    Retry
+                  </button>
+                )}
+                <button
+                  type="submit"
+                  disabled={!input.trim()}
+                  className="rounded-xl bg-[#EA580C] px-5 py-2 text-sm font-semibold text-white transition hover:bg-[#C2410C] disabled:opacity-50"
+                >
+                  Send
+                </button>
+              </div>
             )}
           </form>
         </section>
 
-        <aside className="flex flex-col gap-4">
-          <div className="rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900/60">
-            <h2 className="mb-3 text-sm font-semibold text-zinc-950 dark:text-zinc-50">
-              Live Cart
-            </h2>
-            {!cart || cart.items.length === 0 ? (
-              <p className="text-xs text-zinc-500">Your cart is currently empty.</p>
-            ) : (
-              <div className="space-y-2 text-xs">
-                <div className="font-medium text-zinc-800 dark:text-zinc-200">
-                  {cart.restaurant?.name} ({cart.restaurant?.city})
-                </div>
-                <ul className="divide-y divide-zinc-200 dark:divide-zinc-800">
-                  {cart.items.map((item) => (
-                    <li key={item.dishId} className="flex justify-between py-1.5">
-                      <span>
-                        {item.quantity}x {item.name}
-                      </span>
-                      <span className="font-mono">₹{item.lineTotalInr}</span>
-                    </li>
-                  ))}
-                </ul>
-                <div className="flex justify-between border-t border-zinc-200 pt-2 font-semibold dark:border-zinc-800">
-                  <span>Total ({cart.etaMinutes ?? "-"} min)</span>
-                  <span>₹{cart.totalInr}</span>
-                </div>
-              </div>
-            )}
-          </div>
+        <aside className="hidden flex-col gap-4 lg:flex">
+          <CartSidebar
+            cart={cart}
+            staleNotice={staleNotice}
+            onCartUpdated={async () => {
+              setStaleNotice(null);
+              await refreshSidebar();
+            }}
+            onOrderPlaced={(orderId) => router.push(`/orders/${orderId}`)}
+          />
 
-          <div className="rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900/60">
-            <h2 className="mb-3 text-sm font-semibold text-zinc-950 dark:text-zinc-50">
-              Recent Orders
-            </h2>
+          <div className="rounded-2xl border border-[#E6DCCB] bg-[#FFFDF9] p-4 shadow-xs">
+            <div className="mb-2 flex items-center justify-between">
+              <h2 className="text-sm font-bold text-[#1C1917]">Recent Orders</h2>
+              <Link href="/orders" className="text-xs font-semibold text-[#EA580C] hover:underline">
+                View all
+              </Link>
+            </div>
             {orders.length === 0 ? (
-              <p className="text-xs text-zinc-500">No orders placed yet.</p>
+              <p className="text-xs text-[#78716C]">No orders placed yet.</p>
             ) : (
               <ul className="space-y-2 text-xs">
                 {orders.map((order) => (
-                  <li
-                    key={order.orderId}
-                    className="flex items-center justify-between rounded-lg border border-zinc-200 px-2.5 py-2 dark:border-zinc-800"
-                  >
-                    <div>
-                      <div className="font-medium">{order.restaurant.name}</div>
-                      <div className="font-mono text-[11px] text-zinc-500">
-                        {order.status} · ETA {order.etaMinutes}m
+                  <li key={order.orderId}>
+                    <Link
+                      href={`/orders/${order.orderId}`}
+                      className="flex items-center justify-between rounded-xl border border-[#E6DCCB] bg-white px-3 py-2 hover:bg-[#F5EFE3]"
+                    >
+                      <div>
+                        <div className="font-semibold text-[#1C1917]">{order.restaurant.name}</div>
+                        <div className="font-mono text-[10px] text-[#78716C]">
+                          {order.status} · ETA {order.etaMinutes}m
+                        </div>
                       </div>
-                    </div>
-                    <span className="font-mono font-semibold">₹{order.totalInr}</span>
+                      <span className="font-mono font-bold text-[#1C1917]">₹{order.totalInr}</span>
+                    </Link>
                   </li>
                 ))}
               </ul>
@@ -339,9 +587,9 @@ export default function ChatPage() {
           </div>
 
           {observability && (
-            <div className="rounded-xl border border-zinc-200 bg-white p-4 text-xs dark:border-zinc-800 dark:bg-zinc-900/60">
-              <h2 className="mb-2 font-semibold text-zinc-950 dark:text-zinc-50">Turn Telemetry</h2>
-              <div className="space-y-1 font-mono text-[11px] text-zinc-600 dark:text-zinc-400">
+            <div className="rounded-2xl border border-[#E6DCCB] bg-[#FFFDF9] p-4 text-xs shadow-xs">
+              <h2 className="mb-1.5 font-bold text-[#1C1917]">Turn Telemetry</h2>
+              <div className="space-y-1 font-mono text-[11px] text-[#57534E]">
                 <div>
                   {observability.provider} / {observability.model}
                 </div>
@@ -358,7 +606,64 @@ export default function ChatPage() {
             </div>
           )}
         </aside>
-      </div>
-    </main>
+      </main>
+
+      {mobileHistoryOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Conversation history drawer"
+          className="fixed inset-0 z-50 flex justify-start bg-black/40 xl:hidden"
+        >
+          <div className="flex h-full w-full max-w-xs flex-col gap-4 overflow-y-auto bg-[#FCF9F2] p-4 shadow-xl">
+            <div className="flex items-center justify-between">
+              <span className="text-sm font-bold">History</span>
+              <button
+                type="button"
+                onClick={() => setMobileHistoryOpen(false)}
+                className="rounded-lg border border-[#D6CBB8] bg-white px-3 py-1 text-xs font-semibold"
+              >
+                Close
+              </button>
+            </div>
+            {historyRailContent}
+          </div>
+        </div>
+      )}
+
+      {mobileCartOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Mobile cart drawer"
+          className="fixed inset-0 z-50 flex justify-end bg-black/40 lg:hidden"
+        >
+          <div className="flex h-full w-full max-w-sm flex-col gap-3 overflow-y-auto bg-[#FCF9F2] p-4 shadow-xl">
+            <div className="flex items-center justify-between">
+              <span className="text-sm font-bold">Your Cart</span>
+              <button
+                type="button"
+                onClick={() => setMobileCartOpen(false)}
+                className="rounded-lg border border-[#D6CBB8] bg-white px-3 py-1 text-xs font-semibold"
+              >
+                Close
+              </button>
+            </div>
+            <CartSidebar
+              cart={cart}
+              staleNotice={staleNotice}
+              onCartUpdated={async () => {
+                setStaleNotice(null);
+                await refreshSidebar();
+              }}
+              onOrderPlaced={(orderId) => {
+                setMobileCartOpen(false);
+                router.push(`/orders/${orderId}`);
+              }}
+            />
+          </div>
+        </div>
+      )}
+    </div>
   );
 }

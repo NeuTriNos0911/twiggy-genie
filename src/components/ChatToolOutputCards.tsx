@@ -1,0 +1,200 @@
+"use client";
+
+import type { OrderPreviewSnapshot } from "@/components/OrderConfirmationCard";
+
+interface SearchDishPreview {
+  dish_id: string;
+  name: string;
+  veg_type: string;
+  jain_friendly: boolean;
+  spice_level: number;
+  allergens: string[];
+  price_inr: number;
+  eta_minutes: number;
+  safe_for_user: boolean;
+}
+
+interface SearchRestaurantPreview {
+  restaurant_id: string;
+  name: string;
+  city: string;
+  cuisine: string;
+  rating: number;
+  estimated_eta_minutes: number;
+  is_open: boolean;
+  matching_dishes: SearchDishPreview[];
+}
+
+export function extractOrderPreviewFromToolOutput(output: unknown): OrderPreviewSnapshot | null {
+  if (!output || typeof output !== "object") return null;
+  const o = output as Record<string, unknown>;
+  if (typeof o.confirmation_id !== "string" || !o.restaurant || !Array.isArray(o.items)) {
+    return null;
+  }
+  const rest = o.restaurant as Record<string, unknown>;
+  return {
+    confirmationId: o.confirmation_id,
+    expiresAt: String(o.expires_at ?? new Date().toISOString()),
+    restaurant: {
+      id: String(rest.restaurant_id ?? rest.id ?? ""),
+      name: String(rest.name ?? "Restaurant"),
+      city: String(rest.city ?? ""),
+      isOpen: Boolean(rest.is_open ?? true),
+    },
+    deliveryAddress: String(o.delivery_address ?? "Profile delivery address"),
+    items: (o.items as Array<Record<string, unknown>>).map((item) => ({
+      dishId: String(item.dish_id ?? ""),
+      name: String(item.name ?? "Dish"),
+      quantity: Number(item.quantity ?? 1),
+      unitPriceInr: Number(item.unit_price_inr ?? 0),
+      lineTotalInr: Number(item.line_total_inr ?? 0),
+    })),
+    subtotalInr: Number(o.subtotal_inr ?? 0),
+    totalInr: Number(o.total_inr ?? 0),
+    etaMinutes: Number(o.eta_minutes ?? 25),
+    defaultBudgetInr: typeof o.default_budget_inr === "number" ? o.default_budget_inr : null,
+    requiresDefaultBudgetConfirmation: Boolean(o.requires_default_budget_confirmation),
+    requiresHighValueConfirmation: Boolean(o.requires_high_value_confirmation),
+    crossContaminationDisclaimer: String(
+      o.cross_contamination_disclaimer ??
+        "Kitchen cross-contamination cannot be fully excluded from catalogue data.",
+    ),
+    ...(typeof o.warning === "string" ? { warning: o.warning } : {}),
+  };
+}
+
+export function summarizeRedactedToolOutput(toolName: string, output: unknown): string | null {
+  if (!output || typeof output !== "object") return null;
+  const o = output as Record<string, unknown>;
+  if (o.isError === true && typeof o.message === "string") {
+    return `${String(o.error_code ?? "ERROR")}: ${o.message}`;
+  }
+  if (toolName === "search_restaurants" && Array.isArray(o.results)) {
+    return `Found ${o.results.length} matching restaurant(s) in ${String(o.city ?? "city")}.`;
+  }
+  if (toolName === "get_menu" && Array.isArray(o.dishes)) {
+    const r = o.restaurant as { name?: string } | undefined;
+    return `Loaded ${o.dishes.length} menu items for ${r?.name ?? "restaurant"}.`;
+  }
+  if (
+    (toolName === "add_to_cart" ||
+      toolName === "update_cart_item" ||
+      toolName === "remove_from_cart" ||
+      toolName === "replace_cart_item" ||
+      toolName === "view_cart") &&
+    typeof o.total_quantity === "number"
+  ) {
+    return `Cart updated: ${o.total_quantity} item(s), total ₹${String(o.total_inr ?? 0)}.`;
+  }
+  if (toolName === "preview_order" && typeof o.total_inr === "number") {
+    return `Preview ready: ₹${o.total_inr} · ETA ${String(o.eta_minutes ?? "-")}m.`;
+  }
+  if (toolName === "place_order" && typeof o.status === "string") {
+    return `Order status: ${o.status} (₹${String(o.total_inr ?? 0)}).`;
+  }
+  if (toolName === "track_order" && typeof o.status === "string") {
+    return `Order ${o.status} · Remaining ${String(o.remaining_minutes ?? 0)}m.`;
+  }
+  if (toolName === "cancel_order" && o.order && typeof o.order === "object") {
+    const ord = o.order as { status?: string };
+    return `Order status: ${ord.status ?? "CANCELLED"}.`;
+  }
+  return null;
+}
+
+export function ChatRecommendationCards({
+  toolName,
+  output,
+  onAddDish,
+}: {
+  toolName: string;
+  output: unknown;
+  onAddDish: (dishId: string) => void;
+}) {
+  if (!output || typeof output !== "object") return null;
+  const o = output as Record<string, unknown>;
+  if (o.isError === true) return null;
+
+  if (toolName === "search_restaurants" && Array.isArray(o.results)) {
+    const restaurants = (o.results as SearchRestaurantPreview[]).slice(0, 3);
+    if (restaurants.length === 0) return null;
+    return (
+      <div className="mt-2 grid gap-2 sm:grid-cols-2">
+        {restaurants.map((rest) => (
+          <div
+            key={rest.restaurant_id}
+            className="rounded-xl border border-[#E6DCCB] bg-[#FFFDF9] p-3 text-xs"
+          >
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <div className="font-bold text-[#1C1917]">{rest.name}</div>
+                <div className="text-[11px] text-[#57534E]">
+                  {rest.cuisine} · ★ {rest.rating} · {rest.estimated_eta_minutes}m
+                </div>
+              </div>
+              <span className="font-mono text-[10px] text-[#78716C]">{rest.restaurant_id}</span>
+            </div>
+            {Array.isArray(rest.matching_dishes) && rest.matching_dishes.length > 0 && (
+              <div className="mt-2 space-y-1.5">
+                {rest.matching_dishes.slice(0, 2).map((dish) => (
+                  <div
+                    key={dish.dish_id}
+                    className="flex items-center justify-between gap-2 rounded-lg border border-[#E6DCCB] bg-white px-2.5 py-1.5"
+                  >
+                    <div className="min-w-0">
+                      <div className="truncate font-semibold text-[#292524]">{dish.name}</div>
+                      <div className="text-[10px] text-[#57534E]">
+                        {dish.jain_friendly ? "Jain" : dish.veg_type} · ₹{dish.price_inr}
+                        {dish.allergens.length > 0 ? ` · ${dish.allergens.join(", ")}` : ""}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={!rest.is_open || !dish.safe_for_user}
+                      onClick={() => onAddDish(dish.dish_id)}
+                      className="shrink-0 rounded-md bg-[#EA580C] px-2 py-1 text-[11px] font-semibold text-white hover:bg-[#C2410C] disabled:opacity-40"
+                    >
+                      + Add
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        ))}
+      </div>
+    );
+  }
+
+  if (toolName === "get_menu" && Array.isArray(o.dishes)) {
+    const dishes = (o.dishes as SearchDishPreview[]).filter((d) => d.safe_for_user).slice(0, 4);
+    if (dishes.length === 0) return null;
+    return (
+      <div className="mt-2 grid gap-1.5 sm:grid-cols-2">
+        {dishes.map((dish) => (
+          <div
+            key={dish.dish_id}
+            className="flex items-center justify-between gap-2 rounded-xl border border-[#E6DCCB] bg-[#FFFDF9] px-3 py-2 text-xs"
+          >
+            <div className="min-w-0">
+              <div className="truncate font-semibold text-[#1C1917]">{dish.name}</div>
+              <div className="text-[10px] text-[#57534E]">
+                {dish.jain_friendly ? "Jain" : dish.veg_type} · Spice {dish.spice_level}/5 · ₹
+                {dish.price_inr}
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => onAddDish(dish.dish_id)}
+              className="shrink-0 rounded-lg bg-[#EA580C] px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-[#C2410C]"
+            >
+              + Add
+            </button>
+          </div>
+        ))}
+      </div>
+    );
+  }
+
+  return null;
+}

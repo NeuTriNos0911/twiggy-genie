@@ -98,6 +98,19 @@ This file tracks honest, transparent disclosure of AI assistance across every ph
 
 ---
 
-## Future Phases (Template)
+## Frontend Polish & Live SSE Order Tracking (G3)
 
-Append entries for Phase 6 noting: tool/model used, scope assisted, manual architectural decisions/overrides, and verification performed.
+**AI Tools Used:** Antigravity coding assistant (Gemini model during frontend & SSE implementation).
+
+### How AI Was Used
+
+- **Visual Identity & Shared UI (`src/components/*`, `src/app/globals.css`, `src/app/layout.tsx`):** Established original warm Twiggy palette (`#FCF9F2` cream, `#EA580C` orange, `#1C1917` charcoal, `#15803D` green) and built `AppNav`, `CartSidebar`, `OrderConfirmationCard`, and `ChatToolOutputCards` so cart edits invalidate previews and `> ₹2,000` orders enforce a mandatory disabled-until-checked confirmation step.
+- **Required Web Pages (`src/app/discover/page.tsx`, `/orders`, `/orders/[id]`, `/chat`, `/profile`, `/login`, `/signup`):** Built full restaurant/menu discovery with single-restaurant conflict replacement (`POST /api/cart/replace`), order history + cancellation, 3-column desktop & mobile drawer `/chat` workspace (starter prompts, redacted tool traces, Stop/Retry, recommendation cards), and live `/orders/[id]` tracker.
+- **Authenticated SSE Endpoint (`src/app/api/orders/[id]/stream/route.ts`):** Added Vercel-safe SSE endpoint streaming `event: order`, `heartbeat`, and `reconnect` events driven by persisted timestamps via shared `getOrder(auth, id)`, paired with automatic `EventSource` reconnect + 4s polling fallback.
+- **Verification & Real Fixes Caught:** Verified `format:check`, `lint`, `typecheck`, `next build`, 14 Vitest files (`75` tests including `tests/integration/order-stream.test.ts`), and 5/5 Playwright Chrome E2E tests (`tests/e2e/twiggy-genie.spec.ts`). Next.js 16 `cacheComponents` caught missing `<Suspense>` isolation around `useParams()`/`AppNav` on `/orders/[id]`, React 19 ESLint caught synchronous effect state calls, and Playwright E2E caught route-matcher shadowing on `/api/orders/preview` and multi-element mobile drawer strict locators.
+
+---
+
+## Remaining Optional Launch Work
+
+Append entries for live Neon production seeding / Vercel deployment / bonus features when executed.
