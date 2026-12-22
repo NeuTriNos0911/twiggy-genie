@@ -36,114 +36,134 @@ test.describe("Live Production Website & MCP Audit", () => {
     expect(healthJson.checks.database).toBe("configured");
     expect(healthJson.checks.auth).toBe("configured");
 
+    const main = page.locator("main:visible");
+
     // 2. Login page -> test Continue with Google button handles missing creds cleanly
     await page.goto("/login");
-    await expect(page.getByTestId("google-sso-btn")).toBeVisible();
-    await page.getByTestId("google-sso-btn").click();
+    await expect(main.getByTestId("google-sso-btn")).toBeVisible();
+    await main.getByTestId("google-sso-btn").click();
     await page.waitForURL("**/login?error=google_sso_not_configured");
-    await expect(page.getByRole("alert")).toContainText("GOOGLE_CLIENT_ID");
+    await expect(main.getByRole("alert")).toContainText("GOOGLE_CLIENT_ID");
 
     // 3. Sign up real live user -> Sign out -> Sign back in
     await page.goto("/signup");
-    await expect(page.getByTestId("google-sso-btn")).toBeVisible();
-    await page.getByLabel("Name").fill("Live Audit User");
-    await page.getByLabel("Email").fill(uniqueEmail);
-    await page.getByLabel("Password (min 8 chars)").fill(password);
-    await page.getByLabel("Delivery Address").fill("MG Road, Bengaluru");
-    await page.getByLabel("Default Budget (₹)").fill("3000");
-    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(main.getByTestId("google-sso-btn")).toBeVisible();
+    await main.getByLabel("Name").fill("Live Audit User");
+    await main.getByLabel("Email").fill(uniqueEmail);
+    await main.getByLabel("Password (min 8 chars)").fill(password);
+    await main.getByLabel("Delivery Address").fill("MG Road, Bengaluru");
+    await main.getByLabel("Default Budget (INR)").fill("3000");
+    await main.getByRole("button", { name: "Create account" }).click();
     await page.waitForURL("**/chat");
 
-    await page.getByRole("button", { name: "Sign out" }).click();
+    await page.locator("header:visible").getByRole("button", { name: "Sign out" }).click();
     await page.waitForURL("**/login");
+    await expect(page.getByRole("heading", { name: "Sign in to Genie" })).toBeVisible();
 
-    await page.getByLabel("Email").fill(uniqueEmail);
-    await page.getByLabel("Password").fill(password);
-    await page.getByRole("button", { name: "Sign in" }).click();
+    await page.getByRole("textbox", { name: "Email" }).fill(uniqueEmail);
+    await main.getByLabel("Password").fill(password);
+    await main.getByRole("button", { name: "Sign in" }).click();
     await page.waitForURL("**/chat");
 
     // 4. Profile update persists across reload
     await page.goto("/profile");
-    await page.getByLabel("Delivery Address").fill("100 Feet Road, Indiranagar, Bengaluru");
-    await page.getByRole("button", { name: "Save Profile" }).click();
-    await expect(page.getByText(/Profile saved/)).toBeVisible();
+    await expect(main.getByLabel("Delivery Address")).toBeVisible({ timeout: 15_000 });
+    await main.getByLabel("Delivery Address").fill("100 Feet Road, Indiranagar, Bengaluru");
+    await main.getByRole("button", { name: "Save Profile" }).click();
+    await expect(main.getByText(/Profile saved/)).toBeVisible();
     await page.reload();
-    await expect(page.getByLabel("Delivery Address")).toHaveValue(
+    await expect(main.getByLabel("Delivery Address")).toHaveValue(
       "100 Feet Road, Indiranagar, Bengaluru",
     );
 
     // 5. Discover -> meal-time chip -> Search -> View Menu -> Cart + / - -> Review & Confirm -> Place -> Track -> Cancel
     await page.goto("/discover");
-    await expect(page.getByTestId("discover-meal-time-strip")).toBeVisible();
-    await page.getByLabel("Cuisine filter").selectOption("");
-    await page.getByRole("button", { name: "Search" }).click();
-    const firstMenuBtn = page.getByRole("button", { name: "View Menu" }).first();
+    await expect(main.getByTestId("discover-meal-time-strip")).toBeVisible();
+    await main.getByLabel("Cuisine filter").selectOption("");
+    await main.getByRole("button", { name: "Apply" }).click();
+    const firstMenuBtn = main.getByRole("button", { name: /View Full Menu/ }).first();
     await expect(firstMenuBtn).toBeVisible({ timeout: 15_000 });
     await firstMenuBtn.click();
 
-    const firstAddBtn = page.getByRole("button", { name: "+ Add" }).first();
+    await expect(main.getByRole("button", { name: "Close menu" })).toBeVisible({ timeout: 15_000 });
+    const firstAddBtn = main.getByRole("button", { name: "Add to cart" }).first();
     await expect(firstAddBtn).toBeVisible({ timeout: 15_000 });
     await firstAddBtn.click();
-    await expect(page.getByTestId("live-cart-panel")).toBeVisible();
-    await expect(page.getByRole("button", { name: "Review & Confirm Order" })).toBeVisible({
+    await expect(main.getByTestId("live-cart-panel")).toBeVisible();
+    await expect(main.getByRole("button", { name: "Review & Confirm Order" })).toBeVisible({
       timeout: 15_000,
     });
 
-    await page.getByRole("button", { name: "+" }).first().click();
-    await expect(page.getByText(/Subtotal \(2 items\)/)).toBeVisible({ timeout: 10_000 });
-    await page.getByRole("button", { name: "−" }).first().click();
-    await expect(page.getByText(/Subtotal \(1 items\)/)).toBeVisible({ timeout: 10_000 });
+    await main
+      .getByRole("button", { name: /^Increase quantity of / })
+      .first()
+      .click();
+    await expect(main.getByText(/Subtotal \(2 items\)/)).toBeVisible({ timeout: 10_000 });
+    await main
+      .getByRole("button", { name: /^Decrease quantity of / })
+      .first()
+      .click();
+    await expect(main.getByText(/Subtotal \(1 items\)/)).toBeVisible({ timeout: 10_000 });
 
-    await page.getByRole("button", { name: "Review & Confirm Order" }).click();
-    await expect(page.getByTestId("order-confirmation-card")).toBeVisible({ timeout: 15_000 });
-    await page.getByRole("button", { name: /Confirm/ }).click();
+    await main.getByRole("button", { name: "Review & Confirm Order" }).click();
+    const confirmCard = main.getByTestId("order-confirmation-card");
+    await expect(confirmCard).toBeVisible({ timeout: 15_000 });
+    await confirmCard.getByRole("button", { name: /Confirm/ }).click();
     await page.waitForURL("**/orders/**", { timeout: 15_000 });
-    await expect(page.getByTestId("tracked-order-status")).toHaveText("PLACED");
+    await expect(main.getByTestId("tracked-order-status")).toHaveText("PLACED");
 
-    await page.getByRole("button", { name: "Refresh Status" }).click();
-    await page.getByRole("button", { name: "Cancel Order" }).click();
-    await expect(page.getByTestId("tracked-order-status")).toHaveText("CANCELLED", {
+    await main.getByRole("button", { name: "Refresh Status" }).click();
+    await main.getByRole("button", { name: "Cancel Order" }).click();
+    await expect(main.getByTestId("tracked-order-status")).toHaveText("CANCELLED", {
       timeout: 10_000,
     });
 
     // 6. Orders history lists the order
     await page.goto("/orders");
-    await expect(page.getByText("CANCELLED").first()).toBeVisible({ timeout: 10_000 });
+    await expect(main.getByText("CANCELLED").first()).toBeVisible({ timeout: 10_000 });
 
     // 7. Group order create -> add dish -> preview -> confirm & place -> trackable order
     await page.goto("/group");
-    await expect(page.getByRole("heading", { name: "Group Orders" })).toBeVisible();
-    await page.getByRole("button", { name: "Create Group Link" }).click();
+    await expect(main.getByRole("heading", { name: "Group Orders", exact: true })).toBeVisible();
+    const createGroupBtn = main.getByRole("button", { name: "Create Group Link" });
+    await expect(createGroupBtn).toBeEnabled({ timeout: 15_000 });
+    await createGroupBtn.click();
     await page.waitForURL("**/group/**", { timeout: 15_000 });
-    await expect(page.getByRole("button", { name: "Copy Invite Link" })).toBeVisible();
+    await expect(main.getByRole("button", { name: "Copy Invite Link" })).toBeVisible();
 
-    const groupAddBtn = page.getByRole("button", { name: "+ Add" }).first();
+    const groupAddBtn = main.getByRole("button", { name: "+ Add" }).first();
     await expect(groupAddBtn).toBeVisible({ timeout: 15_000 });
     await groupAddBtn.click();
-    await expect(page.getByRole("button", { name: "Preview Group Order" })).toBeVisible({
+    await expect(main.getByRole("button", { name: "Preview Group Order" })).toBeVisible({
       timeout: 10_000,
     });
-    await page.getByRole("button", { name: "Preview Group Order" }).click();
-    await expect(page.getByTestId("group-confirmation-card")).toBeVisible({ timeout: 15_000 });
-    await page.getByRole("button", { name: /Confirm/ }).click();
+    await main.getByRole("button", { name: "Preview Group Order" }).click();
+    const groupConfirmCard = main.getByTestId("group-confirmation-card");
+    await expect(groupConfirmCard).toBeVisible({ timeout: 15_000 });
+    await groupConfirmCard.getByRole("button", { name: /Confirm/ }).click();
     await page.waitForURL("**/orders/**", { timeout: 15_000 });
-    await expect(page.getByTestId("tracked-order-status")).toHaveText("PLACED");
+    await expect(main.getByTestId("tracked-order-status")).toHaveText("PLACED");
 
     // 8. Chat workspace desktop + mobile responsive drawers + meal-time + Your Usual + Voice controls
     await page.goto("/chat");
-    await expect(page.getByTestId("meal-time-banner")).toBeVisible();
-    await expect(page.getByTestId("your-usual-section")).toBeVisible({ timeout: 15_000 });
-    await expect(page.getByTestId("voice-lang-select")).toBeVisible();
-    await expect(page.getByRole("button", { name: "+ New" })).toBeVisible();
+    await expect(main.getByTestId("meal-time-banner")).toBeVisible();
+    await expect(main.getByTestId("your-usual-section")).toBeVisible({ timeout: 15_000 });
+    await expect(main.getByTestId("voice-lang-select")).toBeVisible();
+    await expect(main.getByRole("button", { name: "+ New" })).toBeVisible();
 
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.getByRole("button", { name: /Cart \(/ }).click();
-    await expect(page.getByRole("dialog", { name: "Mobile cart drawer" })).toBeVisible();
-    await page.getByRole("button", { name: "Close" }).click();
+    await page
+      .locator("header:visible")
+      .getByRole("button", { name: /Cart \(/ })
+      .click();
+    const mobileCartDialog = page.getByRole("dialog", { name: "Mobile cart drawer" });
+    await expect(mobileCartDialog).toBeVisible();
+    await mobileCartDialog.getByRole("button", { name: "Close" }).click();
 
-    await page.getByRole("button", { name: "History" }).click();
-    await expect(page.getByRole("dialog", { name: "Conversation history drawer" })).toBeVisible();
-    await page.getByRole("button", { name: "Close" }).click();
+    await page.locator("header:visible").getByRole("button", { name: "History" }).click();
+    const mobileHistoryDialog = page.getByRole("dialog", { name: "Conversation history drawer" });
+    await expect(mobileHistoryDialog).toBeVisible();
+    await mobileHistoryDialog.getByRole("button", { name: "Close" }).click();
 
     expect(pageErrors).toEqual([]);
     expect(server500s).toEqual([]);
@@ -261,7 +281,10 @@ test.describe("Live Production Website & MCP Audit", () => {
 
       const cancelled = await call("cancel_order", { order_id: orderId, reason: "Live audit" });
       expect(cancelled.isError).toBe(false);
-      expect(cancelled.s.status).toBe("CANCELLED");
+      expect((cancelled.s.order as { status: string } | undefined)?.status).toBe("CANCELLED");
+      expect((cancelled.s.refund_summary as { status: string } | undefined)?.status).toBe(
+        "INITIATED",
+      );
     } finally {
       await client.close();
     }
