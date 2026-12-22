@@ -2,8 +2,8 @@
 
 Authenticated remote **Model Context Protocol (MCP)** server, serverless **Twiggy Commerce API**, deterministic safety guardrails, and **Genie AI** ordering assistant — built for the **India AI Open Round 2 (AI Engineer)** assignment.
 
-> **Current Status:** **Frontend Experience & Live SSE Order Tracking Complete (Phases 0–5 + Full Web UI & G3 SSE Live Tracking).**
-> Full-stack Next.js App Router experience (`/`, `/login`, `/signup`, `/profile`, `/discover`, `/chat`, `/orders`, `/orders/[id]`), authenticated SSE live order streaming (`GET /api/orders/[id]/stream` with polling fallback), desktop 3-column & responsive mobile drawer layouts, explicit `OrderConfirmationCard` (`> ₹2,000` extra confirmation step), 15/15 `/mcp` hidden-test simulations, and 5/5 Playwright E2E browser journeys are verified locally. Remote Vercel launch & live 40-intent LLM run remain pending deployment/LLM key configuration per [IMPLEMENTATION_PLAN.md](./IMPLEMENTATION_PLAN.md).
+> **Current Status:** **Phase 6 Complete Locally (Phases 0–6 Implemented: Full Web UI, G1–G3, Bonus Hinglish & Time-of-Day Context, 15/15 Adversarial `/mcp`, 77/77 Vitest, 5/5 Playwright E2E).**
+> Full-stack Next.js App Router experience (`/`, `/login`, `/signup`, `/profile`, `/discover`, `/chat`, `/orders`, `/orders/[id]`), **G2** preference memory (`GET /api/profile/preferences` + `"Your Usual"` quick-reorder), **G3** authenticated SSE order streaming pushed into both `/orders/[id]` and `/chat`, **B2/B4** Hinglish + IST meal-window prompt hints, Neon production schema/seed verified (`120` restaurants, `3,000` dishes), 15/15 `/mcp` hidden-test simulations, and 5/5 Playwright E2E browser journeys are complete. Public Vercel launch & live 40-intent LLM run remain ready whenever Vercel + an external LLM API key are connected per [IMPLEMENTATION_PLAN.md](./IMPLEMENTATION_PLAN.md).
 
 ---
 
@@ -100,8 +100,8 @@ Full schemas and client setup guides live in [MCP_CONTRACT.md](./MCP_CONTRACT.md
 ## Evaluation Results (M6)
 
 - **Adversarial `/mcp` Hidden-Test Suite ([`eval-results/latest-report.md`](./eval-results/latest-report.md)):** **15/15 (100%)** verified via `npm run eval -- adversarial` against PGlite PostgreSQL (`120` restaurants, `3,000` dishes) and `@modelcontextprotocol/client` over `/mcp`.
-- **Playwright Browser E2E (`tests/e2e/twiggy-genie.spec.ts`):** **5/5** passed in headless Google Chrome against `next start` (landing/health/unauthenticated redirect, signup + login + profile address update, `/discover` -> cart `+`/`−` edits -> `/chat` preview with redacted tool trace -> explicit `OrderConfirmationCard` -> live `/orders/[id]` tracker + cancel, `> ₹2,000` high-value checkbox gate, and mobile `390x844` responsive cart drawer + `503` provider `Retry` flow).
-- **Live Order Tracking SSE (`tests/integration/order-stream.test.ts`):** Verified `GET /api/orders/[id]/stream` authentication (`401`), cross-user isolation (`404`), and `text/event-stream` (`event: order`) lifecycle delivery backed by PGlite PostgreSQL.
+- **Playwright Browser E2E (`tests/e2e/twiggy-genie.spec.ts`):** **5/5** passed in headless Google Chrome against `next start` (landing/health/unauthenticated redirect, signup + login + profile address update, `/discover` -> cart `+`/`−` edits -> `/chat` `"Your Usual"` & preview with redacted tool trace -> explicit `OrderConfirmationCard` -> live `/orders/[id]` tracker + cancel, `> ₹2,000` high-value checkbox gate, and mobile `390x844` responsive cart drawer + `503` provider `Retry` flow).
+- **Live Order Tracking SSE & Preference Memory (`tests/integration/order-stream.test.ts`, `tests/integration/preferences-bonus.test.ts`):** Verified `GET /api/orders/[id]/stream` (`401` unauth, `404` cross-user, `200 text/event-stream`) and `GET /api/profile/preferences` (`401`/`403` isolation, cancelled-order exclusion, dynamic diet/allergen revalidation) against PGlite PostgreSQL (**15/15 Vitest files, 77/77 tests passed**).
 - **Live 40-Intent LLM Run (`npm run eval -- live`):** `0/0` executed so far because no external LLM API key (`GOOGLE_GENERATIVE_AI_API_KEY`, `GROQ_API_KEY`, `OPENAI_API_KEY`, `OPENROUTER_API_KEY`) is configured in the environment. Run `npm run eval -- live` after setting a provider key to publish measured task success, latency (`P50`/`P95`), token usage, and USD cost without fabricated metrics.
 
 ---

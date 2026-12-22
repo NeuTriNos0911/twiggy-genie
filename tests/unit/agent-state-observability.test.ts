@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { redactSensitiveString, redactSensitiveValue } from "@/agent/observability";
+import { buildGenieSystemPrompt, getTimeOfDayMealContext } from "@/agent/prompt";
 import { AgentConfigError, estimateProviderCostUsd, resolveLanguageModel } from "@/agent/provider";
 import {
   classifyUserConfirmationIntent,
@@ -226,5 +227,59 @@ describe("Phase 4 Genie state machine, confirmation gate, provider & redaction",
     });
     expect(openrouterResolved.provider).toBe("openrouter");
     expect(estimateProviderCostUsd("google", "gemini-2.5-flash", 1000, 500)).toBeGreaterThan(0);
+  });
+
+  it("handles Hinglish constraints, confirmations, time-of-day meal windows, and preference hints safely", () => {
+    expect(classifyUserConfirmationIntent("haan kar do")).toBe("affirm");
+    expect(classifyUserConfirmationIntent("haanji order kar do please")).toBe("affirm");
+    expect(classifyUserConfirmationIntent("rehne do mat karo")).toBe("decline");
+    expect(classifyUserConfirmationIntent("haan badal do dusra dosa")).toBe("neutral");
+
+    let c = updateConstraintsFromUserText(
+      { statedAllergens: [] },
+      "Bengaluru mein 300 ke neeche teekha aur jaldi lao",
+    );
+    expect(c.city).toBe("Bengaluru");
+    expect(c.maxPrice).toBe(300);
+    expect(c.spiceLevelMin).toBe(3);
+    expect(c.maxEtaMinutes).toBe(30);
+
+    c = updateConstraintsFromUserText(c, "kam teekha chahiye");
+    expect(c.spiceLevelMin).toBeUndefined();
+    expect(c.spiceLevelMax).toBe(2);
+
+    // 03:00 UTC == 08:30 IST (Breakfast), 15:00 UTC == 20:30 IST (Dinner)
+    expect(getTimeOfDayMealContext(new Date("2026-12-22T03:00:00.000Z")).period).toBe("breakfast");
+    expect(getTimeOfDayMealContext(new Date("2026-12-22T15:00:00.000Z")).period).toBe("dinner");
+
+    const prompt = buildGenieSystemPrompt({
+      profile: {
+        id: "u1",
+        name: "Asha",
+        email: "asha@example.com",
+        city: "Bengaluru",
+        diet: "veg",
+        allergens: ["peanut"],
+        isEval: false,
+        budget: 400,
+        budgetPaise: 40000,
+        address: null,
+        createdAt: "2026-12-22T00:00:00.000Z",
+      },
+      state: "DISCOVERY",
+      statePayload: conversationStatePayloadSchema.parse({}),
+      canExecutePlaceOrder: false,
+      now: new Date("2026-12-22T15:00:00.000Z"),
+      preferences: {
+        totalPastOrders: 2,
+        averageOrderTotalInr: 343,
+        favoriteCuisines: ["South Indian"],
+        favoriteRestaurants: [],
+        favoriteDishes: [],
+        promptSummary: "Past orders: 2 (avg ₹343) | Top cuisines: South Indian",
+      },
+    });
+    expect(prompt).toContain("Evening / Dinner (IST)");
+    expect(prompt).toContain("Past orders: 2 (avg ₹343)");
   });
 });

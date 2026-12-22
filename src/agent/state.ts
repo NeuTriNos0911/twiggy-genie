@@ -68,13 +68,13 @@ export interface LoadedConversationSession {
 export type UserConfirmationIntent = "affirm" | "decline" | "neutral";
 
 const DECLINE_PATTERNS = [
-  /\b(no|nope|nah|nahi|don't|do not|dont|cancel|stop|never\s*mind|not yet|hold on|wait)\b/i,
-  /\b(change|swap|replace|remove|delete|add|instead|actually|make it|modify|different)\b/i,
+  /\b(no|nope|nah|nahi|nahin|don't|do not|dont|cancel|stop|never\s*mind|not yet|hold on|wait|rehne\s*do|mat\s*karo|band\s*karo|nahi\s*chahiye)\b/i,
+  /\b(change|swap|replace|remove|delete|add|instead|actually|make it|modify|different|badal\s*do|badlo|hatao|dusra|kam\s*karo|zyada\s*karo)\b/i,
 ];
 
 const AFFIRM_PATTERNS = [
-  /^\s*(?:yes|yeah|yep|yup|sure|ok|okay|confirm|proceed|go ahead|approved?|haan|haanji|kar do|do it|place(?: the)? order|order(?: it)? now)[!.,\s]*(?:please|place(?: the)? order|confirm(?: high[- ]?value)?|go ahead|now)?[!.,\s]*$/i,
-  /\b(?:yes,?\s*(?:please\s+)?(?:place|confirm|proceed|go ahead|approve)|i confirm|confirm (?:the )?(?:high[- ]?value|order|preview))\b/i,
+  /^\s*(?:yes|yeah|yep|yup|sure|ok|okay|confirm|proceed|go ahead|approved?|haan|haanji|kar\s*do|order\s*kar\s*do|theek\s*hai\s*kar\s*do|pakka|do it|place(?: the)? order|order(?: it)? now)[!.,\s]*(?:please|place(?: the)? order|confirm(?: high[- ]?value)?|go ahead|kar\s*do|now)?[!.,\s]*$/i,
+  /\b(?:yes,?\s*(?:please\s+)?(?:place|confirm|proceed|go ahead|approve)|i confirm|confirm (?:the )?(?:high[- ]?value|order|preview)|(?:haan|haanji),?\s*(?:please\s+)?(?:order\s+)?kar\s*do)\b/i,
 ];
 
 export function classifyUserConfirmationIntent(rawText: string): UserConfirmationIntent {
@@ -83,7 +83,11 @@ export function classifyUserConfirmationIntent(rawText: string): UserConfirmatio
     return "neutral";
   }
   if (DECLINE_PATTERNS.some((pattern) => pattern.test(text))) {
-    if (/\b(?:no|nope|nah|nahi|don't|do not|dont|cancel|stop|never\s*mind)\b/i.test(text)) {
+    if (
+      /\b(?:no|nope|nah|nahi|nahin|don't|do not|dont|cancel|stop|never\s*mind|rehne\s*do|mat\s*karo|band\s*karo|nahi\s*chahiye)\b/i.test(
+        text,
+      )
+    ) {
       return "decline";
     }
     // Mutating / editing intent ("yes swap it", "make it two instead") must NOT confirm placement.
@@ -109,7 +113,7 @@ const KNOWN_CUISINES = [
 ];
 
 const NEW_TOPIC_RESET_REGEX =
-  /\b(actually|forget that|instead|something else|different dish|new search)\b/i;
+  /\b(actually|forget that|instead|something else|different dish|new search|chhodo|kuch alag)\b/i;
 
 export function updateConstraintsFromUserText(
   previous: ActiveConstraints,
@@ -142,9 +146,10 @@ export function updateConstraintsFromUserText(
     }
   }
 
-  const priceMatch = userText.match(
-    /(?:under|below|max(?:imum)?|up to|within|<=)\s*₹?\s*(\d{2,5})(?!\s*(?:min|mins|minutes)\b)/i,
-  );
+  const priceMatch =
+    userText.match(
+      /(?:under|below|max(?:imum)?|up to|within|<=)\s*₹?\s*(\d{2,5})(?!\s*(?:min|mins|minutes)\b)/i,
+    ) ?? userText.match(/₹?\s*(\d{2,5})\s*(?:rupaye?|rs\.?)?\s*(?:ke neeche|se kam|tak)\b/i);
   if (priceMatch?.[1]) {
     next.maxPrice = Number.parseInt(priceMatch[1], 10);
   }
@@ -159,15 +164,23 @@ export function updateConstraintsFromUserText(
   );
   if (etaMatch?.[1]) {
     next.maxEtaMinutes = Number.parseInt(etaMatch[1], 10);
+  } else if (/\b(?:jaldi|fatafat|quick(?:ly)?)\b/i.test(userText) && !next.maxEtaMinutes) {
+    next.maxEtaMinutes = 30;
   }
 
-  if (/\b(?:less spicy|not spicy|mild|low spice|non[- ]?spicy)\b/i.test(userText)) {
+  if (
+    /\b(?:less spicy|not spicy|mild|low spice|non[- ]?spicy|kam teekha|halka|feeka)\b/i.test(
+      userText,
+    )
+  ) {
     delete next.spiceLevelMin;
     next.spiceLevelMax = 2;
-  } else if (/\b(?:extra spicy|very spicy|super spicy|fiery)\b/i.test(userText)) {
+  } else if (
+    /\b(?:extra spicy|very spicy|super spicy|fiery|bahut teekha|tez mirchi)\b/i.test(userText)
+  ) {
     delete next.spiceLevelMax;
     next.spiceLevelMin = 4;
-  } else if (/\bspicy\b/i.test(userText)) {
+  } else if (/\b(?:spicy|teekha|chatpata|masaledar)\b/i.test(userText)) {
     delete next.spiceLevelMax;
     next.spiceLevelMin = 3;
   }

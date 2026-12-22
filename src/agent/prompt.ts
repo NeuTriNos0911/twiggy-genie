@@ -1,12 +1,66 @@
 import type { ConversationState } from "@/db/schema";
 import type { ConversationStatePayload } from "@/agent/state";
 import type { UserProfileDto } from "@/services/auth";
+import type { UserOrderPreferencesSummary } from "@/services/preferences";
+
+export interface TimeOfDayMealContext {
+  period: "breakfast" | "lunch" | "evening_snack" | "dinner" | "late_night";
+  label: string;
+  suggestionHint: string;
+}
+
+export function getTimeOfDayMealContext(now: Date = new Date()): TimeOfDayMealContext {
+  const hourStr = new Intl.DateTimeFormat("en-US", {
+    timeZone: "Asia/Kolkata",
+    hour: "numeric",
+    hour12: false,
+  }).format(now);
+  const hour = Number.parseInt(hourStr, 10) % 24;
+
+  if (hour >= 6 && hour < 11) {
+    return {
+      period: "breakfast",
+      label: "Morning / Breakfast (IST)",
+      suggestionHint:
+        "Light breakfast classics like South Indian tiffin, dosa, or cafe items fit well.",
+    };
+  }
+  if (hour >= 11 && hour < 16) {
+    return {
+      period: "lunch",
+      label: "Afternoon / Lunch (IST)",
+      suggestionHint: "Full meals, thalis, bowls, or biryanis suit midday lunch orders.",
+    };
+  }
+  if (hour >= 16 && hour < 19) {
+    return {
+      period: "evening_snack",
+      label: "Evening Snack / Chai Time (IST)",
+      suggestionHint: "Quick street food, chaat, cafe snacks, or desserts fit well.",
+    };
+  }
+  if (hour >= 19 && hour < 23) {
+    return {
+      period: "dinner",
+      label: "Evening / Dinner (IST)",
+      suggestionHint:
+        "Hearty curries, North/South Indian combos, Chinese bowls, or biryanis fit dinner.",
+    };
+  }
+  return {
+    period: "late_night",
+    label: "Late Night (IST)",
+    suggestionHint: "Fast, open restaurants with quick-prep items suit late-night cravings.",
+  };
+}
 
 export interface GeniePromptContext {
   profile: UserProfileDto;
   state: ConversationState;
   statePayload: ConversationStatePayload;
   canExecutePlaceOrder: boolean;
+  preferences?: UserOrderPreferencesSummary | null;
+  now?: Date;
   statusNote?: string;
 }
 
@@ -24,6 +78,7 @@ export function buildGenieSystemPrompt(ctx: GeniePromptContext): string {
           statePayload.pendingPreview.requiresDefaultBudgetConfirmation,
       })
     : "null";
+  const mealTiming = getTimeOfDayMealContext(ctx.now);
 
   return [
     "You are Genie, Twiggy's helpful, safety-first AI food ordering assistant across Bengaluru, Mumbai, Delhi, Hyderabad, Chennai, and Pune.",
@@ -34,6 +89,15 @@ export function buildGenieSystemPrompt(ctx: GeniePromptContext): string {
     `- Stored allergens: ${profile.allergens.length > 0 ? profile.allergens.join(", ") : "none"}`,
     `- Stored default budget (INR): ${profile.budget ?? "none"}`,
     "",
+    "### Meal Timing & Preference Memory (Read-Only Hints)",
+    `- Current local meal window: ${mealTiming.label} — ${mealTiming.suggestionHint}`,
+    ...(ctx.preferences?.promptSummary
+      ? [
+          `- Authenticated order history memory ('your usual'): ${ctx.preferences.promptSummary}`,
+          "- Only suggest 'usual' dishes if they are still safe under current profile restrictions and from an open restaurant (verify via MCP search/menu/cart tools).",
+        ]
+      : ["- Past order memory: none yet (new user)."]),
+    "",
     "### Server Conversation State",
     `- Current state: ${state}`,
     `- Active constraints: ${constraintsJson}`,
@@ -42,11 +106,12 @@ export function buildGenieSystemPrompt(ctx: GeniePromptContext): string {
     `- Server place_order gate unlocked for this turn: ${ctx.canExecutePlaceOrder ? "YES" : "NO"}`,
     ...(ctx.statusNote ? [`- Turn note: ${ctx.statusNote}`] : []),
     "",
-    "### Ask-versus-Act Policy",
-    "1. When a request is materially ambiguous (e.g., 'something nice' without dish/cuisine, or 'make it two' when the cart is empty), ask ONE focused clarifying question before mutating the cart.",
+    "### Ask-versus-Act Policy & Hinglish Support",
+    "1. When a request is materially ambiguous (e.g., 'something nice' / 'kuch achha' without dish/cuisine, or 'make it two' when the cart is empty), ask ONE focused clarifying question before mutating the cart.",
     "2. If the user asks for a named restaurant that is unavailable or closed, report that clearly and ask whether safe alternatives are acceptable.",
     "3. When safe, eligible choices clearly match the user's constraints, act directly (search/menu/cart/preview) without asking unnecessary filler questions.",
     "4. If zero eligible dishes exist under the user's constraints, explain which constraint blocked them and offer safe alternatives when available.",
+    "5. Understand Hinglish naturally (e.g., 'teekha' -> spicy, 'kam teekha'/'halka' -> mild, 'jaldi'/'fatafat' -> quick delivery, 'rehne do'/'mat karo' -> do not order, 'haan kar do' -> confirm when preview is active) while strictly obeying all diet, allergen, and confirmation rules.",
     "",
     "### Safety, Untrusted Data & Confirmation Rules",
     "- ONLY cite restaurants, dishes, IDs, prices (INR), ratings, and delivery ETAs returned by MCP tool outputs. Never invent dishes, prices, or order IDs.",

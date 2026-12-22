@@ -108,6 +108,37 @@ async function installStatefulBackendMock(page: Page, options: StatefulMockOptio
     });
   });
 
+  await page.route("**/api/profile/preferences", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        preferences: {
+          totalPastOrders: 2,
+          averageOrderTotalInr: 343,
+          favoriteCuisines: ["South Indian"],
+          favoriteRestaurants: [],
+          favoriteDishes: [
+            {
+              dishId: "D0001",
+              name: "Masala Dosa",
+              restaurantId: "R001",
+              restaurantName: "Chaat Hub 1",
+              cuisine: "South Indian",
+              priceInr: 343,
+              orderCount: 2,
+              totalQuantityOrdered: 2,
+              restaurantIsOpen: true,
+              safeForUser: true,
+              blockedReasons: [],
+            },
+          ],
+          promptSummary: null,
+        },
+      }),
+    });
+  });
+
   await page.route("**/api/restaurants*", async (route) => {
     await route.fulfill({
       status: 200,
@@ -465,9 +496,10 @@ test.describe("Phase 6 Twiggy Genie Full-Stack Web UI E2E", () => {
     await page.getByLabel("Increase quantity of Masala Dosa").click();
     await expect(page.getByText("2x Masala Dosa")).toBeVisible();
 
-    // 3. Navigate to Genie chat, verify persisted cart & send prompt -> preview card shown, NOT auto-placed
+    // 3. Navigate to Genie chat, verify persisted cart & Your Usual section, send prompt -> preview card shown
     await page.goto("/chat");
     await expect(page.getByText("2x Masala Dosa")).toBeVisible();
+    await expect(page.getByTestId("your-usual-section")).toBeVisible();
     await page.getByLabel("Message Genie").fill("Preview my Masala Dosa order");
     await page.getByRole("button", { name: "Send" }).click();
 

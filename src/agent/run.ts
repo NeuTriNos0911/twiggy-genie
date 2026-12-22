@@ -46,6 +46,7 @@ import {
   viewCartToolSchema,
 } from "@/mcp/schemas";
 import { getAuthenticatedProfile, type AuthenticatedContext } from "@/services/auth";
+import { getUserOrderPreferences } from "@/services/preferences";
 
 export const DEFAULT_MAX_AGENT_STEPS = 8;
 export const DEFAULT_AGENT_MAX_RETRIES = 1;
@@ -161,8 +162,9 @@ export async function runGenieChat(options: RunGenieChatOptions): Promise<RunGen
     throw new AgentConfigError("A non-empty user message is required.");
   }
 
-  const [profile, loadedSession, mcp] = await Promise.all([
+  const [profile, preferences, loadedSession, mcp] = await Promise.all([
     getAuthenticatedProfile(options.auth, { readDb: options.db }),
+    getUserOrderPreferences(options.auth, { db: options.db }),
     loadOrCreateConversationSession(options.auth, {
       sessionId: options.sessionId,
       db: options.db,
@@ -434,6 +436,8 @@ export async function runGenieChat(options: RunGenieChatOptions): Promise<RunGen
     state: currentState,
     statePayload: mutablePayload,
     canExecutePlaceOrder: canPlaceAtStart,
+    preferences,
+    now: getNow(),
     statusNote: turnStartReconciled.statusNote,
   });
 

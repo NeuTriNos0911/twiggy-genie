@@ -95,3 +95,13 @@ Every eval run (`npm run eval`) emits a timestamped JSON + Markdown summary in `
 2. **Eval Runner Assistant Message Selection & CLI Parsing Bug (Phase 5):**
    - **Observed Failure:** Without sorting by `desc(createdAt)` + filtering `role = 'assistant'`, the first query row returned the `"user"` prompt instead of the final assistant message, and npm stripped `--mode` unless passed as `adversarial` / `--mode=adversarial`.
    - **Fix Applied:** Fixed message ordering/filtering and dual CLI flag parsing in `src/eval/runner.ts`.
+3. **E2E Preview Interception & Hinglish Affirmation Boundary Bug (Phase 6):**
+   - **Observed Failure:** In Playwright LIFO route matching, `**/api/orders/*` shadowed `POST /api/orders/preview`; separately, `"haanji order kar do please"` was classified `"neutral"` instead of `"affirm"` in `classifyUserConfirmationIntent`.
+   - **Fix Applied:** Replaced wildcard order mocks with exact regex route patterns in `tests/e2e/twiggy-genie.spec.ts` and broadened `AFFIRM_PATTERNS` to accept `(haan|haanji)` + `kar do` while preserving `DECLINE_PATTERNS` blocking on mutating/refusal Hinglish phrases (`"haan badal do"`, `"rehne do"`).
+
+---
+
+## 7. Round 2 Walkthrough Architecture & Defense Notes
+
+1. **Why confirmation IDs live in code & PostgreSQL (not LLM instructions):** Even an adversarial external MCP client or prompt-injected merchant description calling `place_order` directly cannot forge, replay, expire-extend, cross-user-reuse, or silently bypass `total > ₹2,000` confirmation, because `placeOrder` in `src/services/orders.ts` atomically validates `confirmation_id` against `userId`, canonical cart hash, TTL, profile restriction hash, and persisted `high_value_acknowledged_at` inside a database transaction.
+2. **Ask-versus-act boundary (`src/agent/prompt.ts` & `src/agent/state.ts`):** Genie asks **one** focused question when material parameters are missing (`"something nice"`, `"make it two"` on empty cart, unavailable named restaurant) or constraints are infeasible, acts directly through `/mcp` when safe choices match constraints, and keeps `place_order` completely removed from `activeTools` until a prior-turn preview exists and the current message passes `classifyUserConfirmationIntent === "affirm"` without cart edits.

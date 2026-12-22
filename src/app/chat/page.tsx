@@ -22,7 +22,18 @@ interface OrderPanelItem {
   status: string;
   totalInr: number;
   etaMinutes: number;
+  remainingMinutes?: number;
   restaurant: { name: string };
+}
+
+interface FavoriteDishShortcut {
+  dishId: string;
+  name: string;
+  restaurantName: string;
+  priceInr: number;
+  orderCount: number;
+  safeForUser: boolean;
+  restaurantIsOpen: boolean;
 }
 
 interface SessionSummary {
@@ -66,6 +77,7 @@ export default function ChatPage() {
   const [observability, setObservability] = useState<ObservabilitySnapshot | null>(null);
   const [cart, setCart] = useState<CartSidebarData | null>(null);
   const [orders, setOrders] = useState<OrderPanelItem[]>([]);
+  const [favoriteDishes, setFavoriteDishes] = useState<FavoriteDishShortcut[]>([]);
   const [activePreview, setActivePreview] = useState<OrderPreviewSnapshot | null>(null);
   const [staleNotice, setStaleNotice] = useState<string | null>(null);
   const [actionFeedback, setActionFeedback] = useState<string | null>(null);
@@ -76,11 +88,12 @@ export default function ChatPage() {
 
   const refreshSidebar = useCallback(async () => {
     try {
-      const [cartRes, ordersRes, sessionsRes, profileRes] = await Promise.all([
+      const [cartRes, ordersRes, sessionsRes, profileRes, prefsRes] = await Promise.all([
         fetch("/api/cart"),
         fetch("/api/orders?limit=5"),
         fetch("/api/chat/sessions"),
         fetch("/api/profile"),
+        fetch("/api/profile/preferences"),
       ]);
       if (cartRes.status === 401 || ordersRes.status === 401) {
         router.push("/login");
@@ -105,6 +118,16 @@ export default function ChatPage() {
         const p = (await profileRes.json()) as { user: ProfileSummary };
         setProfile(p.user);
       }
+      if (prefsRes.ok) {
+        const prefJson = (await prefsRes.json()) as {
+          preferences?: { favoriteDishes?: FavoriteDishShortcut[] };
+        };
+        setFavoriteDishes(
+          (prefJson.preferences?.favoriteDishes ?? []).filter(
+            (d) => d.safeForUser && d.restaurantIsOpen,
+          ),
+        );
+      }
     } catch {
       // Non-fatal sidebar refresh error
     } finally {
@@ -119,8 +142,9 @@ export default function ChatPage() {
       fetch("/api/orders?limit=5"),
       fetch("/api/chat/sessions"),
       fetch("/api/profile"),
+      fetch("/api/profile/preferences").catch(() => null),
     ])
-      .then(async ([cartRes, ordersRes, sessionsRes, profileRes]) => {
+      .then(async ([cartRes, ordersRes, sessionsRes, profileRes, prefsRes]) => {
         if (!active) return;
         if (cartRes.status === 401 || ordersRes.status === 401) {
           router.push("/login");
@@ -142,6 +166,18 @@ export default function ChatPage() {
           const p = (await profileRes.json()) as { user: ProfileSummary };
           if (active) setProfile(p.user);
         }
+        if (prefsRes && prefsRes.ok) {
+          const prefJson = (await prefsRes.json()) as {
+            preferences?: { favoriteDishes?: FavoriteDishShortcut[] };
+          };
+          if (active) {
+            setFavoriteDishes(
+              (prefJson.preferences?.favoriteDishes ?? []).filter(
+                (d) => d.safeForUser && d.restaurantIsOpen,
+              ),
+            );
+          }
+        }
       })
       .catch(() => {
         // Non-fatal initial load error
@@ -153,6 +189,52 @@ export default function ChatPage() {
       active = false;
     };
   }, [router]);
+
+  const activeOrder = useMemo(
+    () => orders.find((o) => o.status !== "DELIVERED" && o.status !== "CANCELLED") ?? null,
+    [orders],
+  );
+  const activeOrderId = activeOrder?.orderId ?? null;
+
+  useEffect(() => {
+    if (!activeOrderId || typeof EventSource === "undefined") {
+      return;
+    }
+
+    let active = true;
+    let source: EventSource | null = null;
+    let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const connect = () => {
+      if (!active) return;
+      source = new EventSource(`/api/orders/${encodeURIComponent(activeOrderId)}/stream`);
+      source.addEventListener("order", (evt) => {
+        if (!active) return;
+        const parsed = JSON.parse((evt as MessageEvent).data) as { order?: OrderPanelItem };
+        const updated = parsed.order;
+        if (!updated) return;
+        setOrders((prev) => prev.map((o) => (o.orderId === updated.orderId ? updated : o)));
+        if (updated.status === "DELIVERED" || updated.status === "CANCELLED") {
+          source?.close();
+        }
+      });
+      source.addEventListener("reconnect", () => {
+        if (!active) return;
+        source?.close();
+        reconnectTimer = setTimeout(connect, 1500);
+      });
+      source.onerror = () => {
+        source?.close();
+      };
+    };
+
+    connect();
+    return () => {
+      active = false;
+      source?.close();
+      if (reconnectTimer) clearTimeout(reconnectTimer);
+    };
+  }, [activeOrderId]);
 
   const transport = useMemo(
     () =>
@@ -379,6 +461,25 @@ export default function ChatPage() {
             )}
           </div>
 
+          {activeOrder && (
+            <div
+              data-testid="chat-live-order-banner"
+              className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E6DCCB] bg-[#F5EFE3]/80 px-4 py-2 text-xs"
+            >
+              <span className="font-medium text-[#1C1917]">
+                Live Order · <strong>{activeOrder.restaurant.name}</strong> ·{" "}
+                <span className="font-mono font-bold text-[#15803D]">{activeOrder.status}</span> ·
+                ETA {activeOrder.remainingMinutes ?? activeOrder.etaMinutes}m
+              </span>
+              <Link
+                href={`/orders/${activeOrder.orderId}`}
+                className="font-semibold text-[#EA580C] hover:underline"
+              >
+                Track Live →
+              </Link>
+            </div>
+          )}
+
           <div
             className="flex-1 space-y-4 overflow-y-auto p-4 sm:p-5"
             style={{ minHeight: "440px" }}
@@ -406,6 +507,29 @@ export default function ChatPage() {
                     </button>
                   ))}
                 </div>
+
+                {favoriteDishes.length > 0 && (
+                  <div
+                    data-testid="your-usual-section"
+                    className="space-y-2 border-t border-[#E6DCCB] pt-3"
+                  >
+                    <div className="text-[11px] font-bold tracking-wide text-[#57534E] uppercase">
+                      Your Usual (From Past Orders)
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      {favoriteDishes.slice(0, 3).map((fav) => (
+                        <button
+                          key={fav.dishId}
+                          type="button"
+                          onClick={() => handleAddDishFromCard(fav.dishId)}
+                          className="rounded-full border border-orange-200 bg-orange-50 px-3 py-1 text-xs font-semibold text-[#C2410C] transition hover:bg-orange-100"
+                        >
+                          + {fav.name} · ₹{fav.priceInr} ({fav.orderCount}x)
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </div>
             )}
 

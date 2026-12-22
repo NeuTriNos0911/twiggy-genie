@@ -111,6 +111,19 @@ This file tracks honest, transparent disclosure of AI assistance across every ph
 
 ---
 
+## Phase 6 — Good-to-Have (`G2`/`G3` in Chat), Hinglish & Meal-Timing Bonus
+
+**AI Tools Used:** Antigravity coding assistant (Gemini model during final Phase 6 completion).
+
+### How AI Was Used
+
+- **G2 Preference Memory (`src/services/preferences.ts`, `src/app/api/profile/preferences/route.ts`):** Built server-side non-cancelled order aggregation computing favorite cuisines, restaurants, and dishes re-checked dynamically against current diet/allergen policies via `assessDishSafetyForUser`, surfaced as `"Your Usual"` quick-reorder pills in `/chat` and read-only prompt memory in `buildGenieSystemPrompt`.
+- **G3 Live Order SSE inside `/chat` (`src/app/chat/page.tsx`):** Subscribed active orders inside `/chat` to `EventSource("/api/orders/[id]/stream")` with automatic reconnect and a live status banner.
+- **Bonus B2 (Hinglish) & B4 (Time-of-Day IST):** Extended `src/agent/state.ts` with Hinglish spice/price/ETA/confirmation/decline normalization and added `getTimeOfDayMealContext` (`Asia/Kolkata`) to `src/agent/prompt.ts`.
+- **Tests & Bug Caught:** Added `tests/integration/preferences-bonus.test.ts`, Hinglish/IST prompt unit assertions in `tests/unit/agent-state-observability.test.ts`, and `"Your Usual"` Playwright verification (`15/15` Vitest files, `77/77` tests, `5/5` Playwright Chrome E2E). Caught and fixed Hinglish confirmation regex missing `"haanji order kar do"` while ensuring mutating phrases like `"haan badal do"` remain blocked.
+
+---
+
 ## Remaining Optional Launch Work
 
-Append entries for live Neon production seeding / Vercel deployment / bonus features when executed.
+Deploy to Vercel (`vercel` + production Neon env vars + external LLM API key) and run `npm run eval -- live` once live keys/hosting are configured.

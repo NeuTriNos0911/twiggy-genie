@@ -103,15 +103,15 @@ Phased roadmap for **Twiggy Genie** from Phase 0 foundation through production d
 
 ---
 
-## Phase 6 — Frontend Polish, Live Order Tracking & Production Launch
+## Phase 6 — Frontend Polish, Good-to-Have Features (`G2`/`G3`), Bonus & Launch Readiness
 
 - **Dependencies:** M1–M6 complete and green.
-- **Delivered Scope (Frontend & G3 SSE Live Tracking):**
-  - Warm Twiggy visual identity (`#FCF9F2` cream canvas, `#EA580C` orange brand, `#1C1917` charcoal, `#15803D` green safety accents) across shared components (`AppNav`, `CartSidebar`, `OrderConfirmationCard`, `ChatToolOutputCards`).
-  - Full Web App routes: `/`, `/login`, `/signup`, `/profile`, `/discover`, `/chat` (3-column desktop + mobile drawers, starter prompts, Stop/Retry, redacted MCP traces, inline confirmation gate), `/orders`, and `/orders/[id]`.
-  - **G3 Live Order Tracking (`GET /api/orders/[id]/stream`):** Authenticated SSE stream backed by timestamp-driven persisted order state (`order-simulator.ts`), `heartbeat` + `reconnect` bound for Vercel limits, and automatic polling fallback on `/orders/[id]`.
-  - **Tests:** `tests/integration/order-stream.test.ts` (PGlite SSE auth/isolation/stream) and 5/5 Playwright Chrome E2E tests (`tests/e2e/twiggy-genie.spec.ts`).
-- **Remaining Launch / Optional Scope:**
-  - **G2 / Bonus (+30 pts, optional):** Preference memory from past orders; Hinglish, voice ordering, or group order share links.
-  - Production Vercel deployment with Neon production branch migrations/seeding (`db:migrate` + `db:seed`) and live URL + 40-intent LLM eval smoke tests.
-- **Acceptance Criteria:** New users can open the app, authenticate, discover/order through Genie or `/discover`, review the live cart, explicitly confirm (including `> ₹2,000`), and track/cancel an order end-to-end; verified locally via `npm run ci` + Playwright Chrome E2E (`5/5`).
+- **Delivered Scope:**
+  - **Web Application & Visual Identity:** Original warm cream/orange/charcoal/green UI across `/`, `/login`, `/signup`, `/profile`, `/discover`, `/chat` (3-column desktop + mobile drawers, starter prompts, `"Your Usual"`, Stop/Retry, redacted MCP traces, explicit `OrderConfirmationCard` with `> ₹2,000` gate), `/orders`, and `/orders/[id]`.
+  - **G2 Preference Memory (`src/services/preferences.ts`, `GET /api/profile/preferences`):** Aggregates non-cancelled order history into read-only Genie prompt memory and `"Your Usual"` quick-reorder pills, dynamically re-checking current user diet and allergens via `assessDishSafetyForUser`.
+  - **G3 Live Order Tracking SSE (`GET /api/orders/[id]/stream`):** Streams real-time order transitions into both `/orders/[id]` (with reconnect + 4s polling fallback) and `/chat` (`chat-live-order-banner`).
+  - **Bonus (`B2` Hinglish & `B4` IST Meal Timing):** Hinglish constraint/confirmation normalization (`src/agent/state.ts`) and `Asia/Kolkata` breakfast/lunch/snack/dinner/late-night prompt hints (`getTimeOfDayMealContext`).
+  - **Database State:** Verified live Neon PostgreSQL project `damp-violet-24813142` has all 16 tables migrated and `120` restaurants + `3,000` dishes seeded.
+  - **Walkthrough Defense & Docs:** Updated [EVAL_PLAN.md](./EVAL_PLAN.md) with architecture rationale, confirmation-ID defense, ask-vs-act logic, and verified bug case studies.
+- **Remaining Optional / Deployment Step:** Deploy to Vercel with production env vars (`DATABASE_URL`, `DATABASE_URL_UNPOOLED`, `AUTH_SECRET`, and an LLM API key) and execute `npm run eval -- live` + live URL smoke tests once deployment credentials/URL are available.
+- **Acceptance Criteria:** End-to-end onboarding, discovery/chat ordering, preference recall, confirmation safety, live SSE tracking, and cancellation verified (`15/15` Vitest files / `77/77` tests, `next build`, `5/5` Playwright Chrome E2E, `npm run ci`).
