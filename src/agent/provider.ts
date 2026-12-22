@@ -92,6 +92,23 @@ export function resolveLanguageModel(
   }
 }
 
+export function getProviderPricingAssumptions(
+  provider: LlmProvider | "mock" | string,
+  modelId: string,
+): string {
+  if (provider === "mock") {
+    return "Test mock model ($0.00 estimated); not live provider billing.";
+  }
+  if (provider === "none" || modelId === "n/a") {
+    return "Cost unavailable: no live LLM provider execution performed.";
+  }
+  const pricing = PROVIDER_PRICING_PER_1M_USD[`${provider}:${modelId}`];
+  if (!pricing) {
+    return `Cost unavailable: no verified pricing table entry for ${provider}:${modelId}.`;
+  }
+  return `Estimated from documented USD/1M token rates for ${provider}:${modelId} (input $${pricing.input}/1M, output $${pricing.output}/1M); actual provider invoice may vary.`;
+}
+
 export function estimateProviderCostUsd(
   provider: LlmProvider | "mock",
   modelId: string,

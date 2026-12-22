@@ -98,6 +98,9 @@ Every eval run (`npm run eval`) emits a timestamped JSON + Markdown summary in `
 3. **E2E Preview Interception & Hinglish Affirmation Boundary Bug (Phase 6):**
    - **Observed Failure:** In Playwright LIFO route matching, `**/api/orders/*` shadowed `POST /api/orders/preview`; separately, `"haanji order kar do please"` was classified `"neutral"` instead of `"affirm"` in `classifyUserConfirmationIntent`.
    - **Fix Applied:** Replaced wildcard order mocks with exact regex route patterns in `tests/e2e/twiggy-genie.spec.ts` and broadened `AFFIRM_PATTERNS` to accept `(haan|haanji)` + `kar do` while preserving `DECLINE_PATTERNS` blocking on mutating/refusal Hinglish phrases (`"haan badal do"`, `"rehne do"`).
+4. **Sub-String Allergen Extraction & Stream Failure Accounting (M6 Eval Upgrade):**
+   - **Observed Failure:** `"peanuts".includes("nuts")` added `"nuts"` (`tree_nut`) during constraint parsing, falsely blocking `D0004`, while `LLM_STREAM_ERROR` provider failures counted as executed failures instead of `skipped`.
+   - **Fix Applied & Verified:** Switched `updateConstraintsFromUserText` to word-boundary regexes (`src/agent/state.ts`) and marked `observability.status === "failed"` as `skipped` in `src/eval/runner.ts`; expanded the deterministic `/mcp` security suite to **23/23** cases.
 
 ---
 

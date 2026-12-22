@@ -216,7 +216,11 @@ export function updateConstraintsFromUserText(
       "mustard",
     ];
     for (const token of commonAllergenTokens) {
-      if (candidate.includes(token) && !next.statedAllergens.includes(token)) {
+      const escaped = token.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      if (
+        new RegExp(`\\b${escaped}\\b`, "i").test(candidate) &&
+        !next.statedAllergens.includes(token)
+      ) {
         next.statedAllergens.push(token);
       }
     }

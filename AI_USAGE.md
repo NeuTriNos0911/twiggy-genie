@@ -94,7 +94,8 @@ This file tracks honest, transparent disclosure of AI assistance across every ph
 
 - **Deterministic Graders & Eval Runner (`src/eval/*`):** Implemented `eval-graders`, 15-case `/mcp` adversarial hidden-test runner (`runAdversarialMcpSuite`), JSON/Markdown reporting (`writeEvalReport`), and `npm run eval` CLI (`src/eval/runner.ts`) supporting `--mode live` (real LLM when configured) and `--mode adversarial`.
 - **Tests & Browser Verification:** Added `tests/unit/eval-graders.test.ts`, `tests/integration/eval-harness.test.ts`, and Playwright E2E tests (`tests/e2e/twiggy-genie.spec.ts`) executed against `next start` in headless Chrome.
-- **No Fabricated Numbers:** Since no live LLM provider API key was configured locally during Phase 5, `intents.total` is reported honestly as `0/0` (`adversarial_only` mode) alongside verified `15/15` `/mcp` adversarial results and `3/3` Playwright E2E passes.
+- **Phase 5 & Security Suite Upgrade:** Expanded `src/eval/{types,graders,runner,report}.ts` with per-category violation counts (`allergenViolations`, `dietViolations`, `budgetViolations`, `prematureOrderPlacements`), `skipped` accounting on provider failures, `constraintViolationRate`, explicit pricing disclosure (`getProviderPricingAssumptions`), and multi-turn `POST /api/eval/token` + preview-then-confirm verification. Expanded `src/eval/adversarial.ts` from 15 to **23** deterministic hidden-test simulations covering expired JWTs, allergen aliases, malformed quantities, budget boundaries, concurrent replay, all 8 prompt-injected restaurants, invalid `CANNOT_CANCEL_STAGE` transitions, and cross-user isolation.
+- **Bugs Caught & Fixed During Verification:** Caught `"peanuts".includes("nuts")` false-positive `tree_nut` constraint injection in `src/agent/state.ts` and fixed `src/eval/runner.ts` tracking of `LLM_STREAM_ERROR` under `skipped`; re-ran full test, build, and `23/23` adversarial report (`eval-results/latest-report.{json,md}`).
 
 ---
 

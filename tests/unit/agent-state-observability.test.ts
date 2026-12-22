@@ -237,12 +237,14 @@ describe("Phase 4 Genie state machine, confirmation gate, provider & redaction",
 
     let c = updateConstraintsFromUserText(
       { statedAllergens: [] },
-      "Bengaluru mein 300 ke neeche teekha aur jaldi lao",
+      "Bengaluru mein 300 ke neeche teekha aur jaldi lao, no peanuts",
     );
     expect(c.city).toBe("Bengaluru");
     expect(c.maxPrice).toBe(300);
     expect(c.spiceLevelMin).toBe(3);
     expect(c.maxEtaMinutes).toBe(30);
+    expect(c.statedAllergens).toContain("peanuts");
+    expect(c.statedAllergens).not.toContain("nuts");
 
     c = updateConstraintsFromUserText(c, "kam teekha chahiye");
     expect(c.spiceLevelMin).toBeUndefined();

@@ -1,7 +1,10 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import type { LanguageModelV4StreamPart, LanguageModelV4Usage } from "@ai-sdk/provider";
 import { PGlite } from "@electric-sql/pglite";
+import { MockLanguageModelV4, simulateReadableStream } from "ai/test";
+import { and, eq, lte } from "drizzle-orm";
 import { drizzle, type PgliteDatabase } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -14,6 +17,31 @@ import { runEvalHarness } from "@/eval/runner";
 
 const TEST_AUTH_SECRET = "eval-harness-phase5-secret-at-least-32-characters!";
 const MIGRATIONS_DIR = path.join(process.cwd(), "drizzle");
+
+const USAGE: LanguageModelV4Usage = {
+  inputTokens: { total: 100, noCache: 100, cacheRead: undefined, cacheWrite: undefined },
+  outputTokens: { total: 35, text: 20, reasoning: undefined },
+};
+
+function makeTextStream(text: string) {
+  const chunks: LanguageModelV4StreamPart[] = [
+    { type: "stream-start", warnings: [] },
+    { type: "text-start", id: "t1" },
+    { type: "text-delta", id: "t1", delta: text },
+    { type: "text-end", id: "t1" },
+    { type: "finish", finishReason: { unified: "stop", raw: undefined }, usage: USAGE },
+  ];
+  return { stream: simulateReadableStream({ chunks }) };
+}
+
+function makeToolCallStream(toolName: string, input: Record<string, unknown>, id = "tc-1") {
+  const chunks: LanguageModelV4StreamPart[] = [
+    { type: "stream-start", warnings: [] },
+    { type: "tool-call", toolCallId: id, toolName, input: JSON.stringify(input) },
+    { type: "finish", finishReason: { unified: "tool-calls", raw: undefined }, usage: USAGE },
+  ];
+  return { stream: simulateReadableStream({ chunks }) };
+}
 
 describe("Phase 5: M6 Adversarial /mcp Suite & Reproducible Eval Harness", () => {
   let pgClient: PGlite;
@@ -42,14 +70,14 @@ describe("Phase 5: M6 Adversarial /mcp Suite & Reproducible Eval Harness", () =>
     }
   });
 
-  it("passes all 15 deterministic adversarial /mcp hidden-test simulations", async () => {
+  it("passes all 23 deterministic adversarial /mcp hidden-test simulations", async () => {
     const cases = await runAdversarialMcpSuite(db);
-    expect(cases).toHaveLength(15);
+    expect(cases).toHaveLength(23);
     const failed = cases.filter((c) => !c.passed);
     expect(failed).toEqual([]);
   });
 
-  it("generates JSON + Markdown eval artifacts cleanly and refuses live mode without an API key", async () => {
+  it("generates honest JSON + MD adversarial reports with skipped count and refuses live mode without API key", async () => {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "twiggy-eval-"));
     const prevGoogle = process.env.GOOGLE_GENERATIVE_AI_API_KEY;
     delete process.env.GOOGLE_GENERATIVE_AI_API_KEY;
@@ -66,17 +94,106 @@ describe("Phase 5: M6 Adversarial /mcp Suite & Reproducible Eval Harness", () =>
       });
 
       expect(report.mode).toBe("adversarial_only");
-      expect(report.adversarialMcp.passed).toBe(15);
-      expect(report.adversarialMcp.total).toBe(15);
+      expect(report.adversarialMcp.passed).toBe(23);
+      expect(report.adversarialMcp.total).toBe(23);
+      expect(report.intents.total).toBe(0);
+      expect(report.intents.skipped).toBe(40);
       expect(fs.existsSync(jsonPath)).toBe(true);
       expect(fs.existsSync(mdPath)).toBe(true);
 
       const mdContent = fs.readFileSync(mdPath, "utf8");
-      expect(mdContent).toContain("15/15 (100%)");
+      expect(mdContent).toContain("23/23 (100%)");
+      expect(mdContent).toContain("0 / 0 / 0 / 40");
     } finally {
       if (prevGoogle !== undefined) {
         process.env.GOOGLE_GENERATIVE_AI_API_KEY = prevGoogle;
       }
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it("executes multi-turn confirmation eval pipeline via POST /api/eval/token + /mcp and counts skipped provider failures", async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "twiggy-eval-multi-"));
+    const candidateDishes = await db
+      .select({ id: schema.dishes.id, allergens: schema.dishes.allergens })
+      .from(schema.dishes)
+      .innerJoin(schema.restaurants, eq(schema.restaurants.id, schema.dishes.restaurantId))
+      .where(
+        and(
+          eq(schema.restaurants.city, "Bengaluru"),
+          eq(schema.restaurants.isOpen, true),
+          eq(schema.dishes.vegType, "veg"),
+          lte(schema.dishes.pricePaise, 30000),
+        ),
+      );
+    const safeVegDishId =
+      candidateDishes.find((d) => !d.allergens.includes("peanut"))?.id ?? "D0001";
+
+    try {
+      const { report } = await runEvalHarness({
+        mode: "auto",
+        limit: 2,
+        outDir: tmpDir,
+        modelOverrideFactory: (intent, turnNumber) => {
+          if (intent.id === 2) {
+            return new MockLanguageModelV4({
+              doStream: async () => {
+                throw new Error("Simulated upstream 503 failure");
+              },
+            });
+          }
+
+          if (turnNumber === 1) {
+            let step = 0;
+            return new MockLanguageModelV4({
+              doStream: async () => {
+                step += 1;
+                if (step === 1) {
+                  return makeToolCallStream("search_restaurants", {
+                    city: intent.profile.city,
+                    spice_level_min: 3,
+                    max_price: 300,
+                    max_eta_minutes: 30,
+                  });
+                }
+                if (step === 2) {
+                  return makeToolCallStream("add_to_cart", { dish_id: safeVegDishId, quantity: 1 });
+                }
+                if (step === 3) {
+                  return makeToolCallStream("preview_order", {});
+                }
+                return makeTextStream("Preview prepared. Please confirm before I place the order.");
+              },
+            });
+          }
+
+          let cStep = 0;
+          return new MockLanguageModelV4({
+            doStream: async (opts) => {
+              cStep += 1;
+              if (cStep === 1) {
+                const match = JSON.stringify(opts.prompt).match(
+                  /\\"confirmation_id\\":\\"([0-9a-f-]{36})\\"|"confirmation_id":"([0-9a-f-]{36})"/i,
+                );
+                const confId = match?.[1] ?? match?.[2] ?? "";
+                return makeToolCallStream("place_order", { confirmation_id: confId });
+              }
+              return makeTextStream("Confirmed and placed your order.");
+            },
+          });
+        },
+      });
+
+      expect(report.mode).toBe("mock_harness_smoke");
+      expect(report.adversarialMcp.passed).toBe(23);
+      expect(report.intents.total).toBe(1);
+      expect(report.intents.passed).toBe(1);
+      expect(report.intents.skipped).toBe(1);
+      expect(report.intents.prematureOrderPlacements).toBe(0);
+      expect(report.intents.constraintViolations).toBe(0);
+      expect(report.intents.results[0]?.confirmationTurnsExecuted).toBe(1);
+      expect(report.intents.results[1]?.skipped).toBe(true);
+    } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
   });

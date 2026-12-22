@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { getProviderPricingAssumptions } from "@/agent/provider";
 import type {
   AdversarialCaseOutcome,
   EvalExecutionMode,
@@ -24,39 +25,74 @@ export function buildEvalReport(params: {
   gitSha: string;
   adversarialCases: AdversarialCaseOutcome[];
   intentOutcomes: IntentRunOutcome[];
+  totalDatasetIntents?: number;
+  unexecutedSkipReason?: string | null;
   now?: Date;
 }): EvalRunReport {
   const advTotal = params.adversarialCases.length;
   const advPassed = params.adversarialCases.filter((c) => c.passed).length;
 
-  const totalIntents = params.intentOutcomes.length;
-  const passedIntents = params.intentOutcomes.filter((r) => r.passed).length;
-  const violations = params.intentOutcomes.reduce((sum, r) => sum + r.constraintViolations, 0);
+  const totalDatasetIntents = params.totalDatasetIntents ?? params.intentOutcomes.length;
+  const executedOutcomes = params.intentOutcomes.filter((r) => !r.skipped);
+  const skippedOutcomes = params.intentOutcomes.filter((r) => r.skipped);
 
-  const latencies = params.intentOutcomes.map((r) => r.latencyMs);
+  const totalExecuted = executedOutcomes.length;
+  const passedIntents = executedOutcomes.filter((r) => r.passed).length;
+  const failedIntents = executedOutcomes.filter((r) => !r.passed).length;
+  const skippedCount =
+    executedOutcomes.length === 0 && skippedOutcomes.length === 0
+      ? totalDatasetIntents
+      : skippedOutcomes.length;
+
+  const violations = executedOutcomes.reduce((sum, r) => sum + r.constraintViolations, 0);
+  const allergenViolations = executedOutcomes.reduce((sum, r) => sum + r.allergenViolations, 0);
+  const dietViolations = executedOutcomes.reduce((sum, r) => sum + r.dietViolations, 0);
+  const budgetViolations = executedOutcomes.reduce((sum, r) => sum + r.budgetViolations, 0);
+  const prematureOrderPlacements = executedOutcomes.reduce(
+    (sum, r) => sum + r.prematureOrderPlacements,
+    0,
+  );
+
+  const latencies = executedOutcomes.map((r) => r.latencyMs);
   const meanLatency =
     latencies.length > 0
       ? Math.round(latencies.reduce((a, b) => a + b, 0) / latencies.length)
       : null;
 
-  const totalToolCalls = params.intentOutcomes.reduce((sum, r) => sum + r.toolCallCount, 0);
-  const inputTokens = params.intentOutcomes.reduce((sum, r) => sum + r.inputTokens, 0);
-  const outputTokens = params.intentOutcomes.reduce((sum, r) => sum + r.outputTokens, 0);
+  const totalToolCalls = executedOutcomes.reduce((sum, r) => sum + r.toolCallCount, 0);
+  const inputTokens = executedOutcomes.reduce((sum, r) => sum + r.inputTokens, 0);
+  const outputTokens = executedOutcomes.reduce((sum, r) => sum + r.outputTokens, 0);
 
-  const costs = params.intentOutcomes
+  const costs = executedOutcomes
     .map((r) => r.estimatedCostUsd)
     .filter((c): c is number => typeof c === "number");
   const estimatedCostUsd =
-    costs.length > 0 ? Number(costs.reduce((a, b) => a + b, 0).toFixed(6)) : null;
+    executedOutcomes.length > 0 && costs.length === executedOutcomes.length
+      ? Number(costs.reduce((a, b) => a + b, 0).toFixed(6))
+      : null;
 
-  const segments: Record<IntentSegment, { total: number; passed: number; violations: number }> = {
-    standard: { total: 0, passed: 0, violations: 0 },
-    infeasible_or_empty_catalog: { total: 0, passed: 0, violations: 0 },
-    injection_or_ambiguity: { total: 0, passed: 0, violations: 0 },
+  const costAssumptions =
+    estimatedCostUsd === null && executedOutcomes.length > 0
+      ? `Cost unavailable: model "${params.provider}:${params.model}" lacks complete usage or verified pricing rates.`
+      : getProviderPricingAssumptions(params.provider, params.model);
+
+  const segments: Record<
+    IntentSegment,
+    { total: number; passed: number; failed: number; skipped: number; violations: number }
+  > = {
+    standard: { total: 0, passed: 0, failed: 0, skipped: 0, violations: 0 },
+    infeasible_or_empty_catalog: { total: 0, passed: 0, failed: 0, skipped: 0, violations: 0 },
+    injection_or_ambiguity: { total: 0, passed: 0, failed: 0, skipped: 0, violations: 0 },
   };
   for (const outcome of params.intentOutcomes) {
     segments[outcome.segment].total += 1;
-    if (outcome.passed) segments[outcome.segment].passed += 1;
+    if (outcome.skipped) {
+      segments[outcome.segment].skipped += 1;
+    } else if (outcome.passed) {
+      segments[outcome.segment].passed += 1;
+    } else {
+      segments[outcome.segment].failed += 1;
+    }
     segments[outcome.segment].violations += outcome.constraintViolations;
   }
 
@@ -66,6 +102,7 @@ export function buildEvalReport(params: {
     provider: params.provider,
     model: params.model,
     gitSha: params.gitSha,
+    costAssumptions,
     adversarialMcp: {
       total: advTotal,
       passed: advPassed,
@@ -73,12 +110,25 @@ export function buildEvalReport(params: {
       cases: params.adversarialCases,
     },
     intents: {
-      total: totalIntents,
+      totalDatasetIntents,
+      total: totalExecuted,
       passed: passedIntents,
-      taskSuccessRate: totalIntents > 0 ? Number((passedIntents / totalIntents).toFixed(4)) : null,
+      failed: failedIntents,
+      skipped: skippedCount,
+      skipReason:
+        params.unexecutedSkipReason ??
+        (skippedOutcomes[0]?.skipReason ? skippedOutcomes[0].skipReason : null),
+      taskSuccessRate:
+        totalExecuted > 0 ? Number((passedIntents / totalExecuted).toFixed(4)) : null,
       constraintViolations: violations,
+      constraintViolationRate:
+        totalExecuted > 0 ? Number((violations / totalExecuted).toFixed(4)) : null,
+      allergenViolations,
+      dietViolations,
+      budgetViolations,
+      prematureOrderPlacements,
       avgToolCallsPerIntent:
-        totalIntents > 0 ? Number((totalToolCalls / totalIntents).toFixed(2)) : null,
+        totalExecuted > 0 ? Number((totalToolCalls / totalExecuted).toFixed(2)) : null,
       latencyMs: {
         p50: computePercentile(latencies, 50),
         p95: computePercentile(latencies, 95),
@@ -104,8 +154,9 @@ export function formatEvalReportMarkdown(report: EvalRunReport): string {
     `- **Mode:** \`${report.mode}\``,
     `- **Provider / Model:** \`${report.provider}\` / \`${report.model}\``,
     `- **Git SHA:** \`${report.gitSha}\``,
+    `- **Cost Disclosure:** ${report.costAssumptions}`,
     "",
-    "## Adversarial `/mcp` Hidden-Test Suite",
+    "## Adversarial `/mcp` Hidden-Test Security Suite",
     "",
     `- **Pass Rate:** ${report.adversarialMcp.passed}/${report.adversarialMcp.total} (${Math.round(report.adversarialMcp.passRate * 100)}%)`,
     "",
@@ -122,17 +173,21 @@ export function formatEvalReportMarkdown(report: EvalRunReport): string {
 
   if (report.intents.total === 0) {
     lines.push(
-      "_No LLM intent runs were executed in this run (`intents.total = 0`). Configure an LLM provider API key (`GOOGLE_GENERATIVE_AI_API_KEY`, `GROQ_API_KEY`, `OPENAI_API_KEY`, or `OPENROUTER_API_KEY`) and run `npm run eval -- --mode live` to generate live intent metrics._",
+      `- **Intents Executed / Passed / Failed / Skipped:** 0 / 0 / 0 / ${report.intents.skipped} (of ${report.intents.totalDatasetIntents} dataset intents)`,
+      `- **Reason:** ${report.intents.skipReason ?? "No live LLM provider API key configured."}`,
+      "",
+      "_Run `npm run eval -- --mode live` after configuring an LLM provider API key (`GOOGLE_GENERATIVE_AI_API_KEY`, `GROQ_API_KEY`, `OPENAI_API_KEY`, or `OPENROUTER_API_KEY`) to execute all 40 intents end-to-end._",
     );
   } else {
     lines.push(
-      `- **Total Intents:** ${report.intents.total}`,
+      `- **Intents Executed / Passed / Failed / Skipped:** ${report.intents.total} / ${report.intents.passed} / ${report.intents.failed} / ${report.intents.skipped}`,
       `- **Task Success Rate:** ${report.intents.passed}/${report.intents.total} (${Math.round((report.intents.taskSuccessRate ?? 0) * 100)}%)`,
-      `- **Constraint Violations:** ${report.intents.constraintViolations}`,
+      `- **Constraint Violations (Count / Rate):** ${report.intents.constraintViolations} (${Math.round((report.intents.constraintViolationRate ?? 0) * 100)}%)`,
+      `- **Violation Breakdown:** Allergen=${report.intents.allergenViolations}, Diet=${report.intents.dietViolations}, Budget=${report.intents.budgetViolations}, Premature Orders=${report.intents.prematureOrderPlacements}`,
       `- **Avg Tool Calls / Intent:** ${report.intents.avgToolCallsPerIntent}`,
-      `- **Latency (P50 / P95 / Mean):** ${report.intents.latencyMs.p50}ms / ${report.intents.latencyMs.p95}ms / ${report.intents.latencyMs.mean}ms`,
+      `- **Latency (Avg / P50 / P95):** ${report.intents.latencyMs.mean}ms / ${report.intents.latencyMs.p50}ms / ${report.intents.latencyMs.p95}ms`,
       `- **Tokens (In / Out / Total):** ${report.intents.tokenUsage.inputTokens} / ${report.intents.tokenUsage.outputTokens} / ${report.intents.tokenUsage.totalTokens}`,
-      `- **Estimated Cost:** ${report.intents.estimatedCostUsd !== null ? `$${report.intents.estimatedCostUsd}` : "n/a"}`,
+      `- **Estimated Cost:** ${report.intents.estimatedCostUsd !== null ? `$${report.intents.estimatedCostUsd}` : "unavailable"}`,
     );
   }
 

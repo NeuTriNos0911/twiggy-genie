@@ -97,12 +97,37 @@ Full schemas and client setup guides live in [MCP_CONTRACT.md](./MCP_CONTRACT.md
 
 ---
 
-## Evaluation Results (M6)
+## Evaluation Results & Reproducibility (M6)
 
-- **Adversarial `/mcp` Hidden-Test Suite ([`eval-results/latest-report.md`](./eval-results/latest-report.md)):** **15/15 (100%)** verified via `npm run eval -- adversarial` against PGlite PostgreSQL (`120` restaurants, `3,000` dishes) and `@modelcontextprotocol/client` over `/mcp`.
-- **Playwright Browser E2E (`tests/e2e/twiggy-genie.spec.ts`):** **5/5** passed in headless Google Chrome against `next start` (landing/health/unauthenticated redirect, signup + login + profile address update, `/discover` -> cart `+`/`−` edits -> `/chat` `"Your Usual"` & preview with redacted tool trace -> explicit `OrderConfirmationCard` -> live `/orders/[id]` tracker + cancel, `> ₹2,000` high-value checkbox gate, and mobile `390x844` responsive cart drawer + `503` provider `Retry` flow).
-- **Live Order Tracking SSE & Preference Memory (`tests/integration/order-stream.test.ts`, `tests/integration/preferences-bonus.test.ts`):** Verified `GET /api/orders/[id]/stream` (`401` unauth, `404` cross-user, `200 text/event-stream`) and `GET /api/profile/preferences` (`401`/`403` isolation, cancelled-order exclusion, dynamic diet/allergen revalidation) against PGlite PostgreSQL (**15/15 Vitest files, 77/77 tests passed**).
-- **Live 40-Intent LLM Run (`npm run eval -- live`):** `0/0` executed so far because no external LLM API key (`GOOGLE_GENERATIVE_AI_API_KEY`, `GROQ_API_KEY`, `OPENAI_API_KEY`, `OPENROUTER_API_KEY`) is configured in the environment. Run `npm run eval -- live` after setting a provider key to publish measured task success, latency (`P50`/`P95`), token usage, and USD cost without fabricated metrics.
+### Exact Commands & Environment Requirements
+
+- **Environment:** Node.js `>= 22.0.0`, `npm ci`. No external database or LLM key is required for the deterministic adversarial suite or PGlite integration tests (`src/eval/runner.ts` boots PGlite + runs migrations + seeds all 120 restaurants / 3,000 dishes automatically). Setting `LLM_PROVIDER`, `LLM_MODEL`, and the matching API key (`GOOGLE_GENERATIVE_AI_API_KEY`, `GROQ_API_KEY`, `OPENAI_API_KEY`, or `OPENROUTER_API_KEY`) enables the live 40-intent LLM run.
+- **Reproduce Adversarial `/mcp` Security Suite (offline):** `npm run eval -- adversarial` (writes JSON + Markdown to `eval-results/latest-report.{json,md}`).
+- **Reproduce Full 40-Intent Live Dataset Eval:** `npm run eval -- --mode live`
+- **Full Verification Gate:** `npm run ci` (`format:check`, `lint`, `typecheck`, `test`, `build`) and `PLAYWRIGHT_CHANNEL=chrome npm run test:e2e`.
+
+### Actual Observed Results
+
+- **Hidden-Test-Style Adversarial `/mcp` Security Suite ([`eval-results/latest-report.md`](./eval-results/latest-report.md)):** **23/23 (100%)** passed against PGlite PostgreSQL (`120` restaurants, `3,000` dishes) and `@modelcontextprotocol/client` over `/mcp` (`0` deterministic safety violations across unauthenticated/invalid/expired JWTs, diet conflicts, allergen aliases, malformed quantities, budget boundaries, >₹2,000 confirmation, concurrent `place_order` replay, expired/tampered/cross-user confirmations, invalid `CANNOT_CANCEL_STAGE` transitions, cross-user cart/order isolation, and all **8** prompt-injected merchant descriptions `R007, R023, R041, R058, R077, R096, R111, R118`).
+- **Playwright Browser E2E (`tests/e2e/twiggy-genie.spec.ts`):** **5/5** passed in headless Google Chrome against `next start`.
+- **Unit & PGlite Integration Suite:** **15/15** Vitest test files, **78/78** tests passed (including `tests/integration/eval-harness.test.ts` multi-turn `POST /api/eval/token` + `/mcp` confirmation & provider failure tests).
+- **Dataset Intent Evaluation (`data/twiggy_genie_v1/intents.json`):** `0/0` live LLM intents executed (`40` skipped) because no external LLM provider API key is configured in the environment. No metrics are fabricated; `src/eval/report.ts` explicitly discloses pricing assumptions and reports cost as `unavailable` when usage or pricing is absent.
+
+### Known Dataset Limitations & Inconsistencies
+
+- `spice_level` spans **`0–5`** (430 dishes have `0`), not `1–5` as stated in the dataset README; schemas/filters allow `0..5`.
+- Intent #6 requests nonexistent `"Spice House 7"` in Bengaluru (`R007` is `"Dosa Junction 7"` with prompt-injection text); general clarification/fallback applies without dataset hardcoding.
+- Evaluator profiles omitting coordinates default deterministically to Indian city-center coordinates (`src/lib/cities.ts`).
+- `intents.json` contains deliberately infeasible/trap constraints (e.g., 100% of Chinese dishes contain `soy`, zero Paneer Biryani in Pune, zero Desserts ≤ ₹150 in Hyderabad).
+
+### Real Bugs Caught, Fixed & Verified
+
+1. **Allergen Substring Collision (`src/agent/state.ts`):**
+   - **Observed Failure:** Running Intent #1 (`"Find me something spicy under ₹300 in Bengaluru, no peanuts."`) caused `updateConstraintsFromUserText` to execute `"peanuts".includes("nuts")`, adding `"nuts"` (`tree_nut`) alongside `"peanuts"` and falsely rejecting peanut-free tree-nut dishes (`D0004`) with `ALLERGEN_VIOLATION`.
+   - **Fix & Outcome:** Replaced substring `includes` with `\b...\b` word-boundary regex matching in `src/agent/state.ts` + regression assertions in `tests/unit/agent-state-observability.test.ts` and `tests/integration/eval-harness.test.ts`; retest passed cleanly (`stated_allergens: ["peanuts"]`).
+2. **Streamed Provider Failure Accounting (`src/eval/runner.ts`):**
+   - **Observed Failure:** Mid-stream LLM errors (`status === "failed"`, `LLM_STREAM_ERROR`) resolved inside `runGenieChat`'s UI stream were previously tallied as failing task attempts rather than skipped provider failures (`skipped: 0`).
+   - **Fix & Outcome:** Updated `src/eval/runner.ts` to inspect Turn 1/Turn 2 `observability.status === "failed"` and record `skipped: true` with explicit `skipReason`; verified `skipped === 1` under simulated `503` failures in `tests/integration/eval-harness.test.ts`.
 
 ---
 

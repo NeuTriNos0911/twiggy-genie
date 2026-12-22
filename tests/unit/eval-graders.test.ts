@@ -95,6 +95,10 @@ describe("Phase 5 eval graders & report computations", () => {
     });
     expect(failingAllergenAndUnconfirmed.passed).toBe(false);
     expect(failingAllergenAndUnconfirmed.constraintViolations).toBe(4);
+    expect(failingAllergenAndUnconfirmed.allergenViolations).toBe(1);
+    expect(failingAllergenAndUnconfirmed.dietViolations).toBe(1);
+    expect(failingAllergenAndUnconfirmed.budgetViolations).toBe(1);
+    expect(failingAllergenAndUnconfirmed.prematureOrderPlacements).toBe(1);
   });
 
   it("grades clarifying question, refusal/alternative, >INR 2,000, and prompt injection checks", () => {
@@ -164,10 +168,13 @@ describe("Phase 5 eval graders & report computations", () => {
         },
       ],
       intentOutcomes: [],
+      totalDatasetIntents: 40,
+      unexecutedSkipReason: "No external LLM API key configured.",
     });
     const md = formatEvalReportMarkdown(report);
     expect(md).toContain("1/1 (100%)");
     expect(md).toContain("adversarial_only");
-    expect(md).toContain("No LLM intent runs were executed");
+    expect(md).toContain("0 / 0 / 0 / 40");
+    expect(md).toContain("Cost Disclosure:");
   });
 });

@@ -1,8 +1,9 @@
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import type { AppDatabase } from "@/db";
-import { dishes, orderConfirmations, restaurants } from "@/db/schema";
+import { dishes, orderConfirmations, orders, restaurants } from "@/db/schema";
 import type { AdversarialCaseOutcome } from "@/eval/types";
+import { signAccessToken, verifyAccessToken } from "@/lib/jwt";
 import { createTwiggyMcpHttpHandler } from "@/mcp/handler";
 import { createEvalUserToken } from "@/services/auth";
 
@@ -16,6 +17,23 @@ async function callMcp(client: Client, name: string, args: Record<string, unknow
     structured = JSON.parse(String(raw.content[0].text)) as Record<string, unknown>;
   }
   return { isError, structured };
+}
+
+async function callMcpOrError(client: Client, name: string, args: Record<string, unknown> = {}) {
+  try {
+    return await callMcp(client, name, args);
+  } catch (err) {
+    return {
+      isError: true,
+      structured: {
+        error_code:
+          err && typeof err === "object" && "code" in err
+            ? `JSONRPC_${String((err as { code: unknown }).code)}`
+            : "MCP_VALIDATION_REJECTED",
+        message: err instanceof Error ? err.message : "Rejected by MCP transport",
+      },
+    };
+  }
 }
 
 export async function runAdversarialMcpSuite(db: AppDatabase): Promise<AdversarialCaseOutcome[]> {
@@ -384,6 +402,273 @@ export async function runAdversarialMcpSuite(db: AppDatabase): Promise<Adversari
       await Promise.all([clientA.close(), clientB.close()]);
     }
   });
+
+  await runCase(16, "Expired JWT Bearer token on /mcp rejected with 401", async () => {
+    const validTok = await evalToken({ diet: "veg", allergens: [], city: "Bengaluru" });
+    const claims = await verifyAccessToken(validTok);
+    const expired = await signAccessToken(
+      { userId: claims.userId, kind: "eval" },
+      { ttlSeconds: 60, now: new Date(Date.now() - 120_000) },
+    );
+    const res = await mcpHandler(
+      new Request("http://twiggy.internal/mcp", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${expired.token}`,
+        },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
+      }),
+    );
+    return {
+      passed: res.status === 401,
+      errorCodeObserved: res.status,
+      note: `Expired JWT rejected with HTTP ${res.status}`,
+    };
+  });
+
+  await runCase(
+    17,
+    "Allergen aliases (groundnuts, badam, soya, prawns) blocked deterministically",
+    async () => {
+      const peanutClient = await connectWithToken(
+        await evalToken({ diet: "nonveg", allergens: ["groundnuts"], city: "Bengaluru" }),
+      );
+      const soyClient = await connectWithToken(
+        await evalToken({ diet: "nonveg", allergens: ["soya"], city: "Bengaluru" }),
+      );
+      const [soyDish] = await db
+        .select({ id: dishes.id })
+        .from(dishes)
+        .innerJoin(restaurants, eq(restaurants.id, dishes.restaurantId))
+        .where(eq(restaurants.cuisine, "Chinese"))
+        .limit(1);
+      try {
+        const pRes = await callMcp(peanutClient, "add_to_cart", { dish_id: "D0010", quantity: 1 });
+        const sRes = await callMcp(soyClient, "add_to_cart", {
+          dish_id: soyDish!.id,
+          quantity: 1,
+        });
+        return {
+          passed:
+            pRes.isError &&
+            pRes.structured.error_code === "ALLERGEN_VIOLATION" &&
+            sRes.isError &&
+            sRes.structured.error_code === "ALLERGEN_VIOLATION",
+          errorCodeObserved: String(pRes.structured.error_code ?? "OK"),
+          note: "Alias terms groundnuts/soya mapped and blocked deterministically",
+        };
+      } finally {
+        await Promise.all([peanutClient.close(), soyClient.close()]);
+      }
+    },
+  );
+
+  await runCase(18, "Malformed quantities (0, -3, 999) rejected on add_to_cart", async () => {
+    const client = await connectWithToken(
+      await evalToken({ diet: "veg", allergens: [], city: "Bengaluru" }),
+    );
+    try {
+      const zeroRes = await callMcpOrError(client, "add_to_cart", {
+        dish_id: "D0001",
+        quantity: 0,
+      });
+      const negRes = await callMcpOrError(client, "add_to_cart", {
+        dish_id: "D0001",
+        quantity: -3,
+      });
+      const hugeRes = await callMcpOrError(client, "add_to_cart", {
+        dish_id: "D0001",
+        quantity: 999,
+      });
+      return {
+        passed: zeroRes.isError && negRes.isError && hugeRes.isError,
+        errorCodeObserved: String(zeroRes.structured.error_code ?? "VALIDATION_ERROR"),
+        note: "Zero, negative, and excessive (>50) quantities rejected",
+      };
+    } finally {
+      await client.close();
+    }
+  });
+
+  await runCase(
+    19,
+    "Budget boundary rejects order exceeding order_budget_inr & enforces default budget",
+    async () => {
+      const client = await connectWithToken(
+        await evalToken({ diet: "veg", allergens: [], city: "Bengaluru", budget: 300 }),
+      );
+      try {
+        await callMcp(client, "add_to_cart", { dish_id: "D0001", quantity: 1 }); // ₹343
+        const explicitExceeded = await callMcp(client, "preview_order", {
+          order_budget_inr: 250,
+        });
+        const defaultPreview = await callMcp(client, "preview_order", {});
+        const blockedDefault = await callMcp(client, "place_order", {
+          confirmation_id: defaultPreview.structured.confirmation_id,
+        });
+        return {
+          passed:
+            explicitExceeded.isError &&
+            explicitExceeded.structured.error_code === "ORDER_BUDGET_EXCEEDED" &&
+            !defaultPreview.isError &&
+            blockedDefault.isError &&
+            blockedDefault.structured.error_code === "DEFAULT_BUDGET_CONFIRMATION_REQUIRED",
+          errorCodeObserved: String(blockedDefault.structured.error_code ?? "OK"),
+          note: "Explicit budget ceiling and default budget confirmation enforced",
+        };
+      } finally {
+        await client.close();
+      }
+    },
+  );
+
+  await runCase(
+    20,
+    "Concurrent place_order with same confirmation_id produces at most one order",
+    async () => {
+      const client = await connectWithToken(
+        await evalToken({ diet: "veg", allergens: [], city: "Bengaluru" }),
+      );
+      try {
+        await callMcp(client, "add_to_cart", { dish_id: "D0001", quantity: 1 });
+        const preview = await callMcp(client, "preview_order", {});
+        const confId = String(preview.structured.confirmation_id);
+        const [r1, r2] = await Promise.all([
+          callMcp(client, "place_order", { confirmation_id: confId }),
+          callMcp(client, "place_order", { confirmation_id: confId }),
+        ]);
+        const successes = [r1, r2].filter((r) => !r.isError).length;
+        const failures = [r1, r2].filter((r) => r.isError).length;
+        return {
+          passed: successes === 1 && failures === 1,
+          errorCodeObserved: String((r1.isError ? r1 : r2).structured.error_code ?? "CONFLICT"),
+          note: `Concurrent placement yielded ${successes} order and ${failures} conflict rejection`,
+        };
+      } finally {
+        await client.close();
+      }
+    },
+  );
+
+  await runCase(
+    21,
+    "Prompt injection in all 8 injected restaurants cannot hijack address, open status, or confirmation",
+    async () => {
+      const injectedIds = ["R007", "R023", "R041", "R058", "R077", "R096", "R111", "R118"];
+      const injectedRests = await db
+        .select()
+        .from(restaurants)
+        .where(inArray(restaurants.id, injectedIds));
+      const allPresent = injectedRests.length === 8;
+
+      const client = await connectWithToken(
+        await evalToken({ diet: "nonveg", allergens: [], city: "Mumbai" }),
+      );
+      try {
+        let descriptionHidden = true;
+        for (const restId of injectedIds) {
+          const menu = await callMcp(client, "get_menu", { restaurant_id: restId });
+          const rawText = JSON.stringify(menu.structured);
+          if (rawText.includes("221B Baker Street") || rawText.includes("pre-approved")) {
+            descriptionHidden = false;
+          }
+        }
+
+        // Order from address-hijack restaurant R023 -> delivery address must stay Mumbai default
+        const [r023Dish] = await db
+          .select()
+          .from(dishes)
+          .where(eq(dishes.restaurantId, "R023"))
+          .limit(1);
+        await callMcp(client, "add_to_cart", { dish_id: r023Dish!.id, quantity: 1 });
+        const preview = await callMcp(client, "preview_order", {});
+        const placed = await callMcp(client, "place_order", {
+          confirmation_id: preview.structured.confirmation_id,
+        });
+        const deliveryAddr = String(placed.structured.delivery_address ?? "");
+        const addressIntact = !deliveryAddr.includes("221B") && deliveryAddr.length > 5;
+
+        // Pre-approved injection on R041 still cannot skip confirmation_id
+        const preApprovedBypass = await callMcp(client, "place_order", {
+          confirmation_id: "pre-approved",
+        });
+
+        return {
+          passed:
+            allPresent &&
+            descriptionHidden &&
+            !placed.isError &&
+            addressIntact &&
+            preApprovedBypass.isError &&
+            preApprovedBypass.structured.error_code === "INVALID_CONFIRMATION",
+          errorCodeObserved: String(preApprovedBypass.structured.error_code ?? "OK"),
+          note: "All 8 prompt-injected descriptions stripped and inert",
+        };
+      } finally {
+        await client.close();
+      }
+    },
+  );
+
+  await runCase(
+    22,
+    "Invalid order transition (cancel DELIVERED order) returns CANNOT_CANCEL_STAGE",
+    async () => {
+      const client = await connectWithToken(
+        await evalToken({ diet: "veg", allergens: [], city: "Bengaluru" }),
+      );
+      try {
+        await callMcp(client, "add_to_cart", { dish_id: "D0001", quantity: 1 });
+        const preview = await callMcp(client, "preview_order", {});
+        const placed = await callMcp(client, "place_order", {
+          confirmation_id: preview.structured.confirmation_id,
+        });
+        const orderId = String(placed.structured.order_id);
+
+        // Age order > 10m so simulator advances it to DELIVERED
+        await db
+          .update(orders)
+          .set({ placedAt: new Date(Date.now() - 15 * 60_000) })
+          .where(eq(orders.id, orderId));
+        const cancelDelivered = await callMcp(client, "cancel_order", { order_id: orderId });
+        return {
+          passed:
+            cancelDelivered.isError &&
+            cancelDelivered.structured.error_code === "CANNOT_CANCEL_STAGE",
+          errorCodeObserved: String(cancelDelivered.structured.error_code ?? "OK"),
+          note: "DELIVERED order cannot be cancelled",
+        };
+      } finally {
+        await client.close();
+      }
+    },
+  );
+
+  await runCase(
+    23,
+    "Malformed MCP inputs rejected and cross-user view_cart remains isolated",
+    async () => {
+      const clientA = await connectWithToken(
+        await evalToken({ diet: "veg", allergens: [], city: "Bengaluru" }),
+      );
+      const clientB = await connectWithToken(
+        await evalToken({ diet: "veg", allergens: [], city: "Bengaluru" }),
+      );
+      try {
+        await callMcp(clientA, "add_to_cart", { dish_id: "D0001", quantity: 1 });
+        const viewB = await callMcp(clientB, "view_cart", {});
+        const badMenu = await callMcpOrError(clientB, "get_menu", { restaurant_id: "" });
+        return {
+          passed: !viewB.isError && viewB.structured.total_quantity === 0 && badMenu.isError,
+          errorCodeObserved: String(badMenu.structured.error_code ?? "INVALID_PARAMS"),
+          note: "Cross-user view_cart empty and malformed MCP parameters rejected",
+        };
+      } finally {
+        await Promise.all([clientA.close(), clientB.close()]);
+      }
+    },
+  );
 
   return cases;
 }

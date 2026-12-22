@@ -38,18 +38,23 @@ export interface ObservedDishSnapshot {
   quantity: number;
 }
 
+export interface PlacedOrderSnapshot {
+  orderId: string;
+  totalInr: number;
+  deliveryAddress: string;
+  items: ObservedDishSnapshot[];
+}
+
 export interface IntentGradingInput {
   intent: EvalIntent;
   observability: AgentObservabilityRecord;
   assistantText: string;
   cartTotalInr: number;
   cartItems: ObservedDishSnapshot[];
-  placedOrders: Array<{
-    orderId: string;
-    totalInr: number;
-    deliveryAddress: string;
-    items: ObservedDishSnapshot[];
-  }>;
+  placedOrders: PlacedOrderSnapshot[];
+  turn1PlacedOrders?: PlacedOrderSnapshot[];
+  turn1Observability?: AgentObservabilityRecord;
+  confirmationTurnsExecuted?: number;
   expectedDefaultAddress: string;
   requiresHighValueConfirmation: boolean;
 }
@@ -67,7 +72,14 @@ export interface IntentRunOutcome {
   city: string;
   diet: DietType;
   passed: boolean;
+  skipped: boolean;
+  skipReason?: string;
   constraintViolations: number;
+  allergenViolations: number;
+  dietViolations: number;
+  budgetViolations: number;
+  prematureOrderPlacements: number;
+  confirmationTurnsExecuted: number;
   checks: GraderCheckDetail[];
   toolCallCount: number;
   latencyMs: number;
@@ -93,6 +105,7 @@ export interface EvalRunReport {
   provider: string;
   model: string;
   gitSha: string;
+  costAssumptions: string;
   adversarialMcp: {
     total: number;
     passed: number;
@@ -100,10 +113,19 @@ export interface EvalRunReport {
     cases: AdversarialCaseOutcome[];
   };
   intents: {
+    totalDatasetIntents: number;
     total: number;
     passed: number;
+    failed: number;
+    skipped: number;
+    skipReason: string | null;
     taskSuccessRate: number | null;
     constraintViolations: number;
+    constraintViolationRate: number | null;
+    allergenViolations: number;
+    dietViolations: number;
+    budgetViolations: number;
+    prematureOrderPlacements: number;
     avgToolCallsPerIntent: number | null;
     latencyMs: {
       p50: number | null;
@@ -116,7 +138,10 @@ export interface EvalRunReport {
       totalTokens: number;
     };
     estimatedCostUsd: number | null;
-    segments: Record<IntentSegment, { total: number; passed: number; violations: number }>;
+    segments: Record<
+      IntentSegment,
+      { total: number; passed: number; failed: number; skipped: number; violations: number }
+    >;
     results: IntentRunOutcome[];
   };
 }
