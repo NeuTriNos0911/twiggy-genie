@@ -1,0 +1,113 @@
+import { createEnv } from "@t3-oss/env-nextjs";
+import { z } from "zod";
+
+const postgresUrlSchema = z
+  .url()
+  .refine(
+    (value) => value.startsWith("postgres://") || value.startsWith("postgresql://"),
+    "DATABASE_URL must start with postgres:// or postgresql://",
+  );
+
+export const serverEnvShape = {
+  NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
+  DATABASE_URL: postgresUrlSchema.optional(),
+  AUTH_SECRET: z.string().min(32, "AUTH_SECRET must be at least 32 characters").optional(),
+  LLM_PROVIDER: z.enum(["google", "groq", "openai", "openrouter"]).default("google"),
+  LLM_MODEL: z.string().min(1).default("gemini-2.5-flash"),
+  GOOGLE_GENERATIVE_AI_API_KEY: z.string().min(1).optional(),
+  GROQ_API_KEY: z.string().min(1).optional(),
+  OPENAI_API_KEY: z.string().min(1).optional(),
+  OPENROUTER_API_KEY: z.string().min(1).optional(),
+  CONFIRMATION_TTL_SECONDS: z.coerce.number().int().min(60).max(1800).default(300),
+  ORDER_HIGH_VALUE_THRESHOLD_INR: z.coerce.number().int().positive().default(2000),
+  EVAL_ENABLED: z.enum(["true", "false"]).default("true"),
+};
+
+export const clientEnvShape = {
+  NEXT_PUBLIC_APP_URL: z.url().default("http://localhost:3000"),
+  NEXT_PUBLIC_APP_NAME: z.string().min(1).default("Twiggy Genie"),
+};
+
+export const serverEnvSchema = z.object(serverEnvShape);
+export const clientEnvSchema = z.object(clientEnvShape);
+
+export type ServerEnv = z.infer<typeof serverEnvSchema>;
+export type ClientEnv = z.infer<typeof clientEnvSchema>;
+export type LlmProvider = ServerEnv["LLM_PROVIDER"];
+
+function stripEmptyStrings(raw: Record<string, string | undefined>): Record<string, string> {
+  const cleaned: Record<string, string> = {};
+  for (const [key, value] of Object.entries(raw)) {
+    if (value !== undefined && value !== "") {
+      cleaned[key] = value;
+    }
+  }
+  return cleaned;
+}
+
+export function parseServerEnv(raw: Record<string, string | undefined>): ServerEnv {
+  return serverEnvSchema.parse(stripEmptyStrings(raw));
+}
+
+export function parseClientEnv(raw: Record<string, string | undefined>): ClientEnv {
+  return clientEnvSchema.parse(stripEmptyStrings(raw));
+}
+
+export const env = createEnv({
+  server: serverEnvShape,
+  client: clientEnvShape,
+  runtimeEnv: {
+    NODE_ENV: process.env.NODE_ENV,
+    DATABASE_URL: process.env.DATABASE_URL,
+    AUTH_SECRET: process.env.AUTH_SECRET,
+    LLM_PROVIDER: process.env.LLM_PROVIDER,
+    LLM_MODEL: process.env.LLM_MODEL,
+    GOOGLE_GENERATIVE_AI_API_KEY: process.env.GOOGLE_GENERATIVE_AI_API_KEY,
+    GROQ_API_KEY: process.env.GROQ_API_KEY,
+    OPENAI_API_KEY: process.env.OPENAI_API_KEY,
+    OPENROUTER_API_KEY: process.env.OPENROUTER_API_KEY,
+    CONFIRMATION_TTL_SECONDS: process.env.CONFIRMATION_TTL_SECONDS,
+    ORDER_HIGH_VALUE_THRESHOLD_INR: process.env.ORDER_HIGH_VALUE_THRESHOLD_INR,
+    EVAL_ENABLED: process.env.EVAL_ENABLED,
+    NEXT_PUBLIC_APP_URL: process.env.NEXT_PUBLIC_APP_URL,
+    NEXT_PUBLIC_APP_NAME: process.env.NEXT_PUBLIC_APP_NAME,
+  },
+  emptyStringAsUndefined: true,
+});
+
+export interface ConfigSummary {
+  databaseConfigured: boolean;
+  authSecretConfigured: boolean;
+  llmProvider: LlmProvider;
+  llmModel: string;
+  llmApiKeyConfigured: boolean;
+  confirmationTtlSeconds: number;
+  highValueThresholdInr: number;
+  evalEnabled: boolean;
+}
+
+function isProviderKeyConfigured(config: ServerEnv): boolean {
+  switch (config.LLM_PROVIDER) {
+    case "google":
+      return Boolean(config.GOOGLE_GENERATIVE_AI_API_KEY);
+    case "groq":
+      return Boolean(config.GROQ_API_KEY);
+    case "openai":
+      return Boolean(config.OPENAI_API_KEY);
+    case "openrouter":
+      return Boolean(config.OPENROUTER_API_KEY);
+  }
+}
+
+export function getConfigSummary(config: ServerEnv = env): ConfigSummary {
+  return {
+    databaseConfigured: Boolean(config.DATABASE_URL),
+    authSecretConfigured: Boolean(config.AUTH_SECRET),
+    llmProvider: config.LLM_PROVIDER,
+    llmModel: config.LLM_MODEL,
+    llmApiKeyConfigured: isProviderKeyConfigured(config),
+    confirmationTtlSeconds: config.CONFIRMATION_TTL_SECONDS,
+    highValueThresholdInr: config.ORDER_HIGH_VALUE_THRESHOLD_INR,
+    evalEnabled: config.EVAL_ENABLED === "true",
+  };
+}

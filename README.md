@@ -1,0 +1,89 @@
+# Twiggy Genie
+
+Authenticated remote **Model Context Protocol (MCP)** server, serverless **Twiggy Commerce API**, deterministic safety guardrails, and **Genie AI** ordering assistant — built for the **India AI Open Round 2 (AI Engineer)** assignment.
+
+> **Current Status:** **Phase 0 Complete (Foundation & Architecture).**
+> Auth, database migrations/seeding, commerce logic, `/api/eval/token`, `/mcp`, Genie agent, and M6 evals are intentionally deferred to Phases 1–6 per `IMPLEMENTATION_PLAN.md`.
+
+---
+
+## Documentation Map
+
+| Document                                           | Contents                                                                              |
+| -------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| [REQUIREMENTS.md](./REQUIREMENTS.md)               | M1–M6, G1–G3, bonus, hidden-test risks, dataset audit, RTM, and explicit assumptions  |
+| [ARCHITECTURE.md](./ARCHITECTURE.md)               | Modular monolith design, Mermaid diagrams, Drizzle schema, security model, trade-offs |
+| [MCP_CONTRACT.md](./MCP_CONTRACT.md)               | Exact specs for `POST /api/eval/token`, `/mcp`, and all 8 mandatory MCP tools         |
+| [IMPLEMENTATION_PLAN.md](./IMPLEMENTATION_PLAN.md) | Phased delivery roadmap (Phases 0–6) and acceptance criteria                          |
+| [EVAL_PLAN.md](./EVAL_PLAN.md)                     | M6 intent evaluation plan, 15 direct `/mcp` adversarial tests, metrics schema         |
+| [AGENTS.md](./AGENTS.md)                           | Next.js 16 rules and Twiggy Genie engineering invariants                              |
+| [AI_USAGE.md](./AI_USAGE.md)                       | Honest disclosure of AI assistance per phase                                          |
+
+---
+
+## Tech Stack (Verified Compatibility)
+
+| Layer          | Package / Platform                                        | Rationale                                                                |
+| -------------- | --------------------------------------------------------- | ------------------------------------------------------------------------ |
+| Framework      | `next@16.5.3` (App Router, `cacheComponents: true`)       | Single Vercel deploy for UI, REST API, `/mcp`, and streaming chat        |
+| Language       | `typescript@~6.0.3` (strict mode)                         | Peer-compatible with `eslint-config-next@16.5.3` / `typescript-eslint@8` |
+| Styling        | `tailwindcss@4.3.3` (`@tailwindcss/turbopack`)            | Zero-runtime utility CSS                                                 |
+| Database / ORM | Neon PostgreSQL + `drizzle-orm@^0.45.4`                   | Stateless HTTP driver + selective WebSocket Pool for atomic transactions |
+| MCP SDK        | `@modelcontextprotocol/server@^2.6.0` & `client@^2.6.0`   | Official v2 SDK with `WebStandardStreamableHTTPServerTransport`          |
+| AI Agent       | Vercel AI SDK `ai@^7.1.17` + Google/Groq/OpenAI providers | Streaming tool calling with configurable LLM provider                    |
+| Validation     | `zod@^4.6.7` + `@t3-oss/env-nextjs@^0.13.11`              | Shared runtime + static schema validation                                |
+| Testing        | `vitest@^5.1.2` + `@playwright/test@^1.66.1`              | Fast unit/integration tests + E2E browser verification                   |
+| Lint / Format  | `eslint@^9.39.5` + `prettier@^3.10.3`                     | Consistent quality gate (`eslint-config-prettier` + Tailwind plugin)     |
+| CI / Hosting   | GitHub Actions + Vercel                                   | Automated format, lint, typecheck, test, and build on every push/PR      |
+
+---
+
+## Quickstart (Phase 0)
+
+**Prerequisites:** Node.js `>= 22.0.0` and npm.
+
+```bash
+npm ci
+cp .env.example .env.local   # Optional for Phase 0; fill DB/LLM secrets in Phases 1 & 4
+npm run dev                  # Starts http://localhost:3000
+```
+
+Verify the live Phase 0 health endpoint:
+
+```bash
+curl -s http://localhost:3000/api/health
+```
+
+Run the full CI verification suite locally:
+
+```bash
+npm run ci
+# Runs: format:check -> lint -> typecheck -> test -> build
+```
+
+---
+
+## Required Evaluator Contract (Live in Phases 1 & 3)
+
+Full schemas and client setup guides live in [MCP_CONTRACT.md](./MCP_CONTRACT.md).
+
+1. **Obtain a per-user eval Bearer token (`POST /api/eval/token` — Phase 1):**
+
+   ```bash
+   curl -s -X POST "<BASE_URL>/api/eval/token" \
+     -H "Content-Type: application/json" \
+     -d '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}'
+   # Returns: {"token":"...", "userId":"...", "profile":{...}}
+   ```
+
+2. **Connect any MCP Streamable HTTP client to `<BASE_URL>/mcp` (Phase 3):**
+
+   Send `Authorization: Bearer <token>` on every request. Mandatory tools exposed:
+   `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, `cancel_order`.
+
+---
+
+## Evaluation Results (M6)
+
+_Pending Phase 5 implementation — no evaluation runs have been executed in Phase 0._
+Once Phase 5 completes, reproducible results (task success rate, constraint violations, average tool calls, P50/P95 latency, and estimated cost across ≥25 intents) will be published here.

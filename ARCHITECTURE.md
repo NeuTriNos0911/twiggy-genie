@@ -1,0 +1,244 @@
+# System Architecture
+
+## 1. Design Principles
+
+1. **Modular Monolith on Next.js App Router:** One deployable Vercel unit housing the web UI, Commerce REST API, remote MCP server (`/mcp`), eval token endpoint (`/api/eval/token`), and Genie agent (`/api/chat`). No unnecessary microservices.
+2. **Single Shared Domain Layer:** All commerce queries, cart mutations, order state transitions, and safety guardrails live in `src/services/*`. REST endpoints, MCP tools, and the Genie agent are thin transport adapters over this layer.
+3. **Defense-in-Depth Guardrails in Code:** Allergen, diet, closed-restaurant, high-value (>₹2,000), and confirmation-ID invariants are enforced deterministically in server code and backed by PostgreSQL transactions — neither the LLM nor an external MCP client can bypass them.
+4. **Stateless Serverless Compatibility:** Zero in-memory session stores, zero in-memory confirmation caches, zero background timers/workers. All durable state lives in Neon PostgreSQL.
+5. **Same-Tool Parity for Genie:** Genie consumes the exact same MCP tool interface (and tool definitions) exposed at `/mcp`, ensuring identical validation and error semantics across internal and external clients.
+
+---
+
+## 2. High-Level Architecture & Trust Boundaries
+
+```mermaid
+flowchart TB
+  subgraph Clients["Untrusted Clients"]
+    WebUI["Twiggy Genie Web UI\n(Browser)"]
+    ExtMCP["External MCP Clients\n(Claude Desktop / Cursor /\nMCP Inspector / Eval Harness)"]
+  end
+
+  subgraph App["Vercel Serverless — Next.js 16 App Router"]
+    subgraph Routes["Transport Adapters"]
+      Health["GET /api/health"]
+      EvalTok["POST /api/eval/token"]
+      RestAPI["/api/auth, /api/profile,\n/api/restaurants, /api/cart,\n/api/orders"]
+      MCP["POST / GET / DELETE /mcp\n(@modelcontextprotocol/server v2)"]
+      Chat["POST /api/chat\n(Vercel AI SDK v7)"]
+    end
+
+    Auth["Auth & Isolation Layer\n(Cookie Sessions / SHA-256 Bearer Tokens)"]
+
+    subgraph Domain["Shared Commerce Domain (Single Source of Truth)"]
+      Guardrails["Deterministic Guardrails\n(diet, allergen, is_open,\n>INR 2000, cart hash)"]
+      Services["Domain Services\n(commerce, cart, orders,\norder-simulator, preferences)"]
+    end
+
+    DataGate["Untrusted Data Framing\n(sanitize restaurant.description)"]
+  end
+
+  subgraph External["Managed External Services"]
+    DB[("Neon PostgreSQL\n(Drizzle ORM)")]
+    LLM["Configurable LLM Provider\n(Google / Groq / OpenAI / OpenRouter)"]
+  end
+
+  WebUI --> RestAPI
+  WebUI --> Chat
+  ExtMCP --> EvalTok
+  ExtMCP --> MCP
+  WebUI --> Health
+
+  RestAPI --> Auth
+  MCP --> Auth
+  Chat --> Auth
+  EvalTok --> Services
+
+  Auth --> Services
+  Chat -->|"MCP tool execution\n(scoped Bearer context)"| MCP
+  Chat --> LLM
+  Services --> Guardrails
+  Services --> DataGate
+  Services --> DB
+```
+
+### Trust Boundaries
+
+- **Client → Transport Boundary:** Every request payload is validated by Zod before touching services. Unauthenticated requests to protected routes or `/mcp` return `401`.
+- **Auth → Domain Boundary:** Services receive a verified `AuthContext { userId, role, isEval }` resolved from the session cookie or SHA-256-hashed Bearer token. Callers never supply `userId` in request bodies.
+- **LLM / Restaurant Data Boundary:** Dataset `description` fields are treated strictly as untrusted data. Even if a prompt injection coerces an LLM into calling `place_order` or changing an address, server-side code enforces confirmation IDs, high-value acknowledgment, user-bound addresses, allergen bans, and diet rules.
+
+---
+
+## 3. Confirmation & Guardrail Sequence
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant C as Client / Genie Agent
+  participant M as /mcp (Bearer Auth)
+  participant G as Guardrails Service
+  participant S as Orders / Cart Service
+  participant DB as Neon PostgreSQL
+
+  C->>M: add_to_cart(dish_id, quantity)
+  M->>S: addToCart(authCtx, input)
+  S->>DB: Load user profile, dish, restaurant
+  S->>G: Check is_open, diet, allergens, single-restaurant
+  alt Violation (closed / allergen / diet)
+    G-->>S: Structured GuardrailError
+    S-->>M: Rejected (no DB mutation)
+    M-->>C: isError: true + reason
+  else Safe
+    S->>DB: Upsert cart_item + invalidate pending confirmations
+    M-->>C: Updated cart summary
+  end
+
+  C->>M: preview_order()
+  M->>S: previewOrder(authCtx)
+  S->>DB: Load cart, items, restaurant, user address
+  S->>G: Re-verify is_open, diet, allergens, total > 2000
+  S->>DB: Insert order_confirmation\n(id, user_id, cart_hash, total,\nrequires_high_value_confirm, expires_at)
+  M-->>C: confirmation_id, breakdown, eta, expires_at,\nrequires_high_value_confirmation
+
+  C->>M: place_order(confirmation_id, confirm_high_value?)
+  M->>S: placeOrder(authCtx, input)
+  S->>DB: BEGIN interactive transaction (neon-serverless)
+  S->>DB: Lock & fetch order_confirmation + cart
+  S->>G: Verify user_id match, not expired,\nnot consumed, cart_hash matches,\nhigh-value flag satisfied, is_open
+  alt Any check fails
+    S->>DB: ROLLBACK
+    M-->>C: Rejected (no order created)
+  else Valid
+    S->>DB: Mark confirmation consumed_at = now()\nInsert order + order_items\nClear cart_items\nWrite audit_event\nCOMMIT
+    M-->>C: Order created (status: PLACED, ETA)
+  end
+```
+
+### Why Confirmation IDs Live in Code (Not Only the Prompt)
+
+1. LLMs are probabilistic and vulnerable to indirect prompt injection (e.g., `R041`, `R096`, `R111` claiming the user pre-approved orders).
+2. External MCP clients bypass Genie's system prompt entirely.
+3. Binding `confirmation_id` to `(user_id, cart_hash, total_inr, expires_at, consumed_at)` inside a DB transaction guarantees:
+   - No skipped previews.
+   - No replay attacks (single use).
+   - No bait-and-switch cart edits after preview.
+   - No cross-user confirmation hijacking.
+
+---
+
+## 4. Serverless Order Lifecycle State Machine
+
+To avoid long-running workers or fragile `setInterval` timers on Vercel, order progression is computed **deterministically on read** from `placed_at` (with optional status override for testing).
+
+```mermaid
+stateDiagram-v2
+  [*] --> PLACED: place_order commits
+  PLACED --> ACCEPTED: t >= 15s (or simulator advance)
+  ACCEPTED --> PREPARING: t >= 45s
+  PREPARING --> OUT_FOR_DELIVERY: t >= 120s
+  OUT_FOR_DELIVERY --> DELIVERED: t >= 240s
+
+  PLACED --> CANCELLED: cancel_order (user)
+  ACCEPTED --> CANCELLED: cancel_order (user)
+  DELIVERED --> [*]
+  CANCELLED --> [*]
+```
+
+_Note:_ Stage durations above are the proposed default demo-friendly intervals (configurable via simulator constants in Phase 2). If `cancelled_at` is non-null, effective status is always `CANCELLED`. `cancel_order` is rejected once effective status reaches `PREPARING`, `OUT_FOR_DELIVERY`, or `DELIVERED`.
+
+---
+
+## 5. Proposed PostgreSQL Schema (Drizzle ORM)
+
+| Table                 | Primary Key | Key Columns & Constraints                                                                                                                                                                                                                                                                                                  | Purpose / Isolation                                                 |
+| --------------------- | ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| `users`               | `id` (UUID) | `email` (unique, nullable for eval), `password_hash` (nullable for eval), `name`, `city`, `address_text`, `lat`, `lng`, `diet` (`veg\|jain\|eggetarian\|nonveg`), `allergens` (`text[]`), `budget_inr` (int, nullable), `is_eval` (bool), `created_at`                                                                     | Profile & guardrail inputs; eval users isolated with `is_eval=true` |
+| `auth_sessions`       | `id` (UUID) | `user_id` (FK → `users`), `token_hash` (unique, SHA-256), `expires_at`, `created_at`                                                                                                                                                                                                                                       | Browser HttpOnly session cookies                                    |
+| `api_tokens`          | `id` (UUID) | `user_id` (FK → `users`), `token_hash` (unique, SHA-256), `label`, `scopes` (`text[]`), `expires_at` (nullable), `revoked_at`, `created_at`                                                                                                                                                                                | Per-user MCP Bearer tokens (incl. `/api/eval/token`)                |
+| `restaurants`         | `id` (text) | `R001`–`R120`, `name`, `city` (idx), `cuisine` (idx), `description`, `lat`, `lng`, `rating` (numeric), `open_hours`, `is_open` (bool, idx), `price_band` (int CHECK 1–4)                                                                                                                                                   | Dataset catalog (IDs preserved verbatim)                            |
+| `dishes`              | `id` (text) | `D0001`–`D3000`, `restaurant_id` (FK → `restaurants`, idx), `name`, `veg_type` (`veg\|egg\|nonveg`, idx), `jain_friendly` (bool, idx), `spice_level` (int CHECK 0–5), `allergens` (`text[]`, GIN idx), `price_inr` (int, idx), `prep_minutes` (int), `rating` (numeric)                                                    | Dataset dishes (25/restaurant; keyed by `id`, never `name`)         |
+| `carts`               | `id` (UUID) | `user_id` (FK → `users`, **unique**), `restaurant_id` (FK → `restaurants`, nullable), `updated_at`                                                                                                                                                                                                                         | One active single-restaurant cart per user                          |
+| `cart_items`          | `id` (UUID) | `cart_id` (FK → `carts` cascade), `dish_id` (FK → `dishes`), `quantity` (int CHECK > 0), unique `(cart_id, dish_id)`                                                                                                                                                                                                       | Line items inside a user's cart                                     |
+| `order_confirmations` | `id` (UUID) | `user_id` (FK → `users`, idx), `cart_id` (FK → `carts`), `restaurant_id`, `cart_hash` (text), `subtotal_inr` (int), `total_inr` (int), `eta_minutes` (int), `requires_high_value_confirm` (bool), `snapshot_json` (jsonb), `expires_at`, `consumed_at` (nullable), `created_at`                                            | Server-issued confirmation IDs for `preview_order` → `place_order`  |
+| `orders`              | `id` (UUID) | `user_id` (FK → `users`, idx), `restaurant_id` (FK → `restaurants`), `confirmation_id` (unique FK → `order_confirmations`), `total_inr` (int), `eta_minutes` (int), `delivery_address` (text), `delivery_lat`, `delivery_lng`, `placed_at`, `cancelled_at` (nullable), `status_override` (nullable, testing), `created_at` | Persisted orders with immutable delivery address snapshot           |
+| `order_items`         | `id` (UUID) | `order_id` (FK → `orders` cascade), `dish_id` (FK → `dishes`), `dish_name_snapshot`, `unit_price_inr` (int), `quantity` (int)                                                                                                                                                                                              | Immutable historical order line items                               |
+| `chat_sessions`       | `id` (UUID) | `user_id` (FK → `users`, idx), `title`, `created_at`, `updated_at`                                                                                                                                                                                                                                                         | Genie multi-turn conversations                                      |
+| `chat_messages`       | `id` (UUID) | `session_id` (FK → `chat_sessions` cascade), `role`, `content`, `tool_calls_json` (jsonb), `created_at`                                                                                                                                                                                                                    | Transcript + visible tool-call trace (G1)                           |
+| `audit_events`        | `id` (UUID) | `user_id` (FK, nullable), `event_type`, `actor` (`rest\|mcp\|agent\|eval`), `metadata_json` (jsonb), `created_at`                                                                                                                                                                                                          | Security & guardrail denial logging (never logs raw tokens)         |
+
+### Neon Driver Strategy
+
+- **Default reads/writes:** `drizzle-orm/neon-http` — stateless HTTPS `fetch`, zero idle connection leaks, fast cold starts on Vercel.
+- **Interactive transactions:** `drizzle-orm/neon-serverless` (`Pool` over WebSocket) used **exclusively** inside transactional commands (`place_order`, cart restaurant replacement) where `SELECT ... FOR UPDATE` / conditional consume-and-insert atomicity is required.
+
+---
+
+## 6. Security Considerations
+
+1. **Token & Password Storage:** Passwords hashed using Node `crypto.scrypt` with per-user random salt (timing-safe comparison). Session cookies and MCP Bearer tokens are 256-bit cryptographically random opaque values; **only their SHA-256 hash** is stored in PostgreSQL.
+2. **Cookie Security:** Browser sessions use `HttpOnly`, `SameSite=Lax`, and `Secure` (in production) flags.
+3. **Per-User Authorization:** Every query touching `carts`, `cart_items`, `order_confirmations`, `orders`, `chat_sessions`, or `chat_messages` includes `eq(table.userId, authCtx.userId)`. Missing ownership yields `404`/`NOT_FOUND` (avoids ID enumeration).
+4. **Prompt Injection Defense:**
+   - System prompt explicitly separates instructions from tool outputs.
+   - `restaurant.description` is sanitized and labeled as untrusted merchant copy in tool responses.
+   - Delivery address is locked to the user's profile unless explicitly modified via authenticated `PATCH /api/profile`.
+   - `place_order` cannot execute without a code-issued `confirmation_id` and (for totals > ₹2,000) explicit `confirm_high_value: true`.
+5. **Secrets Hygiene:** `.env*` ignored by Git except `.env.example`. `src/lib/env.ts` validates config via Zod; `GET /api/health` returns boolean flags only, never raw values.
+6. **Abuse / Eval Hygiene:** `EVAL_ENABLED=false` kill switch disables `POST /api/eval/token` if ever needed. Rate-limiting hooks planned in Phase 1–3 via persistent headers/checks (avoiding reliance on per-instance memory).
+
+---
+
+## 7. Technology Choices & Trade-Offs
+
+| Choice                                     | Rationale                                                                                                         | Key Trade-off                                                             |
+| ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| **Next.js 16 App Router Monolith**         | Single Vercel deploy, shared types/domain, zero CORS friction for web app                                         | Couples frontend/API deploy cycle (ideal for single-team scope)           |
+| **Neon PostgreSQL + Drizzle ORM**          | Serverless HTTP driver, SQL type safety, relational integrity for carts/confirmations                             | Interactive transactions require selective WebSocket `Pool` driver        |
+| **`@modelcontextprotocol/server` v2.6.0**  | Official v2 split package with native `WebStandardStreamableHTTPServerTransport` & `createMcpHandler`             | Newer v2 API differs from legacy v1 `@modelcontextprotocol/sdk` tutorials |
+| **Vercel AI SDK v7 (`ai`)**                | First-class streaming, typed tool calling, seamless provider switching (`google`, `groq`, `openai`, `openrouter`) | Minor adapter glue to mount MCP tool definitions over shared domain/MCP   |
+| **Timestamp-based order simulator**        | 100% deterministic, zero workers/queues, works identically on Vercel and local tests                              | Real-time push still needs SSE polling/streaming (G3 in Phase 6)          |
+| **TypeScript `~6.0.3` & ESLint `^9.39.5`** | Peer-compatible with `eslint-config-next@16.5.3` & `typescript-eslint@8.77.0`                                     | Defers TS 7 native Go compiler until ESLint ecosystem catches up          |
+| **Zod v4 (`^4.6.7`)**                      | Supported by `@modelcontextprotocol/server` v2, `ai` v7, and `@t3-oss/env-nextjs`                                 | Uses Zod v4 helpers (`z.url()` instead of deprecated `z.string().url()`)  |
+
+---
+
+## 8. Directory Structure (Phase 0 + Planned Phases)
+
+```text
+twiggy-genie/
+├── .github/workflows/ci.yml      # CI: format, lint, typecheck, test, build
+├── data/twiggy_genie_v1/         # Original dataset v1 (unchanged IDs)
+├── src/
+│   ├── app/
+│   │   ├── api/
+│   │   │   ├── health/route.ts   # [Phase 0] Live readiness endpoint
+│   │   │   ├── eval/token/       # [Phase 1] POST /api/eval/token
+│   │   │   ├── auth/             # [Phase 1] Signup, login, logout
+│   │   │   ├── profile/          # [Phase 1] Profile read/update
+│   │   │   ├── restaurants/      # [Phase 2] Search & menu REST API
+│   │   │   ├── cart/             # [Phase 2] Cart REST API
+│   │   │   ├── orders/           # [Phase 2] Preview, place, track, cancel
+│   │   │   └── chat/             # [Phase 4] Streaming Genie agent API
+│   │   ├── mcp/route.ts          # [Phase 3] Streamable HTTP MCP endpoint
+│   │   ├── globals.css
+│   │   ├── layout.tsx
+│   │   └── page.tsx              # [Phase 0] Minimal landing page
+│   ├── db/                       # [Phase 1] Drizzle schema, clients, seed
+│   ├── lib/
+│   │   └── env.ts                # [Phase 0] Zod-validated env config
+│   ├── services/                 # [Phase 1–2] Shared domain & guardrails
+│   ├── mcp/                      # [Phase 3] MCP server & 8 tool handlers
+│   ├── agent/                    # [Phase 4] Genie prompt & AI SDK runner
+│   └── eval/                     # [Phase 5] M6 eval harness & reporters
+├── tests/
+│   ├── unit/                     # [Phase 0+] Vitest unit tests
+│   └── e2e/                      # [Phase 4+] Playwright E2E tests
+├── .env.example
+├── .prettierrc / .prettierignore
+├── eslint.config.mjs
+├── next.config.ts
+├── playwright.config.ts
+├── vitest.config.ts
+└── tsconfig.json
+```

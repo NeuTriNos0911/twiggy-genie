@@ -1,0 +1,109 @@
+# Implementation Plan
+
+Phased roadmap for **Twiggy Genie** from Phase 0 foundation through production deployment and walkthrough readiness.
+
+---
+
+## Phase 0 — Project Foundation & Architecture _(Current — Complete)_
+
+- **Objectives:** Requirements analysis, full dataset audit, dependency compatibility verification, project scaffolding, strict TypeScript/ESLint/Prettier, Zod env validation, health check endpoint, CI workflow, full documentation set, Git & public GitHub repo.
+- **Key Deliverables:** `package.json`, `src/lib/env.ts`, `src/app/api/health/route.ts`, `src/app/page.tsx`, `.github/workflows/ci.yml`, `tests/unit/{env,health,dataset}.test.ts`, all 9 documentation files.
+- **Acceptance Criteria:** `npm run ci` (format, lint, typecheck, unit tests, production build) exits 0; no secrets committed; public GitHub repo created and pushed.
+- **Status:** Complete upon final verification of this phase.
+
+---
+
+## Phase 1 — Database, Dataset Seed, Auth & Eval Token
+
+- **Dependencies:** Provisioned Neon PostgreSQL (`DATABASE_URL`), `AUTH_SECRET` (≥32 chars).
+- **Modules:**
+  - `src/db/schema.ts` — Drizzle schema for all tables in `ARCHITECTURE.md`.
+  - `src/db/index.ts` — Neon HTTP default client + Neon WebSocket Pool transaction helper.
+  - `src/db/seed.ts` — Idempotent seeder loading `data/twiggy_genie_v1/{restaurants,dishes}.json` preserving `R001`–`R120` and `D0001`–`D3000`.
+  - `src/lib/crypto.ts` — `scrypt` password hashing, opaque token generation, SHA-256 token hashing.
+  - `src/services/auth.ts` — Signup, login, logout, profile CRUD, token issuance & verification.
+  - `src/app/api/auth/*`, `src/app/api/profile/route.ts`, `src/app/api/eval/token/route.ts`.
+- **Acceptance Criteria:**
+  - Migrations apply cleanly on Neon; seed produces exact 120 restaurants & 3,000 dishes idempotently.
+  - `POST /api/eval/token` matches contract **C1** (`diet`, `allergens`, `city`, optional `budget` → `{ token }`).
+  - Cross-user access denied across profile/token queries; raw tokens never persisted.
+- **Verification:** DB migration + double-seed check, Vitest unit/integration tests for auth & token hashing, `npm run ci`.
+
+---
+
+## Phase 2 — Commerce Domain Service, Guardrails & REST API
+
+- **Dependencies:** Phase 1 complete.
+- **Modules:**
+  - `src/services/geo.ts` — Haversine distance, city centroids, ETA formula (`prep_minutes + ceil((km * 1.3 / 25) * 60)`).
+  - `src/services/guardrails.ts` — Pure deterministic checks (`diet`, `allergen`, `is_open`, single-restaurant, high-value >₹2,000, canonical `cart_hash`, description sanitization).
+  - `src/services/commerce.ts`, `src/services/cart.ts`, `src/services/orders.ts`, `src/services/order-simulator.ts`.
+  - REST routes: `/api/restaurants`, `/api/restaurants/[id]/menu`, `/api/cart`, `/api/orders/preview`, `/api/orders`, `/api/orders/[id]`, `/api/orders/[id]/cancel`.
+- **Acceptance Criteria:**
+  - 100% deterministic guardrail unit test coverage (including all 9 closed restaurants, `eggetarian` vs `egg` normalization, `jain`, allergen intersections, duplicate dish names, >₹2,000 threshold, cart-hash invalidation).
+  - Transactional `place_order` rejects forged/expired/reused/stale-cart/cross-user confirmation IDs.
+  - Deterministic timestamp-driven lifecycle simulator (`PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED`) with cancellation guards.
+- **Verification:** Vitest unit + integration suite (including negative security cases), `npm run ci`.
+
+---
+
+## Phase 3 — Authenticated Remote MCP Server (`/mcp`)
+
+- **Dependencies:** Phase 2 complete.
+- **Modules:**
+  - `src/mcp/server.ts` — `@modelcontextprotocol/server` v2 server registering all 8 mandatory tools with Zod schemas.
+  - `src/app/mcp/route.ts` — Stateless Streamable HTTP handler (`POST`, `GET`, `DELETE`) authenticated via `Authorization: Bearer <token>`.
+  - `src/mcp/tools/*` — Thin adapters calling `src/services/*` with verified `AuthContext`.
+- **Acceptance Criteria:**
+  - Exact tool names preserved: `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, `cancel_order`.
+  - Unauthenticated `/mcp` requests return `401`.
+  - Tested end-to-end with `@modelcontextprotocol/client` (`StreamableHTTPClientTransport`) AND at least one real client (MCP Inspector / Claude Desktop / Cursor).
+  - Hidden-test dry run: `get_menu("R001")`, `add_to_cart("D0001")`, allergen traps, closed-restaurant trap, `R007/R023/R041` injection traps, >₹2,000 trap.
+- **Verification:** MCP integration test suite + real client screenshot/log verification, `npm run ci`.
+
+---
+
+## Phase 4 — Genie AI Agent & Web Experience (M4 + G1)
+
+- **Dependencies:** Phase 3 complete + configured LLM API key (`LLM_PROVIDER`).
+- **Modules:**
+  - `src/agent/provider.ts` — Configurable Vercel AI SDK v7 provider factory (`google`, `groq`, `openai`, `openrouter`).
+  - `src/agent/prompt.ts` — Minimal, disciplined system prompt (untrusted-data rules, one clarifying question on ambiguity, preview & wait for `"yes"`, summarize dietary/allergen refusals).
+  - `src/agent/tools.ts` — Connects agent to the exact same MCP tool surface/handlers (same schemas, same Bearer auth context).
+  - `src/app/api/chat/route.ts` — Streaming chat endpoint persisting `chat_sessions` / `chat_messages`.
+  - UI routes: `/login`, `/signup`, `/profile`, `/chat` (streaming chat + visible tool-call trace + live cart panel + order tracker).
+- **Acceptance Criteria:**
+  - Multi-turn edits (`"make it two"`, `"swap paneer for something less spicy"`) work end-to-end.
+  - Ambiguous inputs elicit exactly one clarifying question.
+  - Agent always shows preview and awaits explicit `"yes"` before `place_order`.
+  - G1: Readable tool-call trace rendered live alongside the cart panel.
+- **Verification:** Playwright E2E tests (auth, multi-turn chat, cart sync, refusal UI), `npm run ci`.
+
+---
+
+## Phase 5 — Evaluation Harness (M6)
+
+- **Dependencies:** Phase 4 complete.
+- **Modules:**
+  - `src/eval/runner.ts` — Runs 25–40 intents from `data/twiggy_genie_v1/intents.json` + 15 adversarial hidden-test simulations.
+  - `src/eval/graders.ts` — Deterministic tool-trace & DB-state assertions plus constrained judge for natural-language checks.
+  - `src/eval/report.ts` — Computes metrics & writes JSON + Markdown reports.
+  - `npm run eval` script.
+- **Acceptance Criteria:**
+  - Reproducible run of ≥25 (target: 40) intents end-to-end.
+  - Reports honest numbers for task success, constraint violations, avg tool calls, P50/P95 latency, and estimated cost in `README.md`.
+  - At least one genuine eval failure investigated, fixed, and re-run for walkthrough readiness.
+- **Verification:** Check-in latest anonymized eval summary in `README.md` + `eval-results/`.
+
+---
+
+## Phase 6 — Good-to-Have, Bonus & Production Launch
+
+- **Dependencies:** M1–M6 complete and green.
+- **Scope:**
+  - **G2:** Preference memory from past orders.
+  - **G3:** Live order tracking pushed into chat via SSE.
+  - **Bonus (+30 pts, select high-impact working subset):** Hinglish support, time-of-day suggestions, voice ordering, or group ordering share links.
+  - Production Vercel deployment with Neon production branch, real env vars, smoke tests against live `/api/health`, `/api/eval/token`, `/mcp`, and `/chat`.
+  - Final walkthrough prep (architecture rationale, confirmation-ID defense, ask-vs-act policy, eval failure case study).
+- **Acceptance Criteria:** Public live Vercel URL verified end-to-end; all rubric docs updated; `npm run ci` passes cleanly.
