@@ -18,6 +18,7 @@ const eslintConfig = defineConfig([
     "blob-report/**",
     "next-env.d.ts",
     "data/**",
+    "drizzle/**",
   ]),
 ]);
 

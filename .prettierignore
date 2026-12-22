@@ -9,3 +9,4 @@ blob-report/
 package-lock.json
 next-env.d.ts
 data/
+drizzle/

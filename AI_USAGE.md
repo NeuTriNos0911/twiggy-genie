@@ -21,6 +21,20 @@ This file tracks honest, transparent disclosure of AI assistance across every ph
 
 ---
 
+## Phase 1 — Database, Authentication & Dataset Ingestion
+
+**AI Tools Used:** Antigravity coding assistant (Gemini model during Phase 1 execution) + Neon CLI (`neon@9.22.5`).
+
+### How AI Was Used
+
+- **Neon Project Setup:** Linked existing Neon project `damp-violet-24813142` (`org-winter-tooth-32006890`), configured pooled (`DATABASE_URL`) and direct (`DATABASE_URL_UNPOOLED`) connection variables in `.env.local` without logging secrets, and installed user-level Neon skills.
+- **Database Schema & Migrations:** Authored normalized 15-table Drizzle PostgreSQL schema (`src/db/schema.ts`), integer minor-unit paise conversion helpers (`src/lib/money.ts`), Neon HTTP + WebSocket Pool clients (`src/db/index.ts`), and programmatic migration runner (`src/db/migrate.ts`), generating `drizzle/0000_glorious_sugar_man.sql`.
+- **Idempotent Dataset Ingestion:** Implemented Zod-validated, batched transactional upserts (`src/db/seed.ts`) preserving `R001`–`R120`, `D0001`–`D3000`, `spice_level` `0..5`, and untrusted descriptions as inert text.
+- **JWT Auth & Evaluator Endpoint:** Implemented `scrypt` password hashing (`src/lib/crypto.ts`), HS256 JWT signing/verification with canonical RFC 7515 base64url anti-malleability checks (`src/lib/jwt.ts`), `revoked_tokens` logout invalidation, isolated user profiles, PostgreSQL fixed-window rate limiting, and `/api/auth/{signup,login,logout}`, `/api/profile`, and `POST /api/eval/token`.
+- **Testing & Bug Fixes Caught During Verification:** Wrote unit tests (`tests/unit/crypto-jwt-money.test.ts`), hermetic PGlite PostgreSQL integration tests (`tests/integration/db-seed-auth.test.ts`), and live Neon integration tests (`tests/integration/neon-live.test.ts`). Test execution caught and fixed three real defects: (1) Zod v4 `.trim()` ordering before `z.email()`, (2) runtime `process.env` fallback in `requireAuthSecret` / `requireDatabaseUrl`, and (3) non-canonical trailing base64url signature bit malleability in JWT verification.
+
+---
+
 ## Future Phases (Template)
 
-Append entries for Phases 1–6 noting: tool/model used, scope assisted, manual architectural decisions/overrides, and verification performed.
+Append entries for Phases 2–6 noting: tool/model used, scope assisted, manual architectural decisions/overrides, and verification performed.

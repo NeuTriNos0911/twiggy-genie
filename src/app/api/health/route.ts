@@ -5,11 +5,12 @@ export interface HealthPayload {
   status: "ok";
   service: "twiggy-genie";
   version: string;
-  phase: "phase-0-foundation";
+  phase: "phase-1-db-auth";
   timestamp: string;
   checks: {
     env: "ok";
     database: "configured" | "not_configured";
+    auth: "configured" | "not_configured";
     llm: {
       provider: ConfigSummary["llmProvider"];
       configured: boolean;
@@ -25,11 +26,12 @@ export function buildHealthPayload(
     status: "ok",
     service: "twiggy-genie",
     version: "0.1.0",
-    phase: "phase-0-foundation",
+    phase: "phase-1-db-auth",
     timestamp: now.toISOString(),
     checks: {
       env: "ok",
       database: summary.databaseConfigured ? "configured" : "not_configured",
+      auth: summary.authSecretConfigured ? "configured" : "not_configured",
       llm: {
         provider: summary.llmProvider,
         configured: summary.llmApiKeyConfigured,

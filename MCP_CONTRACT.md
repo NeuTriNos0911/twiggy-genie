@@ -1,14 +1,14 @@
 # MCP Server & Eval Token Contract
 
-> **Status (Phase 0):** Specification only. Endpoints go live in Phase 1 (`POST /api/eval/token`) and Phase 3 (`/mcp`).
+> **Status (Phase 1):** `POST /api/eval/token` and JWT Bearer authentication (`/api/auth/*`, `/api/profile`) are **LIVE**. The `/mcp` Streamable HTTP endpoint goes live in Phase 3.
 
 ---
 
 ## 1. Required Endpoints
 
-### 1.1 `POST /api/eval/token` (Phase 1)
+### 1.1 `POST /api/eval/token` (Live — Phase 1)
 
-Creates a fresh, isolated user matching the supplied profile and returns a Bearer token usable on `/mcp`.
+Creates a fresh, isolated user matching the supplied profile and returns a JWT Bearer token usable on `/api/profile` and `/mcp`.
 
 **Request Body (`application/json`):**
 
@@ -26,31 +26,22 @@ Creates a fresh, isolated user matching the supplied profile and returns a Beare
 | `diet`      | `"veg" \| "jain" \| "eggetarian" \| "nonveg"` | Yes      | `"eggetarian"` maps to allowing `veg` + `egg` dishes.                                            |
 | `allergens` | `string[]`                                    | Yes      | Normalized lowercase (e.g., `peanut`, `dairy`, `gluten`, `soy`, `egg`, `tree_nut`, `shellfish`). |
 | `city`      | `string`                                      | Yes      | Must match one of the 6 supported cities (case-insensitive normalization).                       |
-| `budget`    | `number` (positive integer, INR)              | No       | Default user budget preference.                                                                  |
-| `address`   | `string`                                      | No       | Defaults to `"<City> Central (eval default)"`.                                                   |
-| `lat`/`lng` | `number`                                      | No       | Defaults to the city's centroid coordinates when omitted.                                        |
+| `budget`    | `number` (positive integer, INR)              | No       | Default user budget preference (stored internally in paise minor units).                         |
+| `address`   | `string`                                      | No       | Defaults to `"<City> Central (Simulated Delivery Location)"`.                                    |
+| `lat`/`lng` | `number`                                      | No       | Defaults to the city's documented centroid coordinates when omitted.                             |
 
-**Response (`201 Created`):**
+**Response (`200 OK`):**
 
 ```json
 {
-  "token": "twg_eval_<cryptographically_random_opaque_token>",
-  "userId": "<uuid>",
-  "profile": {
-    "diet": "veg",
-    "allergens": ["peanut"],
-    "city": "Bengaluru",
-    "budget": 500,
-    "address": "Bengaluru Central (eval default)",
-    "lat": 12.9716,
-    "lng": 77.5946
-  }
+  "token": "<HS256_JWT_BEARER_TOKEN>"
 }
 ```
 
-- Preserves the exact required top-level `"token"` string field.
-- Stores only the **SHA-256 hash** of `token` in `api_tokens`.
-- Returns `400` on invalid schema; `403` when `EVAL_ENABLED=false`.
+- Returns the exact required `{"token": "..."}` JSON object.
+- Every call creates a brand-new `users` row (`is_eval = true`, `email = null`), `delivery_addresses` row, and `user_profiles` row isolated from normal accounts.
+- Callers can inspect the newly created isolated profile via `GET /api/profile` with `Authorization: Bearer <token>`.
+- Protected by PostgreSQL fixed-window rate limiting (`429` with `Retry-After`) and payload size bounds (`413`), Returns `400` on invalid/unknown fields and `403` when `EVAL_ENABLED=false`.
 
 ---
 

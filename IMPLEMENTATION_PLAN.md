@@ -4,30 +4,30 @@ Phased roadmap for **Twiggy Genie** from Phase 0 foundation through production d
 
 ---
 
-## Phase 0 — Project Foundation & Architecture _(Current — Complete)_
+## Phase 0 — Project Foundation & Architecture _(Complete)_
 
 - **Objectives:** Requirements analysis, full dataset audit, dependency compatibility verification, project scaffolding, strict TypeScript/ESLint/Prettier, Zod env validation, health check endpoint, CI workflow, full documentation set, Git & public GitHub repo.
 - **Key Deliverables:** `package.json`, `src/lib/env.ts`, `src/app/api/health/route.ts`, `src/app/page.tsx`, `.github/workflows/ci.yml`, `tests/unit/{env,health,dataset}.test.ts`, all 9 documentation files.
 - **Acceptance Criteria:** `npm run ci` (format, lint, typecheck, unit tests, production build) exits 0; no secrets committed; public GitHub repo created and pushed.
-- **Status:** Complete upon final verification of this phase.
+- **Status:** Complete.
 
 ---
 
-## Phase 1 — Database, Dataset Seed, Auth & Eval Token
+## Phase 1 — Database, Dataset Seed, Auth & Eval Token _(Current — Complete)_
 
-- **Dependencies:** Provisioned Neon PostgreSQL (`DATABASE_URL`), `AUTH_SECRET` (≥32 chars).
+- **Dependencies:** Provisioned Neon PostgreSQL (`DATABASE_URL`, `DATABASE_URL_UNPOOLED`), `AUTH_SECRET` (≥32 chars).
 - **Modules:**
-  - `src/db/schema.ts` — Drizzle schema for all tables in `ARCHITECTURE.md`.
-  - `src/db/index.ts` — Neon HTTP default client + Neon WebSocket Pool transaction helper.
-  - `src/db/seed.ts` — Idempotent seeder loading `data/twiggy_genie_v1/{restaurants,dishes}.json` preserving `R001`–`R120` and `D0001`–`D3000`.
-  - `src/lib/crypto.ts` — `scrypt` password hashing, opaque token generation, SHA-256 token hashing.
-  - `src/services/auth.ts` — Signup, login, logout, profile CRUD, token issuance & verification.
-  - `src/app/api/auth/*`, `src/app/api/profile/route.ts`, `src/app/api/eval/token/route.ts`.
+  - `src/db/schema.ts` & `drizzle/0000_glorious_sugar_man.sql` — Normalized 15-table PostgreSQL schema with integer paise minor units, FKs, unique indexes, GIN allergen index, and CHECK constraints.
+  - `src/db/index.ts` & `src/db/migrate.ts` — Neon HTTP default client, Neon WebSocket Pool transactional client, and direct-connection migration runner.
+  - `src/db/seed.ts` — Validated, idempotent dataset ingestion loading `data/twiggy_genie_v1/{restaurants,dishes}.json` preserving `R001`–`R120`, `D0001`–`D3000`, and `spice_level` `0..5`.
+  - `src/lib/{money,cities,crypto,jwt,http-auth}.ts` — Integer minor-unit conversions, city-center coordinates, `scrypt` password hashing, canonical HS256 JWT signing/verification, and bounded request parsing.
+  - `src/services/auth.ts` — Registration, login, token revocation (`revoked_tokens`), isolated profile read/update, ownership guards, and evaluator provisioning with PostgreSQL rate limiting.
+  - `src/app/api/auth/{signup,login,logout}/route.ts`, `src/app/api/profile/route.ts`, `src/app/api/eval/token/route.ts`.
 - **Acceptance Criteria:**
-  - Migrations apply cleanly on Neon; seed produces exact 120 restaurants & 3,000 dishes idempotently.
-  - `POST /api/eval/token` matches contract **C1** (`diet`, `allergens`, `city`, optional `budget` → `{ token }`).
-  - Cross-user access denied across profile/token queries; raw tokens never persisted.
-- **Verification:** DB migration + double-seed check, Vitest unit/integration tests for auth & token hashing, `npm run ci`.
+  - Migrations applied cleanly on Neon; double-seed verified exact 120 restaurants & 3,000 dishes idempotently.
+  - `POST /api/eval/token` returns exact `{"token": "..."}` creating a fresh isolated `is_eval=true` user per call.
+  - Cross-user resource spoofing denied (`403`); expired, tampered, `alg:none`, and logged-out tokens rejected (`401`); no secrets committed.
+- **Status:** Complete.
 
 ---
 

@@ -5,13 +5,13 @@ const ARCHITECTURE_PILLARS = [
     title: "Twiggy Commerce API",
     phase: "Phase 1–2",
     description:
-      "Serverless REST API backed by Neon PostgreSQL and Drizzle ORM for restaurants, menus, carts, orders, and deterministic ETA and lifecycle simulation.",
+      "Serverless REST API backed by Neon PostgreSQL and Drizzle ORM for normalized users, profiles, addresses, 120 restaurants, 3,000 dishes, carts, and orders.",
   },
   {
     title: "Authenticated MCP Server",
     phase: "Phase 3",
     description:
-      "Remote Streamable HTTP MCP endpoint at /mcp with per-user Bearer token isolation, typed Zod contracts, and code-enforced confirmation flows.",
+      "Remote Streamable HTTP MCP endpoint at /mcp with per-user JWT Bearer isolation, typed Zod contracts, and code-enforced confirmation flows.",
   },
   {
     title: "Genie AI Agent",
@@ -30,9 +30,21 @@ const PLANNED_ENDPOINTS = [
   },
   {
     method: "POST",
+    path: "/api/auth/signup · /login · /logout",
+    status: "Live (Phase 1)",
+    detail: "scrypt password auth, HS256 JWT Bearer tokens, HttpOnly cookies, and revocation.",
+  },
+  {
+    method: "GET / PATCH",
+    path: "/api/profile",
+    status: "Live (Phase 1)",
+    detail: "Isolated user profile, diet, allergens, budget, and delivery coordinates.",
+  },
+  {
+    method: "POST",
     path: "/api/eval/token",
-    status: "Planned (Phase 1)",
-    detail: "Creates an isolated eval user from a JSON profile and returns a Bearer token.",
+    status: "Live (Phase 1)",
+    detail: 'Creates a fresh isolated test user from a JSON profile and returns {"token": "..."}.',
   },
   {
     method: "POST / GET / DELETE",
@@ -59,7 +71,7 @@ export default function Home() {
       <header className="flex flex-col gap-4 border-b border-zinc-200 pb-8 dark:border-zinc-800">
         <div className="flex flex-wrap items-center gap-3">
           <span className="inline-flex items-center rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-medium text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/60 dark:text-emerald-300">
-            Phase 0 · Foundation Complete
+            Phase 1 · Database, Auth &amp; Ingestion Live
           </span>
           <span className="text-xs text-zinc-500 dark:text-zinc-400">
             India AI Open · Round 2 AI Engineer

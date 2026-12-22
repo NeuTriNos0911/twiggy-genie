@@ -2,8 +2,8 @@
 
 Authenticated remote **Model Context Protocol (MCP)** server, serverless **Twiggy Commerce API**, deterministic safety guardrails, and **Genie AI** ordering assistant — built for the **India AI Open Round 2 (AI Engineer)** assignment.
 
-> **Current Status:** **Phase 0 Complete (Foundation & Architecture).**
-> Auth, database migrations/seeding, commerce logic, `/api/eval/token`, `/mcp`, Genie agent, and M6 evals are intentionally deferred to Phases 1–6 per `IMPLEMENTATION_PLAN.md`.
+> **Current Status:** **Phase 1 Complete (Database, Authentication & Dataset Ingestion).**
+> Normalized Neon PostgreSQL schema, Drizzle migrations, idempotent ingestion of 120 restaurants & 3,000 dishes, JWT Bearer authentication (`/api/auth/*`, `/api/profile`), and `POST /api/eval/token` are live. Commerce endpoints, `/mcp`, Genie agent, and M6 evals follow in Phases 2–5 per `IMPLEMENTATION_PLAN.md`.
 
 ---
 
@@ -38,17 +38,19 @@ Authenticated remote **Model Context Protocol (MCP)** server, serverless **Twigg
 
 ---
 
-## Quickstart (Phase 0)
+## Quickstart (Phase 1)
 
-**Prerequisites:** Node.js `>= 22.0.0` and npm.
+**Prerequisites:** Node.js `>= 22.0.0`, npm, and a Neon PostgreSQL database.
 
 ```bash
 npm ci
-cp .env.example .env.local   # Optional for Phase 0; fill DB/LLM secrets in Phases 1 & 4
+cp .env.example .env.local   # Set DATABASE_URL, DATABASE_URL_UNPOOLED, and AUTH_SECRET (>=32 chars)
+npm run db:migrate           # Apply Drizzle PostgreSQL migrations
+npm run db:seed              # Idempotently ingest 120 restaurants & 3,000 dishes
 npm run dev                  # Starts http://localhost:3000
 ```
 
-Verify the live Phase 0 health endpoint:
+Verify the live health endpoint:
 
 ```bash
 curl -s http://localhost:3000/api/health
@@ -63,17 +65,23 @@ npm run ci
 
 ---
 
-## Required Evaluator Contract (Live in Phases 1 & 3)
+## Required Evaluator Contract (`POST /api/eval/token` Live; `/mcp` in Phase 3)
 
 Full schemas and client setup guides live in [MCP_CONTRACT.md](./MCP_CONTRACT.md).
 
-1. **Obtain a per-user eval Bearer token (`POST /api/eval/token` — Phase 1):**
+1. **Obtain a per-user eval Bearer token (`POST /api/eval/token` — Live in Phase 1):**
 
    ```bash
    curl -s -X POST "<BASE_URL>/api/eval/token" \
      -H "Content-Type: application/json" \
      -d '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}'
-   # Returns: {"token":"...", "userId":"...", "profile":{...}}
+   # Returns: {"token":"<jwt>"}
+   ```
+
+   Inspect the isolated profile using the returned Bearer token:
+
+   ```bash
+   curl -s "<BASE_URL>/api/profile" -H "Authorization: Bearer <jwt>"
    ```
 
 2. **Connect any MCP Streamable HTTP client to `<BASE_URL>/mcp` (Phase 3):**
