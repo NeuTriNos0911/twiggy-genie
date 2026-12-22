@@ -1,5 +1,6 @@
 export type CommerceErrorCode =
   | "VALIDATION_ERROR"
+  | "INVALID_QUANTITY"
   | "NOT_FOUND"
   | "RESTAURANT_CLOSED"
   | "ALLERGEN_VIOLATION"

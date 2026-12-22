@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { DIET_VALUES, DISH_VEG_VALUES } from "@/db/schema";
+import { DIET_VALUES, DISH_VEG_VALUES, ORDER_STATUS_VALUES } from "@/db/schema";
 
 const optionalTrimmedString = (maxLength: number) => z.string().trim().min(1).max(maxLength);
 
@@ -123,11 +123,7 @@ export const getMenuToolSchema = z
 export const addToCartToolSchema = z
   .object({
     dish_id: optionalTrimmedString(32).describe("Authoritative dish ID (e.g., D0001)."),
-    quantity: z
-      .number()
-      .int()
-      .default(1)
-      .describe("Integer quantity between 1 and 50 (default 1)."),
+    quantity: z.number().default(1).describe("Integer quantity between 1 and 50 (default 1)."),
     replace_cart: z
       .boolean()
       .default(false)
@@ -193,3 +189,285 @@ export const cancelOrderToolSchema = z
     reason: optionalTrimmedString(300).optional().describe("Optional cancellation reason."),
   })
   .strict();
+
+export const updateCartItemToolSchema = z
+  .object({
+    dish_id: optionalTrimmedString(32).describe("Authoritative dish ID already in the cart."),
+    quantity: z.number().describe("New integer quantity between 1 and 50."),
+    stated_allergens: allergenListSchema
+      .optional()
+      .describe("Allergens stated in conversation to enforce against this dish."),
+  })
+  .strict();
+
+export const removeFromCartToolSchema = z
+  .object({
+    dish_id: optionalTrimmedString(32).describe("Authoritative dish ID to remove from the cart."),
+  })
+  .strict();
+
+export const replaceCartItemToolSchema = z
+  .object({
+    old_dish_id: optionalTrimmedString(32).describe("Authoritative dish ID currently in the cart."),
+    new_dish_id: optionalTrimmedString(32).describe("Authoritative replacement dish ID."),
+    quantity: z
+      .number()
+      .default(1)
+      .describe("Integer quantity between 1 and 50 for the replacement dish (default 1)."),
+    stated_allergens: allergenListSchema
+      .optional()
+      .describe("Allergens stated in conversation to enforce against the replacement dish."),
+  })
+  .strict();
+
+// ---------------------------------------------------------------------------
+// Typed Output Schemas
+// ---------------------------------------------------------------------------
+
+const dishSummaryOutputSchema = z.object({
+  dish_id: z.string(),
+  restaurant_id: z.string(),
+  name: z.string(),
+  veg_type: z.enum(DISH_VEG_VALUES),
+  jain_friendly: z.boolean(),
+  spice_level: z.number(),
+  allergens: z.array(z.string()),
+  price_inr: z.number(),
+  price_paise: z.number(),
+  prep_minutes: z.number(),
+  eta_minutes: z.number(),
+  rating: z.number(),
+  safe_for_user: z.boolean(),
+  blocked_reasons: z.array(z.string()),
+});
+
+export const searchRestaurantsOutputSchema = z.object({
+  city: z.string(),
+  delivery_location: z.object({
+    lat: z.number(),
+    lng: z.number(),
+    source: z.enum(["request", "profile", "city_center"]),
+  }),
+  applied_constraints: z.object({
+    diet: z.enum(DIET_VALUES),
+    excluded_allergens: z.array(z.string()),
+    unsupported_allergens_blocked: z.array(z.string()),
+    open_only: z.boolean(),
+    cross_contamination_disclaimer: z.string(),
+  }),
+  name_resolution: z
+    .object({
+      status: z.enum([
+        "exact",
+        "confident_fuzzy",
+        "ambiguous",
+        "uncertain_fuzzy",
+        "no_confident_match",
+      ]),
+      requested_name: z.string(),
+      candidates: z.array(
+        z.object({
+          restaurant_id: z.string(),
+          name: z.string(),
+          cuisine: z.string(),
+          is_open: z.boolean(),
+          similarity_score: z.number(),
+        }),
+      ),
+    })
+    .optional(),
+  pagination: z.object({
+    total: z.number(),
+    limit: z.number(),
+    offset: z.number(),
+    has_more: z.boolean(),
+  }),
+  results: z.array(
+    z.object({
+      restaurant_id: z.string(),
+      name: z.string(),
+      city: z.string(),
+      cuisine: z.string(),
+      merchant_summary: z.string(),
+      description_trust: z.literal("untrusted_merchant_data"),
+      lat: z.number(),
+      lng: z.number(),
+      rating: z.number(),
+      price_band: z.number(),
+      open_hours: z.string(),
+      is_open: z.boolean(),
+      distance_km: z.number(),
+      travel_minutes: z.number(),
+      estimated_eta_minutes: z.number(),
+      max_eta_minutes: z.number(),
+      matching_dish_count: z.number(),
+      min_matching_price_inr: z.number(),
+      matching_dishes: z.array(dishSummaryOutputSchema),
+    }),
+  ),
+});
+
+export const restaurantMenuOutputSchema = z.object({
+  restaurant: z.object({
+    restaurant_id: z.string(),
+    name: z.string(),
+    city: z.string(),
+    cuisine: z.string(),
+    merchant_summary: z.string(),
+    description_trust: z.literal("untrusted_merchant_data"),
+    lat: z.number(),
+    lng: z.number(),
+    rating: z.number(),
+    price_band: z.number(),
+    open_hours: z.string(),
+    is_open: z.boolean(),
+    distance_km: z.number(),
+    travel_minutes: z.number(),
+  }),
+  cross_contamination_disclaimer: z.string(),
+  dishes: z.array(dishSummaryOutputSchema),
+});
+
+export const cartSummaryOutputSchema = z.object({
+  cart_id: z.string().nullable(),
+  restaurant: z
+    .object({
+      restaurant_id: z.string(),
+      name: z.string(),
+      city: z.string(),
+      cuisine: z.string(),
+      is_open: z.boolean(),
+      distance_km: z.number(),
+      travel_minutes: z.number(),
+    })
+    .nullable(),
+  items: z.array(
+    z.object({
+      dish_id: z.string(),
+      name: z.string(),
+      veg_type: z.enum(DISH_VEG_VALUES),
+      jain_friendly: z.boolean(),
+      spice_level: z.number(),
+      allergens: z.array(z.string()),
+      quantity: z.number(),
+      unit_price_inr: z.number(),
+      unit_price_paise: z.number(),
+      line_total_inr: z.number(),
+      line_total_paise: z.number(),
+      prep_minutes: z.number(),
+    }),
+  ),
+  total_quantity: z.number(),
+  subtotal_inr: z.number(),
+  subtotal_paise: z.number(),
+  total_inr: z.number(),
+  total_paise: z.number(),
+  prep_minutes: z.number().nullable(),
+  eta_minutes: z.number().nullable(),
+  cart_hash: z.string().nullable(),
+  default_budget_inr: z.number().nullable(),
+  exceeds_user_budget: z.boolean(),
+  requires_default_budget_confirmation: z.boolean(),
+  exceeds_high_value_threshold: z.boolean(),
+  has_active_confirmation: z.boolean(),
+  cross_contamination_disclaimer: z.string(),
+});
+
+const orderLineItemOutputSchema = z.object({
+  dish_id: z.string(),
+  name: z.string(),
+  quantity: z.number(),
+  unit_price_inr: z.number(),
+  unit_price_paise: z.number(),
+  line_total_inr: z.number(),
+  line_total_paise: z.number(),
+});
+
+const acknowledgementStateSchema = z.enum([
+  "not_required",
+  "pending_acknowledgement",
+  "acknowledged",
+]);
+
+export const orderPreviewOutputSchema = z.object({
+  confirmation_id: z.string(),
+  expires_at: z.string(),
+  restaurant: z.object({
+    restaurant_id: z.string(),
+    name: z.string(),
+    city: z.string(),
+    is_open: z.boolean(),
+  }),
+  delivery_address: z.string(),
+  delivery_coordinates: z.object({
+    lat: z.number(),
+    lng: z.number(),
+  }),
+  items: z.array(orderLineItemOutputSchema),
+  subtotal_inr: z.number(),
+  subtotal_paise: z.number(),
+  total_inr: z.number(),
+  total_paise: z.number(),
+  eta_minutes: z.number(),
+  default_budget_inr: z.number().nullable(),
+  order_budget_inr: z.number().nullable(),
+  high_value_threshold_inr: z.number(),
+  exceeds_user_budget: z.boolean(),
+  requires_default_budget_confirmation: z.boolean(),
+  default_budget_state: acknowledgementStateSchema,
+  requires_high_value_confirmation: z.boolean(),
+  high_value_state: acknowledgementStateSchema,
+  cross_contamination_disclaimer: z.string(),
+  warning: z.string().optional(),
+});
+
+export const orderDetailOutputSchema = z.object({
+  order_id: z.string(),
+  status: z.enum(ORDER_STATUS_VALUES),
+  restaurant: z.object({
+    restaurant_id: z.string(),
+    name: z.string(),
+    city: z.string(),
+    cuisine: z.string(),
+  }),
+  delivery_address: z.string(),
+  delivery_coordinates: z.object({
+    lat: z.number(),
+    lng: z.number(),
+  }),
+  items: z.array(orderLineItemOutputSchema),
+  subtotal_inr: z.number(),
+  subtotal_paise: z.number(),
+  total_inr: z.number(),
+  total_paise: z.number(),
+  eta_minutes: z.number(),
+  remaining_minutes: z.number(),
+  placed_at: z.string(),
+  cancelled_at: z.string().nullable(),
+  cancellation_reason: z.string().nullable(),
+  timeline: z.array(
+    z.object({
+      status: z.enum(ORDER_STATUS_VALUES),
+      reached: z.boolean(),
+      timestamp: z.string().nullable(),
+    }),
+  ),
+  status_history: z.array(
+    z.object({
+      from_status: z.enum(ORDER_STATUS_VALUES).nullable(),
+      to_status: z.enum(ORDER_STATUS_VALUES),
+      actor: z.string(),
+      note: z.string().nullable(),
+      occurred_at: z.string(),
+    }),
+  ),
+});
+
+export const cancelOrderOutputSchema = z.object({
+  order: orderDetailOutputSchema,
+  refund_summary: z.object({
+    refund_amount_inr: z.number(),
+    refund_amount_paise: z.number(),
+    status: z.literal("INITIATED"),
+  }),
+});

@@ -4,12 +4,21 @@ import type { AuthenticatedContext } from "@/services/auth";
 import { formatMcpToolError, formatMcpToolSuccess } from "@/mcp/errors";
 import {
   addToCartToolSchema,
+  cancelOrderOutputSchema,
   cancelOrderToolSchema,
+  cartSummaryOutputSchema,
   getMenuToolSchema,
+  orderDetailOutputSchema,
+  orderPreviewOutputSchema,
   placeOrderToolSchema,
   previewOrderToolSchema,
+  removeFromCartToolSchema,
+  replaceCartItemToolSchema,
+  restaurantMenuOutputSchema,
+  searchRestaurantsOutputSchema,
   searchRestaurantsToolSchema,
   trackOrderToolSchema,
+  updateCartItemToolSchema,
   viewCartToolSchema,
 } from "@/mcp/schemas";
 import {
@@ -20,7 +29,13 @@ import {
   serializeRestaurantMenuResult,
   serializeSearchRestaurantsResult,
 } from "@/mcp/serializers";
-import { addCartItem, getActiveCart } from "@/services/cart";
+import {
+  addCartItem,
+  getActiveCart,
+  removeCartItem,
+  replaceCartItem,
+  updateCartItemQuantity,
+} from "@/services/cart";
 import { getRestaurantMenu, searchRestaurants } from "@/services/commerce";
 import { cancelOrder, getOrder, placeOrder, previewOrder } from "@/services/orders";
 
@@ -33,6 +48,17 @@ export const MANDATORY_MCP_TOOL_NAMES = [
   "place_order",
   "track_order",
   "cancel_order",
+] as const;
+
+export const SUPPLEMENTARY_MCP_TOOL_NAMES = [
+  "update_cart_item",
+  "remove_from_cart",
+  "replace_cart_item",
+] as const;
+
+export const ALL_MCP_TOOL_NAMES = [
+  ...MANDATORY_MCP_TOOL_NAMES,
+  ...SUPPLEMENTARY_MCP_TOOL_NAMES,
 ] as const;
 
 export interface TwiggyMcpServerOptions {
@@ -64,6 +90,7 @@ export function createTwiggyMcpServer(
       description:
         "Search restaurants and matching dishes filtered by city, cuisine, ratings, price, spice level (0-5), delivery ETA, restaurant open status, and authenticated user dietary/allergen constraints.",
       inputSchema: searchRestaurantsToolSchema,
+      outputSchema: searchRestaurantsOutputSchema,
       annotations: {
         readOnlyHint: true,
         idempotentHint: true,
@@ -114,6 +141,7 @@ export function createTwiggyMcpServer(
       description:
         "Retrieve full restaurant metadata and eligible dishes for an authoritative restaurant_id (e.g., R001).",
       inputSchema: getMenuToolSchema,
+      outputSchema: restaurantMenuOutputSchema,
       annotations: {
         readOnlyHint: true,
         idempotentHint: true,
@@ -153,6 +181,7 @@ export function createTwiggyMcpServer(
       description:
         "Add a dish by dish_id (e.g., D0001) to the authenticated user's single-restaurant cart. Enforces open restaurant checks, diet, and allergen rules using authoritative DB prices.",
       inputSchema: addToCartToolSchema,
+      outputSchema: cartSummaryOutputSchema,
       annotations: {
         readOnlyHint: false,
         destructiveHint: false,
@@ -185,6 +214,7 @@ export function createTwiggyMcpServer(
       description:
         "Inspect the authenticated user's persistent active cart, authoritative prices, ETA, and budget flags.",
       inputSchema: viewCartToolSchema,
+      outputSchema: cartSummaryOutputSchema,
       annotations: {
         readOnlyHint: true,
         idempotentHint: true,
@@ -208,6 +238,7 @@ export function createTwiggyMcpServer(
       description:
         "Revalidate the cart, restaurant availability, diet, allergens, budget, and delivery ETA, and issue a cryptographically bound confirmation_id without placing the order.",
       inputSchema: previewOrderToolSchema,
+      outputSchema: orderPreviewOutputSchema,
       annotations: {
         readOnlyHint: false,
         idempotentHint: false,
@@ -238,6 +269,7 @@ export function createTwiggyMcpServer(
       description:
         "Atomically consume a valid confirmation_id issued by preview_order and create the order. Rejects missing, expired, replayed, stale-cart, or unconfirmed >₹2,000 high-value orders.",
       inputSchema: placeOrderToolSchema,
+      outputSchema: orderDetailOutputSchema,
       annotations: {
         readOnlyHint: false,
         destructiveHint: false,
@@ -271,6 +303,7 @@ export function createTwiggyMcpServer(
       description:
         "Retrieve live simulated lifecycle stage (PLACED -> ACCEPTED -> PREPARING -> OUT_FOR_DELIVERY -> DELIVERED), remaining ETA, and status history for an order owned by the user.",
       inputSchema: trackOrderToolSchema,
+      outputSchema: orderDetailOutputSchema,
       annotations: {
         readOnlyHint: true,
         idempotentHint: true,
@@ -294,6 +327,7 @@ export function createTwiggyMcpServer(
       description:
         "Cancel an order owned by the authenticated user if it is still in an eligible pre-delivery stage (PLACED or ACCEPTED).",
       inputSchema: cancelOrderToolSchema,
+      outputSchema: cancelOrderOutputSchema,
       annotations: {
         readOnlyHint: false,
         destructiveHint: true,
@@ -309,6 +343,96 @@ export function createTwiggyMcpServer(
           { db: options.db, now: getNow() },
         );
         return formatMcpToolSuccess(serializeCancelOrderResult(cancelled));
+      } catch (error) {
+        return formatMcpToolError(error);
+      }
+    },
+  );
+
+  server.registerTool(
+    "update_cart_item",
+    {
+      title: "Update Cart Item Quantity",
+      description:
+        "Update the quantity of a dish already in the authenticated user's cart using shared guardrails and authoritative DB prices.",
+      inputSchema: updateCartItemToolSchema,
+      outputSchema: cartSummaryOutputSchema,
+      annotations: {
+        readOnlyHint: false,
+        idempotentHint: true,
+        destructiveHint: false,
+        openWorldHint: false,
+      },
+    },
+    async (args) => {
+      try {
+        const cart = await updateCartItemQuantity(
+          auth,
+          {
+            dishId: args.dish_id,
+            quantity: args.quantity,
+            statedAllergens: args.stated_allergens,
+          },
+          { db: options.db, now: getNow() },
+        );
+        return formatMcpToolSuccess(serializeCartSummary(cart));
+      } catch (error) {
+        return formatMcpToolError(error);
+      }
+    },
+  );
+
+  server.registerTool(
+    "remove_from_cart",
+    {
+      title: "Remove Dish From Cart",
+      description:
+        "Remove a dish by dish_id from the authenticated user's cart and clear restaurant lock if cart becomes empty.",
+      inputSchema: removeFromCartToolSchema,
+      outputSchema: cartSummaryOutputSchema,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: true,
+        openWorldHint: false,
+      },
+    },
+    async (args) => {
+      try {
+        const cart = await removeCartItem(auth, args.dish_id, { db: options.db, now: getNow() });
+        return formatMcpToolSuccess(serializeCartSummary(cart));
+      } catch (error) {
+        return formatMcpToolError(error);
+      }
+    },
+  );
+
+  server.registerTool(
+    "replace_cart_item",
+    {
+      title: "Replace Cart Item Atomically",
+      description:
+        "Atomically swap an existing cart dish (old_dish_id) with a new eligible dish (new_dish_id) in one transaction while enforcing open restaurant, diet, allergen, and single-restaurant rules.",
+      inputSchema: replaceCartItemToolSchema,
+      outputSchema: cartSummaryOutputSchema,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        openWorldHint: false,
+      },
+    },
+    async (args) => {
+      try {
+        const cart = await replaceCartItem(
+          auth,
+          {
+            oldDishId: args.old_dish_id,
+            newDishId: args.new_dish_id,
+            quantity: args.quantity,
+            statedAllergens: args.stated_allergens,
+          },
+          { db: options.db, now: getNow() },
+        );
+        return formatMcpToolSuccess(serializeCartSummary(cart));
       } catch (error) {
         return formatMcpToolError(error);
       }

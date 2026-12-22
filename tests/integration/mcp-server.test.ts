@@ -1,3 +1,5 @@
+import http from "node:http";
+import type { AddressInfo } from "node:net";
 import path from "node:path";
 import { PGlite } from "@electric-sql/pglite";
 import { Client } from "@modelcontextprotocol/client";
@@ -15,7 +17,7 @@ import * as schema from "@/db/schema";
 import { dishes, orderConfirmations, restaurants } from "@/db/schema";
 import { loadDatasetFromDirectory, seedDatabase } from "@/db/seed";
 import { signAccessToken } from "@/lib/jwt";
-import { MANDATORY_MCP_TOOL_NAMES } from "@/mcp/server";
+import { ALL_MCP_TOOL_NAMES, MANDATORY_MCP_TOOL_NAMES } from "@/mcp/server";
 import { updateAuthenticatedProfile } from "@/services/auth";
 
 const TEST_AUTH_SECRET = "mcp-phase3-integration-secret-at-least-32-chars!";
@@ -229,7 +231,14 @@ describe("Phase 3: Authenticated Remote MCP Server (/mcp)", () => {
     try {
       const listed = await client.listTools();
       const names = listed.tools.map((t) => t.name).sort();
-      expect(names).toEqual([...MANDATORY_MCP_TOOL_NAMES].sort());
+      expect(names).toEqual([...ALL_MCP_TOOL_NAMES].sort());
+      for (const mandatoryName of MANDATORY_MCP_TOOL_NAMES) {
+        expect(names).toContain(mandatoryName);
+      }
+      for (const tool of listed.tools) {
+        expect(tool.inputSchema).toBeDefined();
+        expect(tool.outputSchema).toBeDefined();
+      }
 
       // Evaluator contract check: search_restaurants -> get_menu("R001") -> add_to_cart("D0001")
       const searchRes = await callMcpTool(client, "search_restaurants", {
@@ -368,13 +377,15 @@ describe("Phase 3: Authenticated Remote MCP Server (/mcp)", () => {
       const applied = jainSearch.structured.applied_constraints as { diet: string };
       expect(applied.diet).toBe("jain");
 
-      // 5. Invalid quantity trap
-      const badQty = await callMcpTool(client, "add_to_cart", {
-        dish_id: "D0001",
-        quantity: -3,
-      });
-      expect(badQty.isError).toBe(true);
-      expect(badQty.structured.error_code).toBe("VALIDATION_ERROR");
+      // 5. Invalid quantity traps (negative, decimal, >50) -> INVALID_QUANTITY
+      for (const badQuantity of [-3, 1.5, 51]) {
+        const badQty = await callMcpTool(client, "add_to_cart", {
+          dish_id: "D0001",
+          quantity: badQuantity,
+        });
+        expect(badQty.isError).toBe(true);
+        expect(badQty.structured.error_code).toBe("INVALID_QUANTITY");
+      }
 
       // 6. Default budget & High-Value (> INR 2,000) trap
       const jainDishes = await db
@@ -568,5 +579,197 @@ describe("Phase 3: Authenticated Remote MCP Server (/mcp)", () => {
 
     // Ensure profile update helper wasn't broken if unused import check matters — keep imports clean
     expect(typeof updateAuthenticatedProfile).toBe("function");
+  });
+
+  it("supports update_cart_item, replace_cart_item, and remove_from_cart with full guardrail enforcement", async () => {
+    const token = await provisionEvalToken({
+      diet: "veg",
+      allergens: ["peanut"],
+      city: "Bengaluru",
+      budget: 1000,
+    });
+
+    const { client, transport } = createNextRouteMcpClient(token);
+    await client.connect(transport);
+
+    try {
+      await callMcpTool(client, "add_to_cart", { dish_id: "D0001", quantity: 1 });
+
+      // Update quantity to 3
+      const updated = await callMcpTool(client, "update_cart_item", {
+        dish_id: "D0001",
+        quantity: 3,
+      });
+      expect(updated.isError).toBe(false);
+      expect(updated.structured.total_quantity).toBe(3);
+
+      // Update with invalid quantity -> INVALID_QUANTITY
+      const badUpdate = await callMcpTool(client, "update_cart_item", {
+        dish_id: "D0001",
+        quantity: 0,
+      });
+      expect(badUpdate.isError).toBe(true);
+      expect(badUpdate.structured.error_code).toBe("INVALID_QUANTITY");
+
+      // Replace D0001 with peanut dish D0010 -> ALLERGEN_VIOLATION and cart remains intact
+      const blockedSwap = await callMcpTool(client, "replace_cart_item", {
+        old_dish_id: "D0001",
+        new_dish_id: "D0010",
+        quantity: 2,
+      });
+      expect(blockedSwap.isError).toBe(true);
+      expect(blockedSwap.structured.error_code).toBe("ALLERGEN_VIOLATION");
+
+      // Replace D0001 with safe veg peanut-free dish D0005 from R001
+      const swapped = await callMcpTool(client, "replace_cart_item", {
+        old_dish_id: "D0001",
+        new_dish_id: "D0005",
+        quantity: 2,
+      });
+      expect(swapped.isError).toBe(false);
+      const swappedItems = swapped.structured.items as Array<{ dish_id: string; quantity: number }>;
+      expect(swappedItems).toEqual([expect.objectContaining({ dish_id: "D0005", quantity: 2 })]);
+
+      // Remove D0005 -> empty cart with restaurant cleared
+      const removed = await callMcpTool(client, "remove_from_cart", { dish_id: "D0005" });
+      expect(removed.isError).toBe(false);
+      expect(removed.structured.items).toEqual([]);
+      expect(removed.structured.restaurant).toBeNull();
+
+      // Remove missing item -> NOT_FOUND
+      const missingRemove = await callMcpTool(client, "remove_from_cart", { dish_id: "D0005" });
+      expect(missingRemove.isError).toBe(true);
+      expect(missingRemove.structured.error_code).toBe("NOT_FOUND");
+    } finally {
+      await client.close();
+    }
+  });
+
+  it("executes the full 12-step evaluator walkthrough over a real loopback HTTP socket", async () => {
+    const server = http.createServer(async (req, res) => {
+      try {
+        const chunks: Buffer[] = [];
+        for await (const chunk of req) {
+          chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+        }
+        const rawBody = chunks.length > 0 ? Buffer.concat(chunks) : undefined;
+        const url = `http://${req.headers.host ?? "127.0.0.1"}${req.url ?? "/"}`;
+        const headers = new Headers();
+        for (const [key, value] of Object.entries(req.headers)) {
+          if (typeof value === "string") {
+            headers.set(key, value);
+          } else if (Array.isArray(value)) {
+            headers.set(key, value.join(", "));
+          }
+        }
+        const nextReq = new NextRequest(url, {
+          method: req.method ?? "GET",
+          headers,
+          ...(rawBody && req.method !== "GET" && req.method !== "HEAD" ? { body: rawBody } : {}),
+        });
+
+        let routeResponse: Response;
+        const pathname = new URL(url).pathname;
+        if (pathname === "/api/eval/token" && req.method === "POST") {
+          routeResponse = await evalTokenPost(nextReq);
+        } else if (pathname === "/mcp") {
+          if (req.method === "GET") {
+            routeResponse = await mcpGet(nextReq);
+          } else if (req.method === "DELETE") {
+            routeResponse = await mcpDelete(nextReq);
+          } else {
+            routeResponse = await mcpPost(nextReq);
+          }
+        } else {
+          routeResponse = Response.json({ error: "Not found" }, { status: 404 });
+        }
+
+        res.statusCode = routeResponse.status;
+        routeResponse.headers.forEach((val, key) => {
+          res.setHeader(key, val);
+        });
+        const buf = Buffer.from(await routeResponse.arrayBuffer());
+        res.end(buf);
+      } catch {
+        res.statusCode = 500;
+        res.end("Internal Server Error");
+      }
+    });
+
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const { port } = server.address() as AddressInfo;
+    const baseUrl = `http://127.0.0.1:${port}`;
+
+    try {
+      // Unauthenticated request over wire HTTP -> 401
+      const unauthHttp = await fetch(`${baseUrl}/mcp`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
+      });
+      expect(unauthHttp.status).toBe(401);
+
+      // Step 1: Generate fresh evaluator token
+      const tokRes = await fetch(`${baseUrl}/api/eval/token`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          diet: "veg",
+          allergens: ["peanut"],
+          city: "Bengaluru",
+          budget: 500,
+        }),
+      });
+      expect(tokRes.status).toBe(200);
+      const { token } = (await tokRes.json()) as { token: string };
+
+      // Steps 2-12 over real StreamableHTTPClientTransport + wire HTTP
+      const client = new Client({ name: "wire-http-eval", version: "1.0.0" });
+      const transport = new StreamableHTTPClientTransport(new URL(`${baseUrl}/mcp`), {
+        requestInit: { headers: { Authorization: `Bearer ${token}` } },
+      });
+      await client.connect(transport);
+
+      try {
+        const toolsRes = await client.listTools();
+        expect(toolsRes.tools.map((t) => t.name)).toEqual(
+          expect.arrayContaining([...MANDATORY_MCP_TOOL_NAMES]),
+        );
+
+        const search = await callMcpTool(client, "search_restaurants", {
+          city: "Bengaluru",
+          limit: 5,
+        });
+        expect(search.isError).toBe(false);
+
+        const menu = await callMcpTool(client, "get_menu", { restaurant_id: "R001" });
+        expect(menu.isError).toBe(false);
+
+        const added = await callMcpTool(client, "add_to_cart", { dish_id: "D0001", quantity: 1 });
+        expect(added.isError).toBe(false);
+
+        const cart = await callMcpTool(client, "view_cart", {});
+        expect(cart.isError).toBe(false);
+
+        const preview = await callMcpTool(client, "preview_order", {});
+        expect(preview.isError).toBe(false);
+
+        const placed = await callMcpTool(client, "place_order", {
+          confirmation_id: preview.structured.confirmation_id,
+        });
+        expect(placed.isError).toBe(false);
+        const orderId = placed.structured.order_id as string;
+
+        const tracked = await callMcpTool(client, "track_order", { order_id: orderId });
+        expect(tracked.isError).toBe(false);
+
+        const cancelled = await callMcpTool(client, "cancel_order", { order_id: orderId });
+        expect(cancelled.isError).toBe(false);
+      } finally {
+        await client.close();
+      }
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
   });
 });

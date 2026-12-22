@@ -57,7 +57,7 @@ const PLANNED_ENDPOINTS = [
     method: "POST / GET / DELETE",
     path: "/mcp",
     status: "Live (Phase 3)",
-    detail: "Remote Streamable HTTP MCP server exposing all 8 mandatory commerce tools.",
+    detail: "Remote Streamable HTTP MCP server exposing 8 mandatory + 3 cart commerce tools.",
   },
 ];
 
@@ -70,6 +70,9 @@ const MCP_TOOLS = [
   "place_order",
   "track_order",
   "cancel_order",
+  "update_cart_item",
+  "remove_from_cart",
+  "replace_cart_item",
 ];
 
 export default function Home() {

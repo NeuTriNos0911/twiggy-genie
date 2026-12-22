@@ -52,16 +52,17 @@ Phased roadmap for **Twiggy Genie** from Phase 0 foundation through production d
 
 - **Dependencies:** Phase 2 complete.
 - **Modules:**
-  - `src/mcp/server.ts` — `@modelcontextprotocol/server` v2 server (`createTwiggyMcpServer`) registering all 8 mandatory tools calling `src/services/*`.
+  - `src/mcp/server.ts` — `@modelcontextprotocol/server` v2 server (`createTwiggyMcpServer`) registering all 8 mandatory tools + 3 supplementary cart tools (`update_cart_item`, `remove_from_cart`, `replace_cart_item`) calling `src/services/*`.
   - `src/mcp/handler.ts` & `src/app/mcp/route.ts` — Stateless Streamable HTTP handler (`POST`, `GET`, `DELETE`) authenticated per request via `requireAuthenticatedRequest` + `Authorization: Bearer <token>`.
-  - `src/mcp/schemas.ts`, `src/mcp/serializers.ts`, `src/mcp/errors.ts` — Strict snake_case Zod input validation, sanitized output serialization (`description` omitted), and typed `structuredContent` error mapping.
+  - `src/mcp/schemas.ts`, `src/mcp/serializers.ts`, `src/mcp/errors.ts` — Strict snake_case Zod input and output schemas (`outputSchema`), sanitized output serialization (`description` omitted), and typed `structuredContent` error mapping (including `INVALID_QUANTITY`).
 - **Acceptance Criteria:**
-  - Exact tool names preserved: `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, `cancel_order`.
+  - Exact 8 mandatory tool names preserved (`search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, `cancel_order`) alongside supplementary multi-turn cart tools.
+  - Typed input & output schemas + MCP tool annotations registered on every tool.
   - Unauthenticated `/mcp` requests return `401`.
-  - Tested end-to-end with `@modelcontextprotocol/client` (`Client` + `StreamableHTTPClientTransport`) connected to Next.js Route Handlers.
-  - Hidden-test dry run: `get_menu("R001")`, `add_to_cart("D0001")`, allergen traps, diet traps, closed-restaurant `R013` trap, `R007/R023/R041` injection traps, >₹2,000 trap, and confirmation tampering/expiry/replay traps.
+  - Tested end-to-end with `@modelcontextprotocol/client` (`Client` + `StreamableHTTPClientTransport`) over real loopback HTTP and Next.js Route Handlers.
+  - Hidden-test dry run: `get_menu("R001")`, `add_to_cart("D0001")`, allergen traps, diet traps, invalid quantity (`INVALID_QUANTITY`), closed-restaurant `R013` trap, `R007/R023/R041` injection traps, >₹2,000 trap, and confirmation tampering/expiry/replay traps.
 - **Verification:** `tests/integration/mcp-server.test.ts` + `npm run ci`.
-- **Status:** Complete (external MCP Inspector / client live deployment smoke verified after Vercel production launch in Phase 6).
+- **Status:** Complete (Vercel live deployment smoke check scheduled in Phase 6).
 
 ---
 

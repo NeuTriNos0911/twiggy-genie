@@ -87,8 +87,13 @@ Full schemas and client setup guides live in [MCP_CONTRACT.md](./MCP_CONTRACT.md
 
 2. **Connect any MCP Streamable HTTP client to `<BASE_URL>/mcp` (Live in Phase 3):**
 
-   Send `Authorization: Bearer <token>` on every request. Mandatory tools exposed:
-   `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, `cancel_order`.
+   Send `Authorization: Bearer <token>` on every request. Mandatory tools exposed (`8`) plus supplementary cart tools (`3`):
+   - **Mandatory:** `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, `cancel_order`.
+   - **Supplementary cart:** `update_cart_item`, `remove_from_cart`, `replace_cart_item`.
+
+   **Verified Phase 3 Integration Coverage ([`tests/integration/mcp-server.test.ts`](./tests/integration/mcp-server.test.ts)):**
+   - Connected real `@modelcontextprotocol/client` (`StreamableHTTPClientTransport`) over a loopback HTTP socket to `/api/eval/token` + `/mcp`, verifying all 12 workflow steps (`token` → `Bearer connect` → `initialize` → `tools/list` → `search_restaurants` → `get_menu("R001")` → `add_to_cart("D0001")` → `view_cart` → `preview_order` → `place_order` → `track_order` → `cancel_order`) and schema validation (`inputSchema` + `outputSchema`).
+   - Verified `401` rejections (missing/invalid/expired/revoked tokens) and guardrail enforcement (`RESTAURANT_CLOSED`, `ALLERGEN_VIOLATION`, `DIET_VIOLATION`, `INVALID_QUANTITY`, `HIGH_VALUE_CONFIRMATION_REQUIRED`, confirmation expiry/replay/tampering, and cross-user isolation).
 
 ---
 

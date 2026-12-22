@@ -147,8 +147,9 @@ function parseOrThrow<T>(schema: z.ZodType<T>, raw: unknown): T {
   if (!parsed.success) {
     const issue = parsed.error.issues[0];
     const prefix = issue?.path.length ? `${issue.path.join(".")}: ` : "";
+    const code = issue?.path.includes("quantity") ? "INVALID_QUANTITY" : "VALIDATION_ERROR";
     throw new CommerceError(
-      "VALIDATION_ERROR",
+      code,
       400,
       `${prefix}${issue?.message ?? "Invalid cart request payload."}`,
     );
@@ -437,7 +438,7 @@ export async function addCartItem(
       const nextQuantity = matchingExisting.quantity + input.quantity;
       if (nextQuantity > MAX_ITEM_QUANTITY) {
         throw new CommerceError(
-          "VALIDATION_ERROR",
+          "INVALID_QUANTITY",
           400,
           `Total quantity for dish "${dish.id}" cannot exceed ${MAX_ITEM_QUANTITY}.`,
         );
@@ -625,7 +626,7 @@ export async function replaceCartItem(
         const mergedQuantity = existingTarget.quantity + input.quantity;
         if (mergedQuantity > MAX_ITEM_QUANTITY) {
           throw new CommerceError(
-            "VALIDATION_ERROR",
+            "INVALID_QUANTITY",
             400,
             `Total quantity for dish "${input.newDishId}" cannot exceed ${MAX_ITEM_QUANTITY}.`,
           );

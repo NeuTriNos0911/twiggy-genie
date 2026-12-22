@@ -523,7 +523,7 @@ export async function previewOrder(
     for (const { quantity, dish } of itemRows) {
       if (!Number.isInteger(quantity) || quantity <= 0 || quantity > MAX_ITEM_QUANTITY) {
         throw new CommerceError(
-          "VALIDATION_ERROR",
+          "INVALID_QUANTITY",
           400,
           `Invalid quantity ${quantity} for dish "${dish.id}".`,
         );
@@ -986,7 +986,7 @@ export async function placeOrder(
     for (const { quantity, dish } of itemRows) {
       if (!Number.isInteger(quantity) || quantity <= 0 || quantity > MAX_ITEM_QUANTITY) {
         throw new CommerceError(
-          "VALIDATION_ERROR",
+          "INVALID_QUANTITY",
           400,
           `Invalid quantity ${quantity} for dish "${dish.id}".`,
         );
