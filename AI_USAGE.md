@@ -48,6 +48,19 @@ This file tracks honest, transparent disclosure of AI assistance across every ph
 
 ---
 
+## Guardrails & Confirmation Hardening
+
+**AI Tools Used:** Antigravity coding assistant (Gemini model during guardrails & confirmation hardening).
+
+### How AI Was Used
+
+- **Dietary & Allergen Hardening:** Added strictness ordering preventing conversational requests from weakening stored diets (`resolveEffectiveDietPolicy`), allergen alias/plural normalization (`peanuts`, `tree nuts`, `milk`, `soya`, `prawns`, etc.), and fail-safe blocking when unsupported allergen terms or unknown dish allergen metadata are encountered (`src/services/guardrails.ts`, `src/services/commerce.ts`, `src/services/cart.ts`).
+- **3-Tier Budget & Cryptographic Confirmation Binding:** Differentiated explicit `orderBudgetInr`, stored `defaultBudgetPaise`, and `> ₹2,000` high-value orders with persisted two-step acknowledgement state (`POST /api/orders/confirmations/[id]/acknowledge`), CSPRNG confirmation IDs, and SHA-256 `bindingHash` invalidating confirmations on cart, price, profile restriction, or delivery address changes (`src/services/orders.ts`).
+- **Prompt Injection Defense:** Withheld unnecessary free-form restaurant descriptions from default search/menu responses (`description: null` unless `includeMerchantDescription=true` for sanitized plain-text UI display), enforced strict Zod mutation schemas, and documented third-party MCP client trust guarantees vs. limitations (`ARCHITECTURE.md`, `API_CONTRACT.md`).
+- **Adversarial Verification:** Authored `tests/integration/guardrails-adversarial.test.ts` and expanded `tests/unit/commerce-geo-guardrails.test.ts` covering all adversarial vectors.
+
+---
+
 ## Future Phases (Template)
 
 Append entries for Phases 3–6 noting: tool/model used, scope assisted, manual architectural decisions/overrides, and verification performed.

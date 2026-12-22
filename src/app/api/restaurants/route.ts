@@ -29,6 +29,8 @@ const ALLOWED_RESTAURANT_SEARCH_PARAMS = new Set([
   "jain_friendly",
   "excludeAllergens",
   "exclude_allergens",
+  "statedAllergens",
+  "stated_allergens",
   "minRating",
   "min_rating",
   "maxPrice",
@@ -45,6 +47,8 @@ const ALLOWED_RESTAURANT_SEARCH_PARAMS = new Set([
   "open_only",
   "respectProfile",
   "respect_profile",
+  "includeMerchantDescription",
+  "include_merchant_description",
   "sortBy",
   "sort_by",
   "sortOrder",
@@ -93,6 +97,9 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       excludeAllergens: parseCsvListParam(
         getParamAlias(searchParams, "excludeAllergens", "exclude_allergens"),
       ),
+      statedAllergens: parseCsvListParam(
+        getParamAlias(searchParams, "statedAllergens", "stated_allergens"),
+      ),
       minRating: parseNumberParam(
         getParamAlias(searchParams, "minRating", "min_rating"),
         "minRating",
@@ -108,6 +115,10 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       respectProfile: parseBooleanParam(
         getParamAlias(searchParams, "respectProfile", "respect_profile"),
         "respectProfile",
+      ),
+      includeMerchantDescription: parseBooleanParam(
+        getParamAlias(searchParams, "includeMerchantDescription", "include_merchant_description"),
+        "includeMerchantDescription",
       ),
       sortBy: getParamAlias(searchParams, "sortBy", "sort_by"),
       sortOrder: getParamAlias(searchParams, "sortOrder", "sort_order"),

@@ -23,6 +23,10 @@ export async function PATCH(
 
     const { dishId } = await context.params;
     const stripped = stripOwnedUserIdKeys(body as Record<string, unknown>);
+    if ("stated_allergens" in stripped && !("statedAllergens" in stripped)) {
+      stripped.statedAllergens = stripped.stated_allergens;
+      delete stripped.stated_allergens;
+    }
     const cart = await updateCartItemQuantity(auth, {
       ...stripped,
       dishId,

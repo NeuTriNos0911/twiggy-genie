@@ -21,6 +21,7 @@ import {
   type VerifiedJwtClaims,
 } from "@/lib/jwt";
 import { paiseToRupees, rupeesToPaise } from "@/lib/money";
+import { normalizeSingleAllergen } from "@/services/guardrails";
 
 export type AuthErrorCode =
   | "VALIDATION_ERROR"
@@ -75,8 +76,11 @@ const allergenItemSchema = z
   .trim()
   .min(1, "Allergen entry cannot be empty")
   .max(64, "Allergen entry exceeds maximum length")
-  .regex(/^[a-zA-Z0-9_-]+$/, "Allergen must contain only letters, numbers, underscores, or hyphens")
-  .transform((val) => val.toLowerCase());
+  .regex(
+    /^[a-zA-Z0-9_\-\s]+$/,
+    "Allergen must contain only letters, numbers, spaces, underscores, or hyphens",
+  )
+  .transform((val) => normalizeSingleAllergen(val).value);
 
 const allergensArraySchema = z
   .array(allergenItemSchema)

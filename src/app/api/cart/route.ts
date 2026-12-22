@@ -23,6 +23,10 @@ function normalizeAddCartBody(raw: unknown): Record<string, unknown> {
     normalized.replaceCart = normalized.replace_cart;
     delete normalized.replace_cart;
   }
+  if ("stated_allergens" in normalized && !("statedAllergens" in normalized)) {
+    normalized.statedAllergens = normalized.stated_allergens;
+    delete normalized.stated_allergens;
+  }
 
   return normalized;
 }

@@ -67,6 +67,21 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       normalized.confirmHighValue = normalized.confirm_high_value;
       delete normalized.confirm_high_value;
     }
+    if (
+      "confirm_default_budget_exceeded" in normalized &&
+      !("confirmDefaultBudgetExceeded" in normalized)
+    ) {
+      normalized.confirmDefaultBudgetExceeded = normalized.confirm_default_budget_exceeded;
+      delete normalized.confirm_default_budget_exceeded;
+    }
+    if ("order_budget_inr" in normalized && !("orderBudgetInr" in normalized)) {
+      normalized.orderBudgetInr = normalized.order_budget_inr;
+      delete normalized.order_budget_inr;
+    }
+    if ("stated_allergens" in normalized && !("statedAllergens" in normalized)) {
+      normalized.statedAllergens = normalized.stated_allergens;
+      delete normalized.stated_allergens;
+    }
 
     const order = await placeOrder(auth, normalized);
     return NextResponse.json(

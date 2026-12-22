@@ -269,11 +269,11 @@ describe("Phase 2 Commerce API integration: search, ETA, cart, guardrails, lifec
 
     // 2. Add valid item from open restaurant R001, then simulate R001 closing before preview & place
     await addCartItem({ userId: user.userId }, { dishId: "D0001", quantity: 1 }, { db });
-    const preview = await previewOrder({ userId: user.userId }, { db });
+    const preview = await previewOrder({ userId: user.userId }, {}, { db });
 
     await db.update(restaurants).set({ isOpen: false }).where(eq(restaurants.id, "R001"));
     try {
-      await expect(previewOrder({ userId: user.userId }, { db })).rejects.toMatchObject({
+      await expect(previewOrder({ userId: user.userId }, {}, { db })).rejects.toMatchObject({
         code: "RESTAURANT_CLOSED",
         status: 409,
       });
@@ -516,7 +516,7 @@ describe("Phase 2 Commerce API integration: search, ETA, cart, guardrails, lifec
     // 3. High-value (> INR 2000) order requires explicit confirmHighValue=true
     await clearCart({ userId: user.userId }, { db });
     await addCartItem({ userId: user.userId }, { dishId: "D0001", quantity: 7 }, { db }); // 7 * 343 = 2401 INR
-    const highValPreview = await previewOrder({ userId: user.userId }, { db });
+    const highValPreview = await previewOrder({ userId: user.userId }, {}, { db });
     expect(highValPreview.totalInr).toBe(2401);
     expect(highValPreview.requiresHighValueConfirmation).toBe(true);
 
@@ -545,7 +545,7 @@ describe("Phase 2 Commerce API integration: search, ETA, cart, guardrails, lifec
 
     // 4. Place valid order at t0 and verify single-use confirmation consumption under concurrency
     const t0 = new Date("2026-12-22T12:00:00.000Z");
-    const freshPreview = await previewOrder({ userId: user.userId }, { db, now: t0 });
+    const freshPreview = await previewOrder({ userId: user.userId }, {}, { db, now: t0 });
 
     const [attemptA, attemptB] = await Promise.allSettled([
       placeOrder(
@@ -635,7 +635,7 @@ describe("Phase 2 Commerce API integration: search, ETA, cart, guardrails, lifec
 
     // 6. Place a second order and cancel it while in ACCEPTED stage (t0 + 20s)
     await addCartItem({ userId: user.userId }, { dishId: "D0005", quantity: 1 }, { db, now: t0 });
-    const preview2 = await previewOrder({ userId: user.userId }, { db, now: t0 });
+    const preview2 = await previewOrder({ userId: user.userId }, {}, { db, now: t0 });
     const order2 = await placeOrder(
       { userId: user.userId },
       { confirmationId: preview2.confirmationId },
@@ -696,7 +696,7 @@ describe("Phase 2 Commerce API integration: search, ETA, cart, guardrails, lifec
     });
 
     await addCartItem({ userId: alice.userId }, { dishId: "D0001", quantity: 1 }, { db });
-    const alicePreview = await previewOrder({ userId: alice.userId }, { db });
+    const alicePreview = await previewOrder({ userId: alice.userId }, {}, { db });
 
     // Mallory cannot view Alice's cart via ?userId spoofing -> 403
     const spoofCartGet = await cartGet(

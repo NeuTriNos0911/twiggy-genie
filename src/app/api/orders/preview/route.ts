@@ -5,7 +5,6 @@ import {
   readOptionalBoundedJsonBody,
   stripOwnedUserIdKeys,
 } from "@/lib/query-params";
-import { CommerceError } from "@/services/errors";
 import { previewOrder } from "@/services/orders";
 
 export async function POST(request: NextRequest): Promise<NextResponse> {
@@ -14,16 +13,17 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     const body = await readOptionalBoundedJsonBody(request);
     enforceNoSpoofedUserId(request, auth.userId, body);
 
-    const remainingKeys = Object.keys(stripOwnedUserIdKeys(body));
-    if (remainingKeys.length > 0) {
-      throw new CommerceError(
-        "VALIDATION_ERROR",
-        400,
-        `Unexpected fields in preview request: ${remainingKeys.join(", ")}.`,
-      );
+    const normalized = stripOwnedUserIdKeys(body);
+    if ("order_budget_inr" in normalized && !("orderBudgetInr" in normalized)) {
+      normalized.orderBudgetInr = normalized.order_budget_inr;
+      delete normalized.order_budget_inr;
+    }
+    if ("stated_allergens" in normalized && !("statedAllergens" in normalized)) {
+      normalized.statedAllergens = normalized.stated_allergens;
+      delete normalized.stated_allergens;
     }
 
-    const preview = await previewOrder(auth);
+    const preview = await previewOrder(auth, normalized);
     return NextResponse.json(
       { preview },
       {

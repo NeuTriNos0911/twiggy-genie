@@ -33,8 +33,10 @@ import {
 } from "@/services/geo";
 import {
   assessDishSafetyForUser,
-  findMatchingAllergens,
-  isDishCompatibleWithDiet,
+  CROSS_CONTAMINATION_DISCLAIMER,
+  normalizeAllergenList,
+  normalizeSingleAllergen,
+  resolveEffectiveDietPolicy,
   sanitizeUntrustedMerchantText,
   UNTRUSTED_MERCHANT_DATA_TAG,
   type MerchantDataTrustTag,
@@ -70,7 +72,7 @@ const allergenFilterSchema = z
       .trim()
       .min(1)
       .max(64)
-      .transform((s) => s.toLowerCase()),
+      .transform((s) => normalizeSingleAllergen(s).value),
   )
   .max(25)
   .transform((arr) => Array.from(new Set(arr)));
@@ -88,6 +90,7 @@ export const searchRestaurantsInputSchema = z
     vegType: z.enum(DISH_VEG_VALUES).optional(),
     jainFriendly: z.boolean().optional(),
     excludeAllergens: allergenFilterSchema.optional(),
+    statedAllergens: allergenFilterSchema.optional(),
     minRating: z.number().finite().min(0).max(5).optional(),
     maxPrice: z.number().finite().positive().max(100_000).optional(),
     minSpiceLevel: z.number().int().min(0).max(5).optional(),
@@ -95,6 +98,7 @@ export const searchRestaurantsInputSchema = z
     maxEtaMinutes: z.number().int().positive().max(600).optional(),
     openOnly: z.boolean().default(true),
     respectProfile: z.boolean().default(true),
+    includeMerchantDescription: z.boolean().default(false),
     sortBy: z.enum(SEARCH_SORT_FIELDS).optional(),
     sortOrder: z.enum(SORT_ORDERS).optional(),
     limit: z.number().int().min(1).max(50).default(10),
@@ -122,11 +126,13 @@ export const getMenuInputSchema = z
     query: z.string().trim().min(1).max(200).optional(),
     vegType: z.enum(DISH_VEG_VALUES).optional(),
     jainFriendly: z.boolean().optional(),
+    statedAllergens: allergenFilterSchema.optional(),
     maxPrice: z.number().finite().positive().max(100_000).optional(),
     minSpiceLevel: z.number().int().min(0).max(5).optional(),
     maxSpiceLevel: z.number().int().min(0).max(5).optional(),
     maxEtaMinutes: z.number().int().positive().max(600).optional(),
     includeIncompatible: z.boolean().default(false),
+    includeMerchantDescription: z.boolean().default(false),
   })
   .strict()
   .refine(
@@ -165,7 +171,8 @@ export interface RestaurantSearchItemDto {
   name: string;
   city: string;
   cuisine: string;
-  description: string;
+  merchantSummary: string;
+  description: string | null;
   descriptionTrust: MerchantDataTrustTag;
   lat: number;
   lng: number;
@@ -200,9 +207,11 @@ export interface SearchRestaurantsResultDto {
   city: SupportedCity;
   deliveryLocation: Coordinates & { source: "request" | "profile" | "city_center" };
   appliedConstraints: {
-    diet: DietType | null;
+    diet: DietType;
     excludedAllergens: string[];
+    unsupportedAllergensBlocked: string[];
     openOnly: boolean;
+    crossContaminationDisclaimer: string;
   };
   nameResolution?: RestaurantNameResolutionDto;
   pagination: {
@@ -220,7 +229,8 @@ export interface RestaurantMenuResultDto {
     name: string;
     city: string;
     cuisine: string;
-    description: string;
+    merchantSummary: string;
+    description: string | null;
     descriptionTrust: MerchantDataTrustTag;
     lat: number;
     lng: number;
@@ -231,6 +241,7 @@ export interface RestaurantMenuResultDto {
     distanceKm: number;
     travelMinutes: number;
   };
+  crossContaminationDisclaimer: string;
   dishes: DishSummaryDto[];
 }
 
@@ -335,7 +346,6 @@ function resolveNamedRestaurants(
     };
   }
 
-  // Exact word-boundary substring matches (score === 0.95, e.g. "Royal" matching multiple "Royal ..." outlets)
   const strongSubstringMatches = scored.filter((entry) => entry.score >= 0.95);
   if (strongSubstringMatches.length === 1) {
     return {
@@ -358,7 +368,6 @@ function resolveNamedRestaurants(
     };
   }
 
-  // Typo-level fuzzy matching: accept ONLY when there is a single clear winner above threshold
   const top = scored[0];
   const runnerUp = scored[1];
   if (top && top.score >= CONFIDENT_RESTAURANT_NAME_THRESHOLD) {
@@ -373,7 +382,6 @@ function resolveNamedRestaurants(
         },
       };
     }
-    // Never silently substitute when two fuzzy matches are nearly tied
     return {
       matchedIds: new Set(),
       resolution: {
@@ -394,6 +402,10 @@ function resolveNamedRestaurants(
   };
 }
 
+function buildMerchantSummary(cuisine: string, city: string): string {
+  return `${sanitizeUntrustedMerchantText(cuisine)} restaurant in ${sanitizeUntrustedMerchantText(city)}`;
+}
+
 export async function searchRestaurants(
   auth: Pick<AuthenticatedContext, "userId">,
   rawInput: unknown = {},
@@ -402,6 +414,12 @@ export async function searchRestaurants(
   const input = parseOrThrow(searchRestaurantsInputSchema, rawInput ?? {});
   const db = options.db ?? getHttpDb();
   const profile = await getAuthenticatedProfile(auth, { readDb: db });
+
+  // Stored dietary restriction is an unbreakable floor: requests can only tighten, never weaken.
+  const effectiveDiet = resolveEffectiveDietPolicy(profile.diet, input.diet);
+  // Stored allergens are always enforced; explicit excludeAllergens/statedAllergens can only add restrictions.
+  const explicitAllergens = [...(input.excludeAllergens ?? []), ...(input.statedAllergens ?? [])];
+  const normalizedAllergens = normalizeAllergenList([...profile.allergens, ...explicitAllergens]);
 
   const profileCity = normalizeCity(profile.city) ?? "Bengaluru";
   const targetCity: SupportedCity = input.city ?? profileCity;
@@ -413,13 +431,28 @@ export async function searchRestaurants(
       : undefined,
   );
 
-  // Merge user profile constraints with explicit filter parameters
-  const effectiveExcludedAllergens = Array.from(
-    new Set([
-      ...(input.respectProfile ? profile.allergens : []),
-      ...(input.excludeAllergens ?? []),
-    ]),
-  );
+  // Fail-safe: if any stored or stated allergen is unsupported/unverifiable by the catalog,
+  // zero dishes can be certified safe.
+  if (normalizedAllergens.unsupported.length > 0) {
+    return {
+      city: targetCity,
+      deliveryLocation,
+      appliedConstraints: {
+        diet: effectiveDiet,
+        excludedAllergens: normalizedAllergens.allNormalized,
+        unsupportedAllergensBlocked: normalizedAllergens.unsupported,
+        openOnly: input.openOnly,
+        crossContaminationDisclaimer: CROSS_CONTAMINATION_DISCLAIMER,
+      },
+      pagination: {
+        total: 0,
+        limit: input.limit,
+        offset: input.offset,
+        hasMore: false,
+      },
+      results: [],
+    };
+  }
 
   const sqlConditions = [eq(restaurants.city, targetCity)];
   if (input.openOnly) {
@@ -466,9 +499,11 @@ export async function searchRestaurants(
       city: targetCity,
       deliveryLocation,
       appliedConstraints: {
-        diet: input.diet ?? (input.respectProfile ? profile.diet : null),
-        excludedAllergens: effectiveExcludedAllergens,
+        diet: effectiveDiet,
+        excludedAllergens: normalizedAllergens.allNormalized,
+        unsupportedAllergensBlocked: normalizedAllergens.unsupported,
         openOnly: input.openOnly,
+        crossContaminationDisclaimer: CROSS_CONTAMINATION_DISCLAIMER,
       },
       ...(nameResolution ? { nameResolution } : {}),
       pagination: {
@@ -533,31 +568,25 @@ export async function searchRestaurants(
     const eligibleDishesWithScore: Array<{ dto: DishSummaryDto; score: number }> = [];
 
     for (const d of restDishes) {
-      // 1. Profile safety constraints when respectProfile is enabled
-      if (input.respectProfile) {
-        if (!isDishCompatibleWithDiet(profile.diet, d)) {
-          continue;
-        }
-      }
-      // 2. Explicit diet filter
-      if (input.diet !== undefined && !isDishCompatibleWithDiet(input.diet, d)) {
+      // Deterministic safety assessment (stored diet floor + stored/stated allergens + fail-safe unknown check)
+      const safety = assessDishSafetyForUser(
+        {
+          diet: effectiveDiet,
+          allergens: profile.allergens,
+          statedAllergens: explicitAllergens,
+        },
+        d,
+      );
+      if (!safety.safeForUser) {
         continue;
       }
-      // 3. Explicit vegType / jainFriendly filters
+
       if (input.vegType !== undefined && d.vegType !== input.vegType) {
         continue;
       }
       if (input.jainFriendly !== undefined && d.jainFriendly !== input.jainFriendly) {
         continue;
       }
-      // 4. Allergen exclusion
-      if (
-        effectiveExcludedAllergens.length > 0 &&
-        findMatchingAllergens(effectiveExcludedAllergens, d.allergens).length > 0
-      ) {
-        continue;
-      }
-      // 5. Price, spice, and ETA boundaries (all inclusive)
       if (maxPricePaise !== undefined && d.pricePaise > maxPricePaise) {
         continue;
       }
@@ -571,12 +600,12 @@ export async function searchRestaurants(
       if (input.maxEtaMinutes !== undefined && dishEta > input.maxEtaMinutes) {
         continue;
       }
-      // 6. Explicit dishName filter
+
       const dishNameScore = input.dishName ? scoreTextMatch(input.dishName, d.name) : 1;
       if (input.dishName !== undefined && dishNameScore < FUZZY_DISH_THRESHOLD) {
         continue;
       }
-      // 7. Free-text query filter (matches either restaurant/cuisine OR this dish name)
+
       const freeQueryDishScore = input.query ? scoreTextMatch(input.query, d.name) : 0;
       if (
         input.query !== undefined &&
@@ -585,11 +614,6 @@ export async function searchRestaurants(
       ) {
         continue;
       }
-
-      const safety = assessDishSafetyForUser(
-        { diet: profile.diet, allergens: profile.allergens },
-        d,
-      );
 
       eligibleDishesWithScore.push({
         dto: {
@@ -612,7 +636,6 @@ export async function searchRestaurants(
       });
     }
 
-    // Core invariant: a restaurant must have at least one eligible dish
     if (eligibleDishesWithScore.length === 0) {
       continue;
     }
@@ -638,7 +661,10 @@ export async function searchRestaurants(
         name: sanitizeUntrustedMerchantText(r.name),
         city: r.city,
         cuisine: sanitizeUntrustedMerchantText(r.cuisine),
-        description: sanitizeUntrustedMerchantText(r.description),
+        merchantSummary: buildMerchantSummary(r.cuisine, r.city),
+        description: input.includeMerchantDescription
+          ? sanitizeUntrustedMerchantText(r.description)
+          : null,
         descriptionTrust: UNTRUSTED_MERCHANT_DATA_TAG,
         lat: r.lat,
         lng: r.lng,
@@ -668,7 +694,6 @@ export async function searchRestaurants(
   const direction = sortOrder === "asc" ? 1 : -1;
 
   scoredResults.sort((a, b) => {
-    // Open restaurants always rank ahead of closed ones when openOnly=false unless tied
     if (a.dto.isOpen !== b.dto.isOpen) {
       return a.dto.isOpen ? -1 : 1;
     }
@@ -698,7 +723,6 @@ export async function searchRestaurants(
     if (primary !== 0) {
       return primary;
     }
-    // Deterministic secondary & final tie-breakers for 100% stable pagination
     if (a.dto.estimatedEtaMinutes !== b.dto.estimatedEtaMinutes) {
       return a.dto.estimatedEtaMinutes - b.dto.estimatedEtaMinutes;
     }
@@ -714,9 +738,11 @@ export async function searchRestaurants(
     city: targetCity,
     deliveryLocation,
     appliedConstraints: {
-      diet: input.diet ?? (input.respectProfile ? profile.diet : null),
-      excludedAllergens: effectiveExcludedAllergens,
+      diet: effectiveDiet,
+      excludedAllergens: normalizedAllergens.allNormalized,
+      unsupportedAllergensBlocked: normalizedAllergens.unsupported,
       openOnly: input.openOnly,
+      crossContaminationDisclaimer: CROSS_CONTAMINATION_DISCLAIMER,
     },
     ...(nameResolution ? { nameResolution } : {}),
     pagination: {
@@ -769,7 +795,14 @@ export async function getRestaurantMenu(
   const matchingDishes: Array<{ dto: DishSummaryDto; queryScore: number }> = [];
 
   for (const d of menuDishes) {
-    const safety = assessDishSafetyForUser({ diet: profile.diet, allergens: profile.allergens }, d);
+    const safety = assessDishSafetyForUser(
+      {
+        diet: profile.diet,
+        allergens: profile.allergens,
+        statedAllergens: input.statedAllergens,
+      },
+      d,
+    );
     if (!input.includeIncompatible && !safety.safeForUser) {
       continue;
     }
@@ -834,7 +867,10 @@ export async function getRestaurantMenu(
       name: sanitizeUntrustedMerchantText(restaurantRow.name),
       city: restaurantRow.city,
       cuisine: sanitizeUntrustedMerchantText(restaurantRow.cuisine),
-      description: sanitizeUntrustedMerchantText(restaurantRow.description),
+      merchantSummary: buildMerchantSummary(restaurantRow.cuisine, restaurantRow.city),
+      description: input.includeMerchantDescription
+        ? sanitizeUntrustedMerchantText(restaurantRow.description)
+        : null,
       descriptionTrust: UNTRUSTED_MERCHANT_DATA_TAG,
       lat: restaurantRow.lat,
       lng: restaurantRow.lng,
@@ -845,6 +881,7 @@ export async function getRestaurantMenu(
       distanceKm: roundDistanceKm(rawDistanceKm),
       travelMinutes,
     },
+    crossContaminationDisclaimer: CROSS_CONTAMINATION_DISCLAIMER,
     dishes: matchingDishes.map((m) => m.dto),
   };
 }

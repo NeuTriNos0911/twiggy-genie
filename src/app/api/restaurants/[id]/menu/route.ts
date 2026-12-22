@@ -5,6 +5,7 @@ import {
   enforceNoSpoofedUserId,
   getParamAlias,
   parseBooleanParam,
+  parseCsvListParam,
   parseIntParam,
   parseNumberParam,
 } from "@/lib/query-params";
@@ -29,6 +30,10 @@ const ALLOWED_MENU_PARAMS = new Set([
   "max_eta_minutes",
   "includeIncompatible",
   "include_incompatible",
+  "includeMerchantDescription",
+  "include_merchant_description",
+  "statedAllergens",
+  "stated_allergens",
 ]);
 
 export async function GET(
@@ -74,6 +79,13 @@ export async function GET(
       includeIncompatible: parseBooleanParam(
         getParamAlias(searchParams, "includeIncompatible", "include_incompatible"),
         "includeIncompatible",
+      ),
+      includeMerchantDescription: parseBooleanParam(
+        getParamAlias(searchParams, "includeMerchantDescription", "include_merchant_description"),
+        "includeMerchantDescription",
+      ),
+      statedAllergens: parseCsvListParam(
+        getParamAlias(searchParams, "statedAllergens", "stated_allergens"),
       ),
     };
 

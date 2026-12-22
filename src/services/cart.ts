@@ -25,7 +25,9 @@ import {
   assertDishSafeForUser,
   assertRestaurantOpen,
   computeCanonicalCartHash,
+  CROSS_CONTAMINATION_DISCLAIMER,
   isHighValueTotalPaise,
+  normalizeSingleAllergen,
   sanitizeUntrustedMerchantText,
 } from "@/services/guardrails";
 
@@ -38,6 +40,19 @@ const quantitySchema = z
   .min(1, "Quantity must be at least 1")
   .max(MAX_ITEM_QUANTITY, `Quantity cannot exceed ${MAX_ITEM_QUANTITY}`);
 
+const statedAllergensSchema = z
+  .array(
+    z
+      .string()
+      .trim()
+      .min(1)
+      .max(64)
+      .transform((s) => normalizeSingleAllergen(s).value),
+  )
+  .max(25)
+  .transform((arr) => Array.from(new Set(arr)))
+  .optional();
+
 /**
  * Single-Restaurant Cart Policy:
  * Mixed-restaurant carts are NOT supported. Every active cart is bound to at most one
@@ -45,7 +60,7 @@ const quantitySchema = z
  * correspond to a single fulfillment source. Passing `replaceCart: true` on `addCartItem`
  * atomically clears the old restaurant's items inside the same database transaction.
  *
- * Notice that client-supplied prices are strictly rejected (`.strict()` without any price fields):
+ * Client-supplied prices, delivery addresses, or diet overrides are strictly rejected (`.strict()`):
  * all unit prices and totals come exclusively from authoritative PostgreSQL `dishes.price_paise`.
  */
 export const addCartItemInputSchema = z
@@ -53,6 +68,7 @@ export const addCartItemInputSchema = z
     dishId: dishIdSchema,
     quantity: quantitySchema.default(1),
     replaceCart: z.boolean().default(false),
+    statedAllergens: statedAllergensSchema,
   })
   .strict();
 
@@ -60,6 +76,7 @@ export const updateCartQuantityInputSchema = z
   .object({
     dishId: dishIdSchema,
     quantity: quantitySchema,
+    statedAllergens: statedAllergensSchema,
   })
   .strict();
 
@@ -68,6 +85,7 @@ export const replaceCartItemInputSchema = z
     oldDishId: dishIdSchema,
     newDishId: dishIdSchema,
     quantity: quantitySchema.default(1),
+    statedAllergens: statedAllergensSchema,
   })
   .strict();
 
@@ -110,9 +128,12 @@ export interface CartSummaryDto {
   prepMinutes: number | null;
   etaMinutes: number | null;
   cartHash: string | null;
+  defaultBudgetInr: number | null;
   exceedsUserBudget: boolean;
+  requiresDefaultBudgetConfirmation: boolean;
   exceedsHighValueThreshold: boolean;
   hasActiveConfirmation: boolean;
+  crossContaminationDisclaimer: string;
 }
 
 export interface CartServiceOptions {
@@ -200,9 +221,12 @@ export async function buildCartSummary(
       prepMinutes: null,
       etaMinutes: null,
       cartHash: null,
+      defaultBudgetInr: profile.budget,
       exceedsUserBudget: false,
+      requiresDefaultBudgetConfirmation: false,
       exceedsHighValueThreshold: false,
       hasActiveConfirmation: false,
+      crossContaminationDisclaimer: CROSS_CONTAMINATION_DISCLAIMER,
     };
   }
 
@@ -230,9 +254,12 @@ export async function buildCartSummary(
       prepMinutes: null,
       etaMinutes: null,
       cartHash: null,
+      defaultBudgetInr: profile.budget,
       exceedsUserBudget: false,
+      requiresDefaultBudgetConfirmation: false,
       exceedsHighValueThreshold: false,
       hasActiveConfirmation: false,
+      crossContaminationDisclaimer: CROSS_CONTAMINATION_DISCLAIMER,
     };
   }
 
@@ -313,6 +340,8 @@ export async function buildCartSummary(
     )
     .limit(1);
 
+  const exceedsUserBudget = profile.budgetPaise !== null ? totalPaise > profile.budgetPaise : false;
+
   return {
     cartId: cartRow.id,
     restaurant: {
@@ -333,9 +362,12 @@ export async function buildCartSummary(
     prepMinutes,
     etaMinutes,
     cartHash,
-    exceedsUserBudget: profile.budgetPaise !== null ? totalPaise > profile.budgetPaise : false,
+    defaultBudgetInr: profile.budget,
+    exceedsUserBudget,
+    requiresDefaultBudgetConfirmation: exceedsUserBudget,
     exceedsHighValueThreshold: isHighValueTotalPaise(totalPaise, options.highValueThresholdInr),
     hasActiveConfirmation: activeConfirmations.length > 0,
+    crossContaminationDisclaimer: CROSS_CONTAMINATION_DISCLAIMER,
   };
 }
 
@@ -361,9 +393,16 @@ export async function addCartItem(
     const profile = await getAuthenticatedProfile(auth, { readDb: tx as unknown as AppDatabase });
     const { dish, restaurant } = await loadDishAndRestaurant(tx, input.dishId);
 
-    // Deterministic code guardrails: availability, allergens, and diet
+    // Deterministic code guardrails: availability, stored & stated allergens, fail-safe unknown check, diet
     assertRestaurantOpen(restaurant);
-    assertDishSafeForUser({ diet: profile.diet, allergens: profile.allergens }, dish);
+    assertDishSafeForUser(
+      {
+        diet: profile.diet,
+        allergens: profile.allergens,
+        statedAllergens: input.statedAllergens,
+      },
+      dish,
+    );
 
     const existingItems = await tx
       .select()
@@ -456,7 +495,14 @@ export async function updateCartItemQuantity(
 
     const { dish, restaurant } = await loadDishAndRestaurant(tx, input.dishId);
     assertRestaurantOpen(restaurant);
-    assertDishSafeForUser({ diet: profile.diet, allergens: profile.allergens }, dish);
+    assertDishSafeForUser(
+      {
+        diet: profile.diet,
+        allergens: profile.allergens,
+        statedAllergens: input.statedAllergens,
+      },
+      dish,
+    );
 
     await tx
       .update(cartItems)
@@ -544,7 +590,14 @@ export async function replaceCartItem(
       input.newDishId,
     );
     assertRestaurantOpen(newRestaurant);
-    assertDishSafeForUser({ diet: profile.diet, allergens: profile.allergens }, newDish);
+    assertDishSafeForUser(
+      {
+        diet: profile.diet,
+        allergens: profile.allergens,
+        statedAllergens: input.statedAllergens,
+      },
+      newDish,
+    );
 
     const otherItems = allItems.filter((item) => item.dishId !== input.oldDishId);
     if (otherItems.length > 0 && lockedCart.restaurantId !== newRestaurant.id) {

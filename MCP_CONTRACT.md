@@ -205,21 +205,24 @@ Cancel an eligible order owned by the authenticated user.
 
 All guardrail and business-rule errors return MCP tool result `{ isError: true, content: [...], structuredContent: { error_code, message, details? } }`:
 
-| `error_code`                       | Meaning                                               |
-| ---------------------------------- | ----------------------------------------------------- |
-| `UNAUTHORIZED`                     | Missing or invalid Bearer token                       |
-| `NOT_FOUND`                        | Entity missing or belongs to another user             |
-| `RESTAURANT_CLOSED`                | Restaurant has `is_open: false`                       |
-| `ALLERGEN_VIOLATION`               | Dish contains user profile allergen                   |
-| `DIET_VIOLATION`                   | Dish violates user diet (`veg`, `jain`, `eggetarian`) |
-| `RESTAURANT_CONFLICT`              | Cart already holds items from another restaurant      |
-| `EMPTY_CART`                       | `preview_order` called with empty cart                |
-| `INVALID_CONFIRMATION`             | Missing, unknown, or wrong-user confirmation ID       |
-| `CONFIRMATION_EXPIRED`             | Confirmation ID exceeded TTL                          |
-| `CONFIRMATION_ALREADY_USED`        | Confirmation ID already consumed by an order          |
-| `CART_CHANGED_SINCE_PREVIEW`       | Cart mutated after `preview_order`                    |
-| `HIGH_VALUE_CONFIRMATION_REQUIRED` | Total > ₹2,000 without `confirm_high_value: true`     |
-| `CANNOT_CANCEL_STAGE`              | Order past cancellable stage (`PLACED`/`ACCEPTED`)    |
+| `error_code`                           | Meaning                                                                |
+| -------------------------------------- | ---------------------------------------------------------------------- |
+| `UNAUTHORIZED`                         | Missing or invalid Bearer token                                        |
+| `NOT_FOUND`                            | Entity missing or belongs to another user                              |
+| `RESTAURANT_CLOSED`                    | Restaurant has `is_open: false`                                        |
+| `ALLERGEN_VIOLATION`                   | Dish contains user profile allergen                                    |
+| `DIET_VIOLATION`                       | Dish violates user diet (`veg`, `jain`, `eggetarian`)                  |
+| `RESTAURANT_CONFLICT`                  | Cart already holds items from another restaurant                       |
+| `EMPTY_CART`                           | `preview_order` called with empty cart                                 |
+| `INVALID_CONFIRMATION`                 | Missing, unknown, or wrong-user confirmation ID                        |
+| `CONFIRMATION_EXPIRED`                 | Confirmation ID exceeded TTL                                           |
+| `CONFIRMATION_ALREADY_USED`            | Confirmation ID already consumed by an order                           |
+| `CART_CHANGED_SINCE_PREVIEW`           | Cart contents or authoritative prices mutated after `preview_order`    |
+| `CONFIRMATION_INVALIDATED`             | Profile restrictions, cart version, or delivery address changed        |
+| `ORDER_BUDGET_EXCEEDED`                | Explicit user order budget cap exceeded                                |
+| `DEFAULT_BUDGET_CONFIRMATION_REQUIRED` | Total exceeds stored default budget without explicit confirmation      |
+| `HIGH_VALUE_CONFIRMATION_REQUIRED`     | Total > ₹2,000 without separate acknowledgement / `confirm_high_value` |
+| `CANNOT_CANCEL_STAGE`                  | Order past cancellable stage (`PLACED`/`ACCEPTED`)                     |
 
 ---
 

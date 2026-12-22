@@ -26,6 +26,8 @@ All monetary values are stored in Neon PostgreSQL as **integer paise** (`1 INR =
 - Case-insensitive normalized matching plus token-level Levenshtein similarity.
 - **Numeric Token Safety:** Numeric identifiers (e.g., `"7"` in `"Spice House 7"` vs `"64"` in `"Spice House 64"`) require exact token equality and never fuzzy-match.
 - **No Silent Restaurant Substitution:** When `restaurantName` does not yield a confident match (or two fuzzy candidates are nearly tied within `0.08` similarity), `searchRestaurants` returns `results: []` alongside `nameResolution.status` (`exact`, `confident_fuzzy`, `ambiguous`, `uncertain_fuzzy`, `no_confident_match`) and candidate metadata rather than silently substituting a different restaurant.
+- `POST /api/restaurants` / `GET /api/restaurants` free-form `description` is **withheld by default** (`description: null`, `merchantSummary` provided) so unnecessary untrusted merchant text is never exposed to LLMs; passing `includeMerchantDescription=true` returns plain-text sanitized copy (`descriptionTrust: "untrusted_merchant_data"`).
+- Allergen normalization maps supported aliases/plurals (`peanuts`, `tree nuts`, `cashews`, `milk`, `lactose`, `soya`, `prawns`, etc.) to canonical dataset tags and **fails safely** (`422 ALLERGEN_VIOLATION`) on unsupported allergen terms (e.g., `sesame`, `mustard`) or unknown dish metadata. Does not claim kitchen cross-contamination verification.
 - Restaurants matching dish-level filters must have `matchingDishCount >= 1`.
 
 ### Timestamp-Driven Order Lifecycle & Cancellation Policy
@@ -125,15 +127,32 @@ Clear all items from the active user's cart and invalidate pending confirmations
 
 ### `POST /api/orders/preview`
 
-Validate cart guardrails, compute canonical `cartHash` and ETA, flag `requiresHighValueConfirmation` (`totalInr > 2000`), and persist a single-use, TTL-bound `confirmationId` (`200 OK` -> `{ preview }`).
+Validate cart guardrails, enforce any explicit `orderBudgetInr`, compute canonical `cartHash`, `bindingHash` (user identity, cart version, profile restrictions, delivery address, authoritative prices), and ETA, and persist a CSPRNG single-use, TTL-bound `confirmationId` (`200 OK` -> `{ preview }`).
+
+**Optional Request Body:** `{ "orderBudgetInr"?: 500, "statedAllergens"?: ["dairy"] }`
+
+---
+
+### `POST /api/orders/confirmations/:id/acknowledge`
+
+Record an explicit, separate user acknowledgement state (`highValueState: "acknowledged"` for `> ₹2,000` and/or `defaultBudgetState: "acknowledged"` when exceeding stored default budget) after verifying live `bindingHash`, cart, profile, availability, and TTL.
+
+**Request Body:** `{ "confirmHighValue"?: true, "confirmDefaultBudgetExceeded"?: true }`
 
 ---
 
 ### `POST /api/orders`
 
-Place an order strictly via a valid, unexpired, unconsumed, cart-hash-matching `confirmationId` (`201 Created` -> `{ order }`). Requires `confirmHighValue: true` when `totalInr > 2000`. **No endpoint exists to place an order without a verified `confirmationId`.**
+Place an order strictly via a valid, unexpired, unconsumed, binding-verified `confirmationId` (`201 Created` -> `{ order }`). Enforces:
 
-**Request Body:** `{ "confirmationId": "<uuid>", "confirmHighValue"?: true }` (also accepts `confirmation_id`, `confirm_high_value`).
+- Stored default budget exceeded: requires `defaultBudgetState === "acknowledged"` or `confirmDefaultBudgetExceeded: true` (`409 DEFAULT_BUDGET_CONFIRMATION_REQUIRED`).
+- Explicit order budget exceeded: always rejected (`422 ORDER_BUDGET_EXCEEDED`).
+- High-value (`> ₹2,000`): requires `highValueState === "acknowledged"` or `confirmHighValue: true` (`409 HIGH_VALUE_CONFIRMATION_REQUIRED`).
+- Profile, price, cart, or address drift since preview: rejected (`409 CONFIRMATION_INVALIDATED` / `409 CART_CHANGED_SINCE_PREVIEW`).
+
+**No endpoint exists to place an order without a verified `confirmationId`.**
+
+**Request Body:** `{ "confirmationId": "<uuid>", "confirmHighValue"?: true, "confirmDefaultBudgetExceeded"?: true, "orderBudgetInr"?: 500, "statedAllergens"?: [...] }`
 
 ---
 

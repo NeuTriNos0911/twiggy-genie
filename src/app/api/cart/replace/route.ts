@@ -28,6 +28,10 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       normalized.newDishId = normalized.new_dish_id;
       delete normalized.new_dish_id;
     }
+    if ("stated_allergens" in normalized && !("statedAllergens" in normalized)) {
+      normalized.statedAllergens = normalized.stated_allergens;
+      delete normalized.stated_allergens;
+    }
 
     const cart = await replaceCartItem(auth, normalized);
     return NextResponse.json(

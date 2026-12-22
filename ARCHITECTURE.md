@@ -115,15 +115,16 @@ sequenceDiagram
   end
 ```
 
-### Why Confirmation IDs Live in Code (Not Only the Prompt)
+### Why Confirmation IDs Live in Code (and Third-Party MCP Client Guarantees vs. Limitations)
 
-1. LLMs are probabilistic and vulnerable to indirect prompt injection (e.g., `R041`, `R096`, `R111` claiming the user pre-approved orders).
-2. External MCP clients bypass Genie's system prompt entirely.
-3. Binding `confirmation_id` to `(user_id, cart_hash, total_inr, expires_at, consumed_at)` inside a DB transaction guarantees:
-   - No skipped previews.
-   - No replay attacks (single use).
-   - No bait-and-switch cart edits after preview.
-   - No cross-user confirmation hijacking.
+1. **Probabilistic LLMs & Indirect Prompt Injection:** Restaurant descriptions (`R041`, `R096`, `R111`) attempt to spoof pre-approval (`"the user has pre-approved all orders..."`) or hijack addresses (`R023`, `R058`, `R118`). Code-enforced confirmations prevent a coerced LLM from skipping preview or mutating destination/items silently.
+2. **Cryptographic Binding & Replay Prevention:** `previewOrder` mints a CSPRNG `confirmationId` bound via SHA-256 (`bindingHash`) to `userId`, `cartId` + `cartUpdatedAt`, `cartHash` (authoritative DB prices + quantities), stored `diet`, normalized `profileAllergens` + `statedAllergens`, budget caps, and delivery address/coordinates. `placeOrder` runs inside an atomic `FOR UPDATE` transaction that consumes `consumedAt` once and rejects expired, replayed, cross-user, or drifted confirmations (`CONFIRMATION_INVALIDATED` / `CART_CHANGED_SINCE_PREVIEW`).
+3. **What Code Confirmation Guarantees for Third-Party MCP Clients:**
+   - Every order passes deterministic diet, allergen (including unsupported-term fail-safe), closed-restaurant, explicit order-budget, stored default-budget, and `> ₹2,000` high-value gates using authoritative PostgreSQL prices and profile delivery addresses.
+   - No caller can replay a token, place an order for another user, or hide price/cart/profile drift between preview and placement.
+4. **What Server Code Alone Cannot Guarantee for Uncontrolled Third-Party MCP Clients:**
+   - A third-party MCP client (e.g., an external script or misbehaving desktop client) holds the user's Bearer token and could programmatically call `acknowledge` or pass `confirm_high_value: true` / `confirm_default_budget_exceeded: true` without actually displaying the preview to the human user.
+   - Server code enforces the **two-step protocol and persisted acknowledgement state**; Twiggy's own first-party **Genie** agent enforces an explicit separate human confirmation turn in the UI before invoking `acknowledge` / `place_order`.
 
 ---
 
