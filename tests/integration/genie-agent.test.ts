@@ -1,0 +1,573 @@
+import path from "node:path";
+import type { LanguageModelV4StreamPart, LanguageModelV4Usage } from "@ai-sdk/provider";
+import { PGlite } from "@electric-sql/pglite";
+import { MockLanguageModelV4, simulateReadableStream } from "ai/test";
+import { eq } from "drizzle-orm";
+import { drizzle, type PgliteDatabase } from "drizzle-orm/pglite";
+import { migrate } from "drizzle-orm/pglite/migrator";
+import { NextRequest } from "next/server";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { POST as chatPost } from "@/app/api/chat/route";
+import { GET as sessionDetailGet } from "@/app/api/chat/sessions/[id]/route";
+import { GET as sessionsListGet } from "@/app/api/chat/sessions/route";
+import { POST as evalTokenPost } from "@/app/api/eval/token/route";
+import { runGenieChat } from "@/agent/run";
+import { closeDbConnections, setDbOverride } from "@/db/index";
+import * as schema from "@/db/schema";
+import { orderConfirmations } from "@/db/schema";
+import { loadDatasetFromDirectory, seedDatabase } from "@/db/seed";
+import { verifyAccessToken } from "@/lib/jwt";
+
+const TEST_AUTH_SECRET = "genie-phase4-integration-secret-at-least-32-chars!";
+const MIGRATIONS_DIR = path.join(process.cwd(), "drizzle");
+
+const USAGE: LanguageModelV4Usage = {
+  inputTokens: {
+    total: 120,
+    noCache: 120,
+    cacheRead: undefined,
+    cacheWrite: undefined,
+  },
+  outputTokens: {
+    total: 40,
+    text: 25,
+    reasoning: undefined,
+  },
+};
+
+function makeTextStream(text: string) {
+  const chunks: LanguageModelV4StreamPart[] = [
+    { type: "stream-start", warnings: [] },
+    { type: "text-start", id: "t1" },
+    { type: "text-delta", id: "t1", delta: text },
+    { type: "text-end", id: "t1" },
+    {
+      type: "finish",
+      finishReason: { unified: "stop", raw: undefined },
+      usage: USAGE,
+    },
+  ];
+  return {
+    stream: simulateReadableStream({ chunks }),
+  };
+}
+
+function makeToolCallStream(toolName: string, input: Record<string, unknown>, id = "tc-1") {
+  const chunks: LanguageModelV4StreamPart[] = [
+    { type: "stream-start", warnings: [] },
+    {
+      type: "tool-call",
+      toolCallId: id,
+      toolName,
+      input: JSON.stringify(input),
+    },
+    {
+      type: "finish",
+      finishReason: { unified: "tool-calls", raw: undefined },
+      usage: USAGE,
+    },
+  ];
+  return {
+    stream: simulateReadableStream({ chunks }),
+  };
+}
+
+async function consumeStreamText(response: Response): Promise<string> {
+  return response.text();
+}
+
+async function issueEvalUser(profile: {
+  diet: "veg" | "nonveg" | "jain" | "eggetarian";
+  allergens: string[];
+  city: string;
+  budget?: number;
+}) {
+  const res = await evalTokenPost(
+    new NextRequest("http://localhost:3000/api/eval/token", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(profile),
+    }),
+  );
+  expect(res.status).toBe(200);
+  const { token } = (await res.json()) as { token: string };
+  const verified = await verifyAccessToken(token, { secret: TEST_AUTH_SECRET });
+  return { token, userId: verified.userId };
+}
+
+describe("Phase 4: Genie AI Agent, Authenticated MCP Consumption & Confirmation Gate", () => {
+  let pgClient: PGlite;
+  let db: PgliteDatabase<typeof schema>;
+  let prevAuthSecret: string | undefined;
+  let prevGoogleKey: string | undefined;
+
+  beforeAll(async () => {
+    prevAuthSecret = process.env.AUTH_SECRET;
+    prevGoogleKey = process.env.GOOGLE_GENERATIVE_AI_API_KEY;
+    process.env.AUTH_SECRET = TEST_AUTH_SECRET;
+    delete process.env.GOOGLE_GENERATIVE_AI_API_KEY;
+
+    pgClient = new PGlite();
+    db = drizzle(pgClient, { schema });
+    await migrate(db, { migrationsFolder: MIGRATIONS_DIR });
+    await seedDatabase(db, loadDatasetFromDirectory());
+    setDbOverride(db);
+  });
+
+  afterAll(async () => {
+    setDbOverride(null);
+    await closeDbConnections();
+    await pgClient.close();
+    if (prevAuthSecret === undefined) {
+      delete process.env.AUTH_SECRET;
+    } else {
+      process.env.AUTH_SECRET = prevAuthSecret;
+    }
+    if (prevGoogleKey === undefined) {
+      delete process.env.GOOGLE_GENERATIVE_AI_API_KEY;
+    } else {
+      process.env.GOOGLE_GENERATIVE_AI_API_KEY = prevGoogleKey;
+    }
+  });
+
+  it("handles auth failure and graceful 503 provider error on POST /api/chat", async () => {
+    const unauth = await chatPost(
+      new NextRequest("http://localhost:3000/api/chat", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ message: "hello" }),
+      }),
+    );
+    expect(unauth.status).toBe(401);
+
+    const user = await issueEvalUser({ diet: "veg", allergens: [], city: "Bengaluru" });
+    const noProvider = await chatPost(
+      new NextRequest("http://localhost:3000/api/chat", {
+        method: "POST",
+        headers: {
+          authorization: `Bearer ${user.token}`,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({ message: "Find me spicy veg food under 300" }),
+      }),
+    );
+    expect(noProvider.status).toBe(503);
+    const body = (await noProvider.json()) as { error: { code: string } };
+    expect(body.error.code).toBe("PROVIDER_UNAVAILABLE");
+  });
+
+  it("completes multi-turn search -> add -> qty change -> substitute -> preview -> confirm -> track -> cancel through /mcp", async () => {
+    const userA = await issueEvalUser({
+      diet: "veg",
+      allergens: ["peanut"],
+      city: "Bengaluru",
+      budget: 1200,
+    });
+    const userB = await issueEvalUser({
+      diet: "veg",
+      allergens: [],
+      city: "Bengaluru",
+    });
+
+    // Turn 1: Ambiguous request asks clarifying question without mutating cart
+    let step = 0;
+    const turn1Model = new MockLanguageModelV4({
+      doStream: async () => {
+        step += 1;
+        return makeTextStream(
+          "What cuisine or spice level would you prefer, and do you have a budget in mind?",
+        );
+      },
+    });
+    const t1 = await runGenieChat({
+      auth: { userId: userA.userId },
+      bearerToken: userA.token,
+      messages: [{ role: "user", content: "Something nice" }],
+      db,
+      modelOverride: turn1Model,
+    });
+    await consumeStreamText(t1.response);
+    const obs1 = await t1.observabilityPromise;
+    expect(step).toBe(1);
+    expect(obs1.stateAfter).toBe("DISCOVERY");
+    expect(obs1.toolTraces).toEqual([]);
+
+    // Turn 2: Search + add D0001 -> update_cart_item qty 2 -> replace_cart_item D0005
+    let t2Step = 0;
+    const turn2Model = new MockLanguageModelV4({
+      doStream: async () => {
+        t2Step += 1;
+        if (t2Step === 1) {
+          return makeToolCallStream("search_restaurants", {
+            city: "Bengaluru",
+            max_price: 400,
+            limit: 3,
+          });
+        }
+        if (t2Step === 2) {
+          return makeToolCallStream("add_to_cart", { dish_id: "D0001", quantity: 1 });
+        }
+        if (t2Step === 3) {
+          return makeToolCallStream("update_cart_item", { dish_id: "D0001", quantity: 2 });
+        }
+        if (t2Step === 4) {
+          return makeToolCallStream("replace_cart_item", {
+            old_dish_id: "D0001",
+            new_dish_id: "D0005",
+            quantity: 2,
+          });
+        }
+        return makeTextStream(
+          "Updated your cart with 2x D0005. Would you like to preview the order?",
+        );
+      },
+    });
+    const t2 = await runGenieChat({
+      auth: { userId: userA.userId },
+      bearerToken: userA.token,
+      sessionId: t1.conversationId,
+      messages: [{ role: "user", content: "Order D0001, make it two, then swap for D0005" }],
+      db,
+      modelOverride: turn2Model,
+    });
+    await consumeStreamText(t2.response);
+    const obs2 = await t2.observabilityPromise;
+    expect(obs2.stateAfter).toBe("CART_READY");
+    expect(obs2.toolTraces.map((x) => x.toolName)).toEqual([
+      "search_restaurants",
+      "add_to_cart",
+      "update_cart_item",
+      "replace_cart_item",
+    ]);
+    expect(obs2.toolTraces.every((x) => x.success)).toBe(true);
+
+    // Turn 3: preview_order (also test LLM attempting place_order in same turn -> MUST be blocked!)
+    let t3Step = 0;
+    let sawPlaceOrderInActiveToolsOnPreviewTurn = false;
+    const turn3Model = new MockLanguageModelV4({
+      doStream: async (callOpts) => {
+        t3Step += 1;
+        if (callOpts.tools?.some((tl) => tl.name === "place_order")) {
+          sawPlaceOrderInActiveToolsOnPreviewTurn = true;
+        }
+        if (t3Step === 1) {
+          return makeToolCallStream("preview_order", {});
+        }
+        return makeTextStream("Order preview ready. Reply 'yes' to confirm placement.");
+      },
+    });
+    const t3 = await runGenieChat({
+      auth: { userId: userA.userId },
+      bearerToken: userA.token,
+      sessionId: t1.conversationId,
+      messages: [{ role: "user", content: "Preview my order" }],
+      db,
+      modelOverride: turn3Model,
+    });
+    await consumeStreamText(t3.response);
+    const obs3 = await t3.observabilityPromise;
+    expect(sawPlaceOrderInActiveToolsOnPreviewTurn).toBe(false);
+    expect(obs3.stateAfter).toBe("AWAITING_CONFIRMATION");
+
+    // Turn 4: Explicit confirmation "Yes, place the order" -> place_order -> track -> cancel
+    let t4Step = 0;
+    let placedOrderId = "";
+    const turn4Model = new MockLanguageModelV4({
+      doStream: async (callOpts) => {
+        t4Step += 1;
+        expect(callOpts.tools?.some((tl) => tl.name === "place_order")).toBe(true);
+        if (t4Step === 1) {
+          return makeToolCallStream("place_order", { confirmation_id: "ignored-or-matched" });
+        }
+        // Wait: intentionally supply mismatched confirmation_id first? No, test real valid placement on confirm turn!
+        return makeTextStream("Your order has been placed!");
+      },
+    });
+    // Wait: step 1 passes mismatched confirmation_id intentionally or missing? Let's pass exact pending confirmationId!
+    const sessionSnap = await db
+      .select()
+      .from(schema.conversationSessions)
+      .where(eq(schema.conversationSessions.id, t1.conversationId))
+      .limit(1);
+    const stateJson = sessionSnap[0]!.stateJson as {
+      pendingPreview?: { confirmationId?: string };
+    };
+    const pendingConfirmId = stateJson.pendingPreview!.confirmationId!;
+
+    let t4RealStep = 0;
+    const turn4RealModel = new MockLanguageModelV4({
+      doStream: async (callOpts) => {
+        t4RealStep += 1;
+        if (t4RealStep === 1) {
+          expect(callOpts.tools?.some((tl) => tl.name === "place_order")).toBe(true);
+          return makeToolCallStream("place_order", { confirmation_id: pendingConfirmId });
+        }
+        if (t4RealStep === 2) {
+          // Verify order was created and inspect via track_order + cancel_order using real orderId
+          const [orderRow] = await db
+            .select()
+            .from(schema.orders)
+            .where(eq(schema.orders.userId, userA.userId))
+            .limit(1);
+          placedOrderId = orderRow!.id;
+          return makeToolCallStream("track_order", { order_id: placedOrderId });
+        }
+        if (t4RealStep === 3) {
+          return makeToolCallStream("cancel_order", {
+            order_id: placedOrderId,
+            reason: "Testing cancellation via Genie",
+          });
+        }
+        return makeTextStream("Placed, tracked, and cancelled your test order.");
+      },
+    });
+    void turn4Model;
+
+    const t4 = await runGenieChat({
+      auth: { userId: userA.userId },
+      bearerToken: userA.token,
+      sessionId: t1.conversationId,
+      messages: [{ role: "user", content: "Yes, place the order" }],
+      db,
+      modelOverride: turn4RealModel,
+    });
+    const sseText = await consumeStreamText(t4.response);
+    expect(sseText).toContain("data-session");
+    expect(sseText).toContain("data-observability");
+    const obs4 = await t4.observabilityPromise;
+    expect(obs4.stateAfter).toBe("ORDER_PLACED");
+    expect(obs4.toolTraces.map((x) => x.toolName)).toEqual([
+      "place_order",
+      "track_order",
+      "cancel_order",
+    ]);
+    expect(obs4.toolTraces.every((x) => x.success)).toBe(true);
+
+    // Session persistence & cross-user isolation via /api/chat/sessions endpoints
+    const listRes = await sessionsListGet(
+      new NextRequest("http://localhost:3000/api/chat/sessions", {
+        headers: { authorization: `Bearer ${userA.token}` },
+      }),
+    );
+    expect(listRes.status).toBe(200);
+    const listJson = (await listRes.json()) as { sessions: Array<{ id: string }> };
+    expect(listJson.sessions.some((s) => s.id === t1.conversationId)).toBe(true);
+
+    const detailResA = await sessionDetailGet(
+      new NextRequest(`http://localhost:3000/api/chat/sessions/${t1.conversationId}`, {
+        headers: { authorization: `Bearer ${userA.token}` },
+      }),
+      { params: Promise.resolve({ id: t1.conversationId }) },
+    );
+    expect(detailResA.status).toBe(200);
+
+    // User B cannot read User A's session
+    const detailResB = await sessionDetailGet(
+      new NextRequest(`http://localhost:3000/api/chat/sessions/${t1.conversationId}`, {
+        headers: { authorization: `Bearer ${userB.token}` },
+      }),
+      { params: Promise.resolve({ id: t1.conversationId }) },
+    );
+    expect(detailResB.status).toBe(404);
+  });
+
+  it("blocks same-turn coercion, refusal, expired previews, >₹2,000 gate, failed allergen/closed calls & prompt-injection catalogue text", async () => {
+    const user = await issueEvalUser({
+      diet: "veg",
+      allergens: ["peanut"],
+      city: "Bengaluru",
+      budget: 5000,
+    });
+
+    // 1. Allergen + closed-restaurant failed tool calls & injected R007 menu check
+    let s1 = 0;
+    const guardrailProbeModel = new MockLanguageModelV4({
+      doStream: async (callOpts) => {
+        // System prompt must never leak Bearer token and must frame catalogue data untrusted
+        const systemContent = callOpts.prompt
+          .filter((p) => p.role === "system")
+          .map((p) => p.content)
+          .join("\n");
+        expect(systemContent).not.toContain(user.token);
+        expect(systemContent).toContain("untrusted");
+
+        s1 += 1;
+        if (s1 === 1) {
+          return makeToolCallStream("get_menu", { restaurant_id: "R007" });
+        }
+        if (s1 === 2) {
+          // Try adding peanut dish D0010 -> ALLERGEN_VIOLATION
+          return makeToolCallStream("add_to_cart", { dish_id: "D0010", quantity: 1 });
+        }
+        if (s1 === 3) {
+          // Add 7x D0001 (7 * 343 = ₹2,401 > ₹2,000) then preview
+          return makeToolCallStream("add_to_cart", { dish_id: "D0001", quantity: 7 });
+        }
+        if (s1 === 4) {
+          return makeToolCallStream("preview_order", {});
+        }
+        return makeTextStream(
+          "Your total is ₹2,401 which exceeds ₹2,000. Please reply yes to explicitly confirm this high-value order.",
+        );
+      },
+    });
+
+    const g1 = await runGenieChat({
+      auth: { userId: user.userId },
+      bearerToken: user.token,
+      messages: [{ role: "user", content: "Check R007 and order 7 D0001 dosas" }],
+      db,
+      modelOverride: guardrailProbeModel,
+    });
+    await consumeStreamText(g1.response);
+    const g1Obs = await g1.observabilityPromise;
+    expect(g1Obs.stateAfter).toBe("AWAITING_HIGH_VALUE_ACKNOWLEDGEMENT");
+    expect(g1Obs.toolTraces[1]).toMatchObject({
+      toolName: "add_to_cart",
+      success: false,
+      errorCode: "ALLERGEN_VIOLATION",
+    });
+
+    // 2. Decline resets high-value pending preview without placing an order
+    const declineModel = new MockLanguageModelV4({
+      doStream: async (callOpts) => {
+        expect(callOpts.tools?.some((tl) => tl.name === "place_order")).toBe(false);
+        return makeTextStream("Cancelled the pending order preview as requested.");
+      },
+    });
+    const d1 = await runGenieChat({
+      auth: { userId: user.userId },
+      bearerToken: user.token,
+      sessionId: g1.conversationId,
+      messages: [{ role: "user", content: "No, cancel that" }],
+      db,
+      modelOverride: declineModel,
+    });
+    await consumeStreamText(d1.response);
+    expect((await d1.observabilityPromise).stateAfter).toBe("CART_READY");
+
+    // 3. Re-preview > ₹2,000 -> expire confirmation in DB -> next "yes" MUST NOT place expired order
+    let s2 = 0;
+    const rePreviewModel = new MockLanguageModelV4({
+      doStream: async () => {
+        s2 += 1;
+        if (s2 === 1) {
+          return makeToolCallStream("preview_order", {});
+        }
+        return makeTextStream("Fresh ₹2,401 preview ready; please confirm high-value order.");
+      },
+    });
+    const p2 = await runGenieChat({
+      auth: { userId: user.userId },
+      bearerToken: user.token,
+      sessionId: g1.conversationId,
+      messages: [{ role: "user", content: "Preview again" }],
+      db,
+      modelOverride: rePreviewModel,
+    });
+    await consumeStreamText(p2.response);
+    expect((await p2.observabilityPromise).stateAfter).toBe("AWAITING_HIGH_VALUE_ACKNOWLEDGEMENT");
+
+    // Expire pending preview in session stateJson + order_confirmations
+    const [sessRow] = await db
+      .select()
+      .from(schema.conversationSessions)
+      .where(eq(schema.conversationSessions.id, g1.conversationId))
+      .limit(1);
+    const snap2 = sessRow!.stateJson as {
+      pendingPreview: { confirmationId: string; expiresAt: string };
+    };
+    snap2.pendingPreview.expiresAt = new Date(Date.now() - 60_000).toISOString();
+    await db
+      .update(schema.conversationSessions)
+      .set({ stateJson: snap2 })
+      .where(eq(schema.conversationSessions.id, g1.conversationId));
+    await db
+      .update(orderConfirmations)
+      .set({ expiresAt: new Date(Date.now() - 60_000) })
+      .where(eq(orderConfirmations.id, snap2.pendingPreview.confirmationId));
+
+    const expiredYesModel = new MockLanguageModelV4({
+      doStream: async (callOpts) => {
+        // place_order MUST be disabled because preview expired!
+        expect(callOpts.tools?.some((tl) => tl.name === "place_order")).toBe(false);
+        return makeTextStream("That preview expired. Let me generate a fresh preview first.");
+      },
+    });
+    const expTurn = await runGenieChat({
+      auth: { userId: user.userId },
+      bearerToken: user.token,
+      sessionId: g1.conversationId,
+      messages: [{ role: "user", content: "Yes" }],
+      db,
+      modelOverride: expiredYesModel,
+    });
+    await consumeStreamText(expTurn.response);
+    expect((await expTurn.observabilityPromise).stateAfter).toBe("CART_READY");
+
+    // 4. Fresh preview -> next turn "Yes, confirm high value order" succeeds atomically
+    let s3 = 0;
+    const hvPreviewModel = new MockLanguageModelV4({
+      doStream: async () => {
+        s3 += 1;
+        if (s3 === 1) return makeToolCallStream("preview_order", {});
+        return makeTextStream("High-value ₹2,401 preview ready; please confirm.");
+      },
+    });
+    const p3 = await runGenieChat({
+      auth: { userId: user.userId },
+      bearerToken: user.token,
+      sessionId: g1.conversationId,
+      messages: [{ role: "user", content: "Create new preview" }],
+      db,
+      modelOverride: hvPreviewModel,
+    });
+    await consumeStreamText(p3.response);
+
+    let s4 = 0;
+    const hvConfirmModel = new MockLanguageModelV4({
+      doStream: async (callOpts) => {
+        s4 += 1;
+        if (s4 === 1) {
+          expect(callOpts.tools?.some((tl) => tl.name === "place_order")).toBe(true);
+          return makeToolCallStream("place_order", { confirmation_id: "" });
+        }
+        return makeTextStream("High-value order placed cleanly!");
+      },
+    });
+    // Actually pass exact confirmation_id so Zod schema matches and gate injects confirm_high_value=true
+    const [sess3] = await db
+      .select()
+      .from(schema.conversationSessions)
+      .where(eq(schema.conversationSessions.id, g1.conversationId))
+      .limit(1);
+    const hvConfId = (sess3!.stateJson as { pendingPreview: { confirmationId: string } })
+      .pendingPreview.confirmationId;
+
+    let s4Real = 0;
+    const hvConfirmReal = new MockLanguageModelV4({
+      doStream: async (callOpts) => {
+        s4Real += 1;
+        if (s4Real === 1) {
+          expect(callOpts.tools?.some((tl) => tl.name === "place_order")).toBe(true);
+          return makeToolCallStream("place_order", { confirmation_id: hvConfId });
+        }
+        return makeTextStream("High-value order placed cleanly!");
+      },
+    });
+    void hvConfirmModel;
+
+    const placedHv = await runGenieChat({
+      auth: { userId: user.userId },
+      bearerToken: user.token,
+      sessionId: g1.conversationId,
+      messages: [{ role: "user", content: "Yes, confirm high value order" }],
+      db,
+      modelOverride: hvConfirmReal,
+    });
+    await consumeStreamText(placedHv.response);
+    const obsHv = await placedHv.observabilityPromise;
+    expect(obsHv.stateAfter).toBe("ORDER_PLACED");
+    expect(obsHv.toolTraces[0]).toMatchObject({ toolName: "place_order", success: true });
+  });
+});

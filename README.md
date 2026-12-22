@@ -2,8 +2,8 @@
 
 Authenticated remote **Model Context Protocol (MCP)** server, serverless **Twiggy Commerce API**, deterministic safety guardrails, and **Genie AI** ordering assistant — built for the **India AI Open Round 2 (AI Engineer)** assignment.
 
-> **Current Status:** **Phase 3 Complete (Authenticated Remote MCP Server `/mcp`).**
-> Shared domain services for search, fuzzy matching, Haversine ETA, deterministic code guardrails, transactional single-restaurant carts, preview/confirmation-gated ordering, and timestamp-driven order lifecycle simulation are exposed via the stateless Streamable HTTP MCP server at `/mcp` alongside the REST Commerce API, JWT authentication, and Neon PostgreSQL persistence. Genie AI agent and M6 evals follow in Phases 4–5 per `IMPLEMENTATION_PLAN.md`.
+> **Current Status:** **Phase 4 Complete (Genie AI Agent, Confirmation Gate & Web Experience).**
+> Genie (`/chat` + `POST /api/chat`) consumes the authenticated `/mcp` Streamable HTTP tools via `@modelcontextprotocol/client` and Vercel AI SDK v7 (`google`, `groq`, `openai`, `openrouter`), enforcing a server-side state machine (`DISCOVERY → CART_READY → AWAITING_CONFIRMATION / AWAITING_HIGH_VALUE_ACKNOWLEDGEMENT → ORDER_PLACED`), redacted observability telemetry, and `/login`, `/signup`, `/profile`, `/chat` web views. Reproducible M6 evaluations follow in Phase 5 per [IMPLEMENTATION_PLAN.md](./IMPLEMENTATION_PLAN.md).
 
 ---
 

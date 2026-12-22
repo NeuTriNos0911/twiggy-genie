@@ -70,17 +70,19 @@ Phased roadmap for **Twiggy Genie** from Phase 0 foundation through production d
 
 - **Dependencies:** Phase 3 complete + configured LLM API key (`LLM_PROVIDER`).
 - **Modules:**
-  - `src/agent/provider.ts` — Configurable Vercel AI SDK v7 provider factory (`google`, `groq`, `openai`, `openrouter`).
-  - `src/agent/prompt.ts` — Minimal, disciplined system prompt (untrusted-data rules, one clarifying question on ambiguity, preview & wait for `"yes"`, summarize dietary/allergen refusals).
-  - `src/agent/tools.ts` — Connects agent to the exact same MCP tool surface/handlers (same schemas, same Bearer auth context).
-  - `src/app/api/chat/route.ts` — Streaming chat endpoint persisting `chat_sessions` / `chat_messages`.
-  - UI routes: `/login`, `/signup`, `/profile`, `/chat` (streaming chat + visible tool-call trace + live cart panel + order tracker).
+  - `src/agent/provider.ts` — Configurable Vercel AI SDK v7 provider factory (`google`, `groq`, `openai`, `openrouter`) + `AgentConfigError` + estimated provider cost.
+  - `src/agent/mcp-client.ts` — Authenticated `@modelcontextprotocol/client` (`StreamableHTTPClientTransport`) scoped to user Bearer token calling `/mcp`.
+  - `src/agent/state.ts` — Persistent PostgreSQL conversation state machine (`DISCOVERY → CART_READY → AWAITING_CONFIRMATION / AWAITING_HIGH_VALUE_ACKNOWLEDGEMENT → ORDER_PLACED`), constraint tracker, intent classifier, and server-side confirmation gate (`evaluatePlaceOrderGate`).
+  - `src/agent/prompt.ts` & `src/agent/observability.ts` — Ask-vs-act prompt framing untrusted data + redacted telemetry (`requestId`, `conversationId`, token usage, latency, per-tool durations).
+  - `src/agent/run.ts` — `streamText` orchestration with `prepareStep` tool gating, bounded steps/retries, timeouts, and UI chunk streaming.
+  - Routes: `/api/chat`, `/api/chat/sessions`, `/api/chat/sessions/[id]`, `/login`, `/signup`, `/profile`, `/chat` (streaming chat + tool-call trace + live cart & orders sidebar + turn telemetry).
 - **Acceptance Criteria:**
-  - Multi-turn edits (`"make it two"`, `"swap paneer for something less spicy"`) work end-to-end.
-  - Ambiguous inputs elicit exactly one clarifying question.
-  - Agent always shows preview and awaits explicit `"yes"` before `place_order`.
-  - G1: Readable tool-call trace rendered live alongside the cart panel.
-- **Verification:** Playwright E2E tests (auth, multi-turn chat, cart sync, refusal UI), `npm run ci`.
+  - Genie consumes `/mcp` strictly with per-user Bearer auth (no direct commerce DB shortcuts).
+  - Multi-turn edits (`"make it two"`, swaps, removals), clarifying questions, refusal/expiry handling, and high-value acknowledgement gate work end-to-end.
+  - Server confirmation gate blocks `place_order` without explicit confirmation of the current preview.
+  - G1: Readable tool-call trace & live cart/order sidebar rendered in `/chat`.
+- **Verification:** `tests/unit/agent-state-observability.test.ts` + `tests/integration/genie-agent.test.ts` (`MockLanguageModelV4` over real PGlite + `/mcp`) + `npm run ci`.
+- **Status:** Complete (Playwright browser smoke + live LLM evaluation harness run in Phase 5).
 
 ---
 

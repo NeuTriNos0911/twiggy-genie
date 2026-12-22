@@ -73,6 +73,19 @@ This file tracks honest, transparent disclosure of AI assistance across every ph
 
 ---
 
+## Phase 4 — Genie AI Agent & Web Experience
+
+**AI Tools Used:** Antigravity coding assistant (Gemini model during Phase 4 execution).
+
+### How AI Was Used
+
+- **Schema & State Persistence (`drizzle/0001_superb_the_phantom.sql`):** Extended `conversation_sessions` (`state`, `state_json`) and `conversation_messages` (`metadata_json`) to persist the server-side conversation state machine (`DISCOVERY`, `CART_READY`, `AWAITING_CONFIRMATION`, `AWAITING_HIGH_VALUE_ACKNOWLEDGEMENT`, `ORDER_PLACED`), active constraints, cart revision, pending preview bindings, and redacted telemetry.
+- **Genie Orchestration (`src/agent/*`):** Implemented configurable AI SDK v7 provider resolution (`google`, `groq`, `openai`, `openrouter`), authenticated `/mcp` client consumption (`connectGenieMcpClient`), ask-vs-act prompt framing (`buildGenieSystemPrompt`), `prepareStep` + `evaluatePlaceOrderGate` confirmation enforcement, constraint extraction, and redacted logging/streaming (`observability.ts`).
+- **Web Routes & UI:** Built `POST /api/chat`, `GET /api/chat/sessions`, `GET /api/chat/sessions/[id]`, and frontend views (`/login`, `/signup`, `/profile`, `/chat`) using `@ai-sdk/react` `useChat` with live tool-call traces, cart/orders sidebar, and telemetry display.
+- **Verification & Bugs Caught:** Added unit tests (`tests/unit/agent-state-observability.test.ts`) and PGlite + real `/mcp` integration tests (`tests/integration/genie-agent.test.ts`) using `MockLanguageModelV4`; test execution caught and fixed a constraint regex collision (`within 25 min` matching price) and token-key over-redaction (`inputTokens`/`outputTokens`/`totalTokens`).
+
+---
+
 ## Future Phases (Template)
 
-Append entries for Phases 4–6 noting: tool/model used, scope assisted, manual architectural decisions/overrides, and verification performed.
+Append entries for Phases 5–6 noting: tool/model used, scope assisted, manual architectural decisions/overrides, and verification performed.

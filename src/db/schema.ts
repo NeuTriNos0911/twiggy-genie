@@ -30,12 +30,22 @@ export const ORDER_STATUS_VALUES = [
 ] as const;
 export type OrderStatus = (typeof ORDER_STATUS_VALUES)[number];
 
+export const CONVERSATION_STATE_VALUES = [
+  "DISCOVERY",
+  "CART_READY",
+  "AWAITING_CONFIRMATION",
+  "AWAITING_HIGH_VALUE_ACKNOWLEDGEMENT",
+  "ORDER_PLACED",
+] as const;
+export type ConversationState = (typeof CONVERSATION_STATE_VALUES)[number];
+
 export const MESSAGE_ROLE_VALUES = ["system", "user", "assistant", "tool"] as const;
 export type MessageRole = (typeof MESSAGE_ROLE_VALUES)[number];
 
 export const dietEnum = pgEnum("diet_type", DIET_VALUES);
 export const dishVegTypeEnum = pgEnum("dish_veg_type", DISH_VEG_VALUES);
 export const orderStatusEnum = pgEnum("order_status", ORDER_STATUS_VALUES);
+export const conversationStateEnum = pgEnum("conversation_state", CONVERSATION_STATE_VALUES);
 export const messageRoleEnum = pgEnum("message_role", MESSAGE_ROLE_VALUES);
 
 // ---------------------------------------------------------------------------
@@ -369,6 +379,8 @@ export const conversationSessions = pgTable(
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
     title: text("title").notNull().default("New conversation"),
+    state: conversationStateEnum("state").notNull().default("DISCOVERY"),
+    stateJson: jsonb("state_json").notNull().default({}),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -385,6 +397,7 @@ export const conversationMessages = pgTable(
     role: messageRoleEnum("role").notNull(),
     content: text("content").notNull(),
     toolCallsJson: jsonb("tool_calls_json"),
+    metadataJson: jsonb("metadata_json"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [

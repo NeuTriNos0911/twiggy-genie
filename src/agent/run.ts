@@ -1,0 +1,576 @@
+import crypto from "node:crypto";
+import {
+  convertToModelMessages,
+  createUIMessageStream,
+  createUIMessageStreamResponse,
+  stepCountIs,
+  streamText,
+  tool,
+  type LanguageModel,
+  type ModelMessage,
+  type ToolSet,
+  type UIMessage,
+} from "ai";
+import { z } from "zod";
+import type { AppDatabase } from "@/db";
+import type { ConversationState } from "@/db/schema";
+import { connectGenieMcpClient } from "@/agent/mcp-client";
+import {
+  logRedactedObservability,
+  redactSensitiveString,
+  summarizeToolInput,
+  type AgentObservabilityRecord,
+  type ToolExecutionTrace,
+} from "@/agent/observability";
+import { buildGenieSystemPrompt } from "@/agent/prompt";
+import { AgentConfigError, estimateProviderCostUsd, resolveLanguageModel } from "@/agent/provider";
+import {
+  evaluatePlaceOrderGate,
+  loadOrCreateConversationSession,
+  reconcileStateOnTurnStart,
+  saveConversationTurn,
+  type ConversationStatePayload,
+} from "@/agent/state";
+import type { LlmProvider } from "@/lib/env";
+import {
+  addToCartToolSchema,
+  cancelOrderToolSchema,
+  getMenuToolSchema,
+  placeOrderToolSchema,
+  previewOrderToolSchema,
+  removeFromCartToolSchema,
+  replaceCartItemToolSchema,
+  searchRestaurantsToolSchema,
+  trackOrderToolSchema,
+  updateCartItemToolSchema,
+  viewCartToolSchema,
+} from "@/mcp/schemas";
+import { getAuthenticatedProfile, type AuthenticatedContext } from "@/services/auth";
+
+export const DEFAULT_MAX_AGENT_STEPS = 8;
+export const DEFAULT_AGENT_MAX_RETRIES = 1;
+export const DEFAULT_AGENT_TIMEOUT_MS = 30_000;
+
+const CART_MUTATION_TOOLS = new Set([
+  "add_to_cart",
+  "update_cart_item",
+  "remove_from_cart",
+  "replace_cart_item",
+]);
+
+const MCP_TOOL_INPUT_SCHEMAS: Record<string, z.ZodTypeAny> = {
+  search_restaurants: searchRestaurantsToolSchema,
+  get_menu: getMenuToolSchema,
+  add_to_cart: addToCartToolSchema,
+  view_cart: viewCartToolSchema,
+  preview_order: previewOrderToolSchema,
+  place_order: placeOrderToolSchema,
+  track_order: trackOrderToolSchema,
+  cancel_order: cancelOrderToolSchema,
+  update_cart_item: updateCartItemToolSchema,
+  remove_from_cart: removeFromCartToolSchema,
+  replace_cart_item: replaceCartItemToolSchema,
+};
+
+export interface SimpleChatMessageInput {
+  role: "user" | "assistant" | "system";
+  content: string;
+}
+
+export interface RunGenieChatOptions {
+  auth: Pick<AuthenticatedContext, "userId">;
+  bearerToken: string;
+  sessionId?: string;
+  messages: Array<UIMessage | SimpleChatMessageInput>;
+  db?: AppDatabase;
+  now?: () => Date;
+  modelOverride?: LanguageModel;
+  provider?: LlmProvider;
+  modelId?: string;
+  mcpUrl?: string;
+  maxSteps?: number;
+  maxRetries?: number;
+  timeoutMs?: number;
+  abortSignal?: AbortSignal;
+}
+
+export interface RunGenieChatResult {
+  requestId: string;
+  conversationId: string;
+  response: Response;
+  observabilityPromise: Promise<AgentObservabilityRecord>;
+}
+
+function extractTextFromUiOrSimpleMessage(msg: UIMessage | SimpleChatMessageInput): string {
+  if ("parts" in msg && Array.isArray(msg.parts)) {
+    return msg.parts
+      .filter(
+        (p): p is { type: "text"; text: string } => p.type === "text" && typeof p.text === "string",
+      )
+      .map((p) => p.text)
+      .join("\n")
+      .trim();
+  }
+  if ("content" in msg && typeof msg.content === "string") {
+    return msg.content.trim();
+  }
+  return "";
+}
+
+async function normalizeToModelMessages(
+  incoming: Array<UIMessage | SimpleChatMessageInput>,
+  persistedHistory: Array<{ role: "system" | "user" | "assistant" | "tool"; content: string }>,
+): Promise<ModelMessage[]> {
+  if (incoming.length === 1 && persistedHistory.length > 0) {
+    const historyModels: ModelMessage[] = persistedHistory
+      .filter(
+        (h): h is { role: "user" | "assistant"; content: string } =>
+          h.role === "user" || h.role === "assistant",
+      )
+      .map((h) => ({ role: h.role, content: h.content }));
+    const latestText = extractTextFromUiOrSimpleMessage(incoming[0]!);
+    return [...historyModels, { role: "user", content: latestText }];
+  }
+
+  const hasParts = incoming.some((m) => "parts" in m && Array.isArray(m.parts));
+  if (hasParts) {
+    return convertToModelMessages(incoming as Array<Omit<UIMessage, "id">>);
+  }
+
+  return (incoming as SimpleChatMessageInput[]).map((m) => ({
+    role: m.role,
+    content: m.content,
+  }));
+}
+
+export async function runGenieChat(options: RunGenieChatOptions): Promise<RunGenieChatResult> {
+  const getNow = options.now ?? (() => new Date());
+  const startedAtMs = Date.now();
+  const requestId = crypto.randomUUID();
+
+  // Fail fast with 503 if LLM provider is unconfigured before starting stream
+  const resolvedModel = resolveLanguageModel({
+    modelOverride: options.modelOverride,
+    provider: options.provider,
+    modelId: options.modelId,
+  });
+
+  const lastUserMsg = [...options.messages].reverse().find((m) => m.role === "user");
+  const userText = lastUserMsg ? extractTextFromUiOrSimpleMessage(lastUserMsg) : "";
+  if (!userText) {
+    throw new AgentConfigError("A non-empty user message is required.");
+  }
+
+  const [profile, loadedSession, mcp] = await Promise.all([
+    getAuthenticatedProfile(options.auth, { readDb: options.db }),
+    loadOrCreateConversationSession(options.auth, {
+      sessionId: options.sessionId,
+      db: options.db,
+      firstMessageText: userText,
+    }),
+    connectGenieMcpClient({
+      bearerToken: options.bearerToken,
+      mcpUrl: options.mcpUrl,
+      db: options.db,
+      now: options.now,
+    }),
+  ]);
+
+  let currentState: ConversationState = loadedSession.state;
+  const turnStartReconciled = reconcileStateOnTurnStart(
+    currentState,
+    loadedSession.payload,
+    userText,
+    getNow(),
+  );
+  currentState = turnStartReconciled.state;
+  const mutablePayload: ConversationStatePayload = turnStartReconciled.payload;
+  const userIntent = turnStartReconciled.userIntent;
+
+  // Sync live cart revision exclusively through authenticated /mcp view_cart
+  try {
+    const liveCart = await mcp.callTool("view_cart", {});
+    if (!liveCart.isError) {
+      const s = liveCart.structured;
+      const cartHash = typeof s.cart_hash === "string" ? s.cart_hash : null;
+      const cartId = typeof s.cart_id === "string" ? s.cart_id : null;
+      const totalQuantity = typeof s.total_quantity === "number" ? s.total_quantity : 0;
+      const totalInr = typeof s.total_inr === "number" ? s.total_inr : 0;
+      const restObj =
+        s.restaurant && typeof s.restaurant === "object"
+          ? (s.restaurant as { restaurant_id?: unknown })
+          : null;
+      const restaurantId =
+        typeof restObj?.restaurant_id === "string" ? restObj.restaurant_id : null;
+
+      mutablePayload.cartRevision = {
+        cartId,
+        cartHash,
+        restaurantId,
+        totalQuantity,
+        totalInr,
+      };
+
+      if (mutablePayload.pendingPreview && mutablePayload.pendingPreview.cartHash !== cartHash) {
+        mutablePayload.pendingPreview = null;
+        currentState = totalQuantity > 0 ? "CART_READY" : "DISCOVERY";
+      } else if (totalQuantity === 0 && currentState === "CART_READY") {
+        currentState = "DISCOVERY";
+      } else if (totalQuantity > 0 && currentState === "DISCOVERY") {
+        currentState = "CART_READY";
+      }
+    }
+  } catch {
+    // Non-fatal; tools below still enforce all backend checks cleanly
+  }
+
+  const stateBeforeTurn = currentState;
+  let previewCreatedInCurrentTurn = false;
+  let cartMutatedInCurrentTurn = false;
+  const toolTraces: ToolExecutionTrace[] = [];
+
+  const canPlaceAtStart = evaluatePlaceOrderGate({
+    state: currentState,
+    payload: mutablePayload,
+    userIntent,
+    previewCreatedInCurrentTurn,
+    cartMutatedInCurrentTurn,
+    now: getNow(),
+  }).allowed;
+
+  const discovered = await mcp.listTools();
+  const aiTools: ToolSet = {};
+
+  for (const mcpTool of discovered.tools) {
+    const schema = MCP_TOOL_INPUT_SCHEMAS[mcpTool.name];
+    if (!schema) {
+      continue;
+    }
+
+    aiTools[mcpTool.name] = tool({
+      description: mcpTool.description ?? mcpTool.title ?? mcpTool.name,
+      inputSchema: schema,
+      execute: async (rawArgs, execOpts) => {
+        const callStartedMs = Date.now();
+        const callId = execOpts.toolCallId ?? crypto.randomUUID();
+        const args = (rawArgs && typeof rawArgs === "object" ? rawArgs : {}) as Record<
+          string,
+          unknown
+        >;
+
+        if (mcpTool.name === "place_order") {
+          const gate = evaluatePlaceOrderGate({
+            state: currentState,
+            payload: mutablePayload,
+            userIntent,
+            previewCreatedInCurrentTurn,
+            cartMutatedInCurrentTurn,
+            requestedConfirmationId:
+              typeof args.confirmation_id === "string" ? args.confirmation_id : undefined,
+            now: getNow(),
+          });
+
+          if (!gate.allowed) {
+            toolTraces.push({
+              callId,
+              toolName: mcpTool.name,
+              durationMs: Date.now() - callStartedMs,
+              success: false,
+              errorCode: gate.errorCode,
+              inputSummary: summarizeToolInput(args),
+            });
+            return {
+              isError: true,
+              error_code: gate.errorCode,
+              message: gate.reason,
+            };
+          }
+
+          const placeArgs: Record<string, unknown> = {
+            ...args,
+            confirmation_id: mutablePayload.pendingPreview!.confirmationId,
+            ...(gate.confirmHighValue ? { confirm_high_value: true } : {}),
+            ...(gate.confirmDefaultBudgetExceeded ? { confirm_default_budget_exceeded: true } : {}),
+          };
+
+          const result = await mcp.callTool("place_order", placeArgs);
+          const errorCode =
+            result.isError && typeof result.structured.error_code === "string"
+              ? result.structured.error_code
+              : undefined;
+          toolTraces.push({
+            callId,
+            toolName: mcpTool.name,
+            durationMs: Date.now() - callStartedMs,
+            success: !result.isError,
+            errorCode,
+            inputSummary: summarizeToolInput(args),
+          });
+
+          if (!result.isError) {
+            currentState = "ORDER_PLACED";
+            mutablePayload.pendingPreview = null;
+            mutablePayload.lastOrderId =
+              typeof result.structured.order_id === "string" ? result.structured.order_id : null;
+            mutablePayload.cartRevision = {
+              cartId: mutablePayload.cartRevision.cartId,
+              cartHash: null,
+              restaurantId: null,
+              totalQuantity: 0,
+              totalInr: 0,
+            };
+          }
+          return result.structured;
+        }
+
+        // Merge conversation-stated allergens & active explicit order budget seamlessly
+        let forwardedArgs = args;
+        if (mcpTool.name === "preview_order") {
+          const mergedAllergens = Array.from(
+            new Set([
+              ...mutablePayload.activeConstraints.statedAllergens,
+              ...(Array.isArray(args.stated_allergens)
+                ? args.stated_allergens.filter((x): x is string => typeof x === "string")
+                : []),
+            ]),
+          );
+          forwardedArgs = {
+            ...args,
+            ...(mergedAllergens.length > 0 ? { stated_allergens: mergedAllergens } : {}),
+            ...(args.order_budget_inr === undefined &&
+            mutablePayload.activeConstraints.orderBudgetInr !== undefined
+              ? { order_budget_inr: mutablePayload.activeConstraints.orderBudgetInr }
+              : {}),
+          };
+        } else if (
+          (mcpTool.name === "search_restaurants" ||
+            mcpTool.name === "get_menu" ||
+            mcpTool.name === "add_to_cart" ||
+            mcpTool.name === "update_cart_item" ||
+            mcpTool.name === "replace_cart_item") &&
+          mutablePayload.activeConstraints.statedAllergens.length > 0
+        ) {
+          const mergedAllergens = Array.from(
+            new Set([
+              ...mutablePayload.activeConstraints.statedAllergens,
+              ...(Array.isArray(args.stated_allergens)
+                ? args.stated_allergens.filter((x): x is string => typeof x === "string")
+                : []),
+            ]),
+          );
+          forwardedArgs = {
+            ...args,
+            stated_allergens: mergedAllergens,
+          };
+        }
+
+        const result = await mcp.callTool(mcpTool.name, forwardedArgs);
+        const errorCode =
+          result.isError && typeof result.structured.error_code === "string"
+            ? result.structured.error_code
+            : undefined;
+        toolTraces.push({
+          callId,
+          toolName: mcpTool.name,
+          durationMs: Date.now() - callStartedMs,
+          success: !result.isError,
+          errorCode,
+          inputSummary: summarizeToolInput(forwardedArgs),
+        });
+
+        if (!result.isError) {
+          if (CART_MUTATION_TOOLS.has(mcpTool.name)) {
+            cartMutatedInCurrentTurn = true;
+            mutablePayload.pendingPreview = null;
+            const s = result.structured;
+            const totalQuantity = typeof s.total_quantity === "number" ? s.total_quantity : 0;
+            const totalInr = typeof s.total_inr === "number" ? s.total_inr : 0;
+            const cartHash = typeof s.cart_hash === "string" ? s.cart_hash : null;
+            const cartId = typeof s.cart_id === "string" ? s.cart_id : null;
+            const restObj =
+              s.restaurant && typeof s.restaurant === "object"
+                ? (s.restaurant as { restaurant_id?: unknown })
+                : null;
+            const restaurantId =
+              typeof restObj?.restaurant_id === "string" ? restObj.restaurant_id : null;
+
+            mutablePayload.cartRevision = {
+              cartId,
+              cartHash,
+              restaurantId,
+              totalQuantity,
+              totalInr,
+            };
+            currentState = totalQuantity > 0 ? "CART_READY" : "DISCOVERY";
+          } else if (mcpTool.name === "preview_order") {
+            previewCreatedInCurrentTurn = true;
+            const s = result.structured;
+            const requiresHv = Boolean(s.requires_high_value_confirmation);
+            const requiresDb = Boolean(s.requires_default_budget_confirmation);
+            mutablePayload.pendingPreview = {
+              confirmationId: String(s.confirmation_id ?? ""),
+              cartHash: mutablePayload.cartRevision.cartHash ?? "",
+              totalInr: typeof s.total_inr === "number" ? s.total_inr : 0,
+              expiresAt: String(
+                s.expires_at ?? new Date(getNow().getTime() + 300_000).toISOString(),
+              ),
+              requiresHighValueConfirmation: requiresHv,
+              requiresDefaultBudgetConfirmation: requiresDb,
+              highValueWarningShown: false,
+            };
+            currentState = requiresHv
+              ? "AWAITING_HIGH_VALUE_ACKNOWLEDGEMENT"
+              : "AWAITING_CONFIRMATION";
+          }
+        }
+
+        return result.structured;
+      },
+    });
+  }
+
+  const systemPrompt = buildGenieSystemPrompt({
+    profile,
+    state: currentState,
+    statePayload: mutablePayload,
+    canExecutePlaceOrder: canPlaceAtStart,
+    statusNote: turnStartReconciled.statusNote,
+  });
+
+  const modelMessages = await normalizeToModelMessages(options.messages, loadedSession.history);
+  const allToolNames = Object.keys(aiTools);
+  const nonOrderToolNames = allToolNames.filter((name) => name !== "place_order");
+
+  let resolveObs!: (record: AgentObservabilityRecord) => void;
+  const observabilityPromise = new Promise<AgentObservabilityRecord>((resolve) => {
+    resolveObs = resolve;
+  });
+
+  const stream = createUIMessageStream({
+    execute: async ({ writer }) => {
+      writer.write({
+        type: "data-session",
+        data: {
+          requestId,
+          conversationId: loadedSession.id,
+          state: currentState,
+        },
+      });
+
+      try {
+        const result = streamText({
+          model: resolvedModel.model,
+          system: systemPrompt,
+          messages: modelMessages,
+          tools: aiTools,
+          activeTools: canPlaceAtStart ? allToolNames : nonOrderToolNames,
+          prepareStep: () => {
+            const allowPlace = evaluatePlaceOrderGate({
+              state: currentState,
+              payload: mutablePayload,
+              userIntent,
+              previewCreatedInCurrentTurn,
+              cartMutatedInCurrentTurn,
+              now: getNow(),
+            }).allowed;
+            return {
+              activeTools: allowPlace ? allToolNames : nonOrderToolNames,
+            };
+          },
+          stopWhen: stepCountIs(options.maxSteps ?? DEFAULT_MAX_AGENT_STEPS),
+          maxRetries: options.maxRetries ?? DEFAULT_AGENT_MAX_RETRIES,
+          timeout: options.timeoutMs ?? DEFAULT_AGENT_TIMEOUT_MS,
+          abortSignal: options.abortSignal,
+        });
+
+        writer.merge(result.toUIMessageStream());
+
+        const [assistantText, totalUsage] = await Promise.all([result.text, result.totalUsage]);
+        const inputTokens = totalUsage.inputTokens ?? 0;
+        const outputTokens = totalUsage.outputTokens ?? 0;
+        const totalTokens = totalUsage.totalTokens ?? inputTokens + outputTokens;
+
+        const observability: AgentObservabilityRecord = {
+          requestId,
+          conversationId: loadedSession.id,
+          provider: resolvedModel.provider,
+          model: resolvedModel.modelId,
+          stateBefore: stateBeforeTurn,
+          stateAfter: currentState,
+          latencyMs: Date.now() - startedAtMs,
+          usage: {
+            inputTokens,
+            outputTokens,
+            totalTokens,
+          },
+          estimatedCostUsd: estimateProviderCostUsd(
+            resolvedModel.provider,
+            resolvedModel.modelId,
+            inputTokens,
+            outputTokens,
+          ),
+          toolTraces,
+          status: "completed",
+        };
+
+        await saveConversationTurn({
+          sessionId: loadedSession.id,
+          userId: options.auth.userId,
+          userText,
+          assistantText: redactSensitiveString(assistantText),
+          state: currentState,
+          payload: mutablePayload,
+          observability,
+          db: options.db,
+          now: getNow(),
+        });
+
+        logRedactedObservability(observability);
+        writer.write({
+          type: "data-observability",
+          data: observability,
+        });
+        resolveObs(observability);
+      } catch (err) {
+        const failedObs: AgentObservabilityRecord = {
+          requestId,
+          conversationId: loadedSession.id,
+          provider: resolvedModel.provider,
+          model: resolvedModel.modelId,
+          stateBefore: stateBeforeTurn,
+          stateAfter: currentState,
+          latencyMs: Date.now() - startedAtMs,
+          usage: { inputTokens: 0, outputTokens: 0, totalTokens: 0 },
+          estimatedCostUsd: null,
+          toolTraces,
+          status: "failed",
+          errorCode: err instanceof AgentConfigError ? err.code : "LLM_STREAM_ERROR",
+        };
+        logRedactedObservability(failedObs);
+        resolveObs(failedObs);
+        throw err;
+      } finally {
+        await mcp.close().catch(() => undefined);
+      }
+    },
+    onError: () =>
+      "Genie encountered a temporary issue reaching the language model provider. Please retry.",
+  });
+
+  const response = createUIMessageStreamResponse({
+    stream,
+    headers: {
+      "Cache-Control": "no-store",
+      "X-Request-Id": requestId,
+      "X-Conversation-Id": loadedSession.id,
+      "X-Conversation-State": currentState,
+    },
+  });
+
+  return {
+    requestId,
+    conversationId: loadedSession.id,
+    response,
+    observabilityPromise,
+  };
+}

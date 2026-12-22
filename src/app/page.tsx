@@ -59,6 +59,12 @@ const PLANNED_ENDPOINTS = [
     status: "Live (Phase 3)",
     detail: "Remote Streamable HTTP MCP server exposing 8 mandatory + 3 cart commerce tools.",
   },
+  {
+    method: "POST / GET",
+    path: "/api/chat · /api/chat/sessions",
+    status: "Live (Phase 4)",
+    detail: "Streaming Genie agent consuming /mcp with server-enforced confirmation gate.",
+  },
 ];
 
 const MCP_TOOLS = [
@@ -81,7 +87,7 @@ export default function Home() {
       <header className="flex flex-col gap-4 border-b border-zinc-200 pb-8 dark:border-zinc-800">
         <div className="flex flex-wrap items-center gap-3">
           <span className="inline-flex items-center rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-medium text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/60 dark:text-emerald-300">
-            Phase 3 · Remote MCP Server Live
+            Phase 4 · Genie AI Agent &amp; Chat Live
           </span>
           <span className="text-xs text-zinc-500 dark:text-zinc-400">
             India AI Open · Round 2 AI Engineer
@@ -97,8 +103,26 @@ export default function Home() {
         </p>
         <div className="flex flex-wrap gap-3 pt-2">
           <Link
-            href="/api/health"
+            href="/chat"
             className="inline-flex items-center rounded-lg bg-zinc-900 px-4 py-2 text-sm font-medium text-white transition hover:bg-zinc-700 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-300"
+          >
+            Open Genie Chat
+          </Link>
+          <Link
+            href="/login"
+            className="inline-flex items-center rounded-lg border border-zinc-300 px-4 py-2 text-sm font-medium text-zinc-800 transition hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800"
+          >
+            Sign in
+          </Link>
+          <Link
+            href="/signup"
+            className="inline-flex items-center rounded-lg border border-zinc-300 px-4 py-2 text-sm font-medium text-zinc-800 transition hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800"
+          >
+            Sign up
+          </Link>
+          <Link
+            href="/api/health"
+            className="inline-flex items-center rounded-lg border border-zinc-300 px-4 py-2 text-sm font-medium text-zinc-800 transition hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800"
           >
             Check /api/health
           </Link>

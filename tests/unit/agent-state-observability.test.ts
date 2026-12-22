@@ -1,0 +1,230 @@
+import { describe, expect, it } from "vitest";
+import { redactSensitiveString, redactSensitiveValue } from "@/agent/observability";
+import { AgentConfigError, estimateProviderCostUsd, resolveLanguageModel } from "@/agent/provider";
+import {
+  classifyUserConfirmationIntent,
+  conversationStatePayloadSchema,
+  evaluatePlaceOrderGate,
+  reconcileStateOnTurnStart,
+  updateConstraintsFromUserText,
+} from "@/agent/state";
+import { parseServerEnv } from "@/lib/env";
+
+describe("Phase 4 Genie state machine, confirmation gate, provider & redaction", () => {
+  it("classifies explicit affirmations vs refusals vs cart-editing requests", () => {
+    expect(classifyUserConfirmationIntent("yes")).toBe("affirm");
+    expect(classifyUserConfirmationIntent("Yes, place the order")).toBe("affirm");
+    expect(classifyUserConfirmationIntent("Confirm high value order")).toBe("affirm");
+
+    expect(classifyUserConfirmationIntent("no")).toBe("decline");
+    expect(classifyUserConfirmationIntent("No, cancel that")).toBe("decline");
+    expect(classifyUserConfirmationIntent("don't place it yet")).toBe("decline");
+
+    // Mutating requests containing yes/ok must NOT authorize order placement
+    expect(classifyUserConfirmationIntent("yes, swap it for something less spicy")).toBe("neutral");
+    expect(classifyUserConfirmationIntent("make it two instead")).toBe("neutral");
+    expect(classifyUserConfirmationIntent("something nice")).toBe("neutral");
+  });
+
+  it("tracks constraints across turns and resets obsolete dish prefs on new topic while keeping allergens", () => {
+    let constraints = updateConstraintsFromUserText(
+      { statedAllergens: [] },
+      "Find me something spicy under ₹300 in Bengaluru, allergic to sesame",
+    );
+    expect(constraints.city).toBe("Bengaluru");
+    expect(constraints.maxPrice).toBe(300);
+    expect(constraints.spiceLevelMin).toBe(3);
+    expect(constraints.statedAllergens).toContain("sesame");
+
+    constraints = updateConstraintsFromUserText(constraints, "make it mild instead of spicy");
+    expect(constraints.spiceLevelMin).toBeUndefined();
+    expect(constraints.spiceLevelMax).toBe(2);
+
+    constraints = updateConstraintsFromUserText(
+      constraints,
+      "actually forget that, look for Chinese within 25 min",
+    );
+    expect(constraints.cuisine).toBe("Chinese");
+    expect(constraints.maxEtaMinutes).toBe(25);
+    expect(constraints.maxPrice).toBeUndefined();
+    expect(constraints.spiceLevelMax).toBeUndefined();
+    expect(constraints.statedAllergens).toContain("sesame");
+  });
+
+  it("enforces deterministic confirmation gate across all states, expiry, cart drift & >₹2,000", () => {
+    const now = new Date("2026-12-22T12:00:00.000Z");
+    const basePayload = conversationStatePayloadSchema.parse({
+      cartRevision: {
+        cartId: "c1",
+        cartHash: "hash-1",
+        restaurantId: "R001",
+        totalQuantity: 1,
+        totalInr: 343,
+      },
+      pendingPreview: {
+        confirmationId: "conf-1",
+        cartHash: "hash-1",
+        totalInr: 343,
+        expiresAt: "2026-12-22T12:05:00.000Z",
+        requiresHighValueConfirmation: false,
+        requiresDefaultBudgetConfirmation: false,
+        highValueWarningShown: false,
+      },
+    });
+
+    // Blocked in DISCOVERY / CART_READY even if user says "yes"
+    expect(
+      evaluatePlaceOrderGate({
+        state: "CART_READY",
+        payload: basePayload,
+        userIntent: "affirm",
+        previewCreatedInCurrentTurn: false,
+        cartMutatedInCurrentTurn: false,
+        now,
+      }).allowed,
+    ).toBe(false);
+
+    // Blocked if preview created in the same turn
+    expect(
+      evaluatePlaceOrderGate({
+        state: "AWAITING_CONFIRMATION",
+        payload: basePayload,
+        userIntent: "affirm",
+        previewCreatedInCurrentTurn: true,
+        cartMutatedInCurrentTurn: false,
+        now,
+      }).allowed,
+    ).toBe(false);
+
+    // Blocked if cart mutated in same turn
+    expect(
+      evaluatePlaceOrderGate({
+        state: "AWAITING_CONFIRMATION",
+        payload: basePayload,
+        userIntent: "affirm",
+        previewCreatedInCurrentTurn: false,
+        cartMutatedInCurrentTurn: true,
+        now,
+      }).allowed,
+    ).toBe(false);
+
+    // Blocked if expired
+    expect(
+      evaluatePlaceOrderGate({
+        state: "AWAITING_CONFIRMATION",
+        payload: basePayload,
+        userIntent: "affirm",
+        previewCreatedInCurrentTurn: false,
+        cartMutatedInCurrentTurn: false,
+        now: new Date("2026-12-22T12:06:00.000Z"),
+      }),
+    ).toMatchObject({ allowed: false, errorCode: "CONFIRMATION_EXPIRED" });
+
+    // Allowed when valid pending preview & explicit user affirmation in this turn
+    expect(
+      evaluatePlaceOrderGate({
+        state: "AWAITING_CONFIRMATION",
+        payload: basePayload,
+        userIntent: "affirm",
+        previewCreatedInCurrentTurn: false,
+        cartMutatedInCurrentTurn: false,
+        requestedConfirmationId: "conf-1",
+        now,
+      }),
+    ).toMatchObject({ allowed: true });
+
+    // High-value > ₹2,000 requires warning already shown
+    const hvPayload = conversationStatePayloadSchema.parse({
+      ...basePayload,
+      pendingPreview: {
+        ...basePayload.pendingPreview!,
+        totalInr: 2401,
+        requiresHighValueConfirmation: true,
+        highValueWarningShown: false,
+      },
+    });
+    expect(
+      evaluatePlaceOrderGate({
+        state: "AWAITING_HIGH_VALUE_ACKNOWLEDGEMENT",
+        payload: hvPayload,
+        userIntent: "affirm",
+        previewCreatedInCurrentTurn: false,
+        cartMutatedInCurrentTurn: false,
+        now,
+      }),
+    ).toMatchObject({ allowed: false, errorCode: "HIGH_VALUE_CONFIRMATION_REQUIRED" });
+
+    // Allowed once warning was shown on preview turn
+    hvPayload.pendingPreview!.highValueWarningShown = true;
+    expect(
+      evaluatePlaceOrderGate({
+        state: "AWAITING_HIGH_VALUE_ACKNOWLEDGEMENT",
+        payload: hvPayload,
+        userIntent: "affirm",
+        previewCreatedInCurrentTurn: false,
+        cartMutatedInCurrentTurn: false,
+        now,
+      }),
+    ).toMatchObject({ allowed: true, confirmHighValue: true });
+
+    // Reconcile clears expired or declined previews cleanly
+    const declined = reconcileStateOnTurnStart(
+      "AWAITING_CONFIRMATION",
+      basePayload,
+      "no never mind",
+      now,
+    );
+    expect(declined.state).toBe("CART_READY");
+    expect(declined.payload.pendingPreview).toBeNull();
+  });
+
+  it("redacts JWTs, API keys, passwords, emails, and delivery addresses from observability", () => {
+    const sampleToken = "Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ1MSJ9.signaturepart12345";
+    expect(redactSensitiveString(`Header ${sampleToken}`)).not.toContain("signaturepart12345");
+
+    const redacted = redactSensitiveValue({
+      token: "secret-jwt",
+      bearerToken: sampleToken,
+      password: "Password123!",
+      email: "asha@example.com",
+      delivery_address: "221B Baker Street",
+      usage: { inputTokens: 120, outputTokens: 40, totalTokens: 160 },
+      nested: { bearerToken: sampleToken },
+      toolName: "add_to_cart",
+    }) as Record<string, unknown>;
+
+    expect(redacted.token).toBe("[REDACTED]");
+    expect(redacted.bearerToken).toBe("[REDACTED]");
+    expect(redacted.password).toBe("[REDACTED]");
+    expect(redacted.email).toBe("[REDACTED]");
+    expect(redacted.delivery_address).toBe("[REDACTED]");
+    expect(redacted.usage).toEqual({ inputTokens: 120, outputTokens: 40, totalTokens: 160 });
+    expect(redacted.toolName).toBe("add_to_cart");
+  });
+
+  it("resolves configurable LLM providers safely and fails gracefully when API key is missing", () => {
+    expect(() =>
+      resolveLanguageModel({ envConfig: parseServerEnv({ LLM_PROVIDER: "google" }) }),
+    ).toThrow(AgentConfigError);
+
+    const openaiResolved = resolveLanguageModel({
+      envConfig: parseServerEnv({
+        LLM_PROVIDER: "openai",
+        LLM_MODEL: "gpt-4o-mini",
+        OPENAI_API_KEY: "sk-test-1234567890",
+      }),
+    });
+    expect(openaiResolved.provider).toBe("openai");
+    expect(openaiResolved.modelId).toBe("gpt-4o-mini");
+
+    const openrouterResolved = resolveLanguageModel({
+      envConfig: parseServerEnv({
+        LLM_PROVIDER: "openrouter",
+        LLM_MODEL: "openai/gpt-4o-mini",
+        OPENROUTER_API_KEY: "sk-or-test-1234567890",
+      }),
+    });
+    expect(openrouterResolved.provider).toBe("openrouter");
+    expect(estimateProviderCostUsd("google", "gemini-2.5-flash", 1000, 500)).toBeGreaterThan(0);
+  });
+});

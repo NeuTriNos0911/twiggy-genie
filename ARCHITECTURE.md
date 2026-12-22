@@ -247,3 +247,31 @@ twiggy-genie/
 ├── vitest.config.ts
 └── tsconfig.json
 ```
+
+---
+
+## 9. Genie Agent State Machine, Confirmation Gate & Ask-vs-Act Policy (Phase 4)
+
+Genie (`src/agent/*`) consumes ONLY the authenticated `/mcp` Streamable HTTP server via `@modelcontextprotocol/client` (`connectGenieMcpClient`) scoped to the caller's Bearer JWT — zero direct commerce DB access.
+
+```mermaid
+stateDiagram-v2
+  [*] --> DISCOVERY
+  DISCOVERY --> CART_READY: add_to_cart (qty > 0)
+  CART_READY --> DISCOVERY: remove_from_cart (cart empty)
+  CART_READY --> AWAITING_CONFIRMATION: preview_order (total <= INR 2000)
+  CART_READY --> AWAITING_HIGH_VALUE_ACKNOWLEDGEMENT: preview_order (total > INR 2000)
+
+  AWAITING_CONFIRMATION --> CART_READY: cart mutation / decline / preview expired
+  AWAITING_HIGH_VALUE_ACKNOWLEDGEMENT --> CART_READY: cart mutation / decline / preview expired
+
+  AWAITING_CONFIRMATION --> ORDER_PLACED: explicit confirmation + place_order
+  AWAITING_HIGH_VALUE_ACKNOWLEDGEMENT --> ORDER_PLACED: explicit ack after warning + place_order
+```
+
+### Server-Side Enforcement & Ask-vs-Act Rules
+
+1. **Same-Turn Preview + Place Blocked:** Whenever `preview_order` or any cart mutation (`add_to_cart`, `update_cart_item`, `remove_from_cart`, `replace_cart_item`) executes in a turn, `prepareStep` removes `place_order` from `activeTools` and `evaluatePlaceOrderGate` blocks `place_order`.
+2. **Explicit Preview-Bound Affirmation Required:** `classifyUserConfirmationIntent` treats unrelated `"yes"` turns, ambiguous turns, declines (`"no"`, `"cancel"`), and cart-editing phrases (`"yes, swap..."`) as non-confirming.
+3. **Ask-vs-Act Policy:** Genie asks **one** focused clarifying question only when missing/ambiguous intent materially blocks execution (e.g., `"Something nice"`, `"make it two"` on empty cart, or unavailable named restaurant); otherwise it acts directly with safe, profile-compliant dishes and explains constraints honestly when none qualify.
+4. **Redacted Observability:** Every turn logs and streams redacted `AgentObservabilityRecord` telemetry (`requestId`, `conversationId`, `provider`, `model`, `stateBefore`, `stateAfter`, `latencyMs`, token usage, estimated cost, per-tool duration and `success`/`errorCode`), stripping JWTs, API keys, passwords, emails, and addresses.
