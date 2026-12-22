@@ -31,19 +31,20 @@ Phased roadmap for **Twiggy Genie** from Phase 0 foundation through production d
 
 ---
 
-## Phase 2 — Commerce Domain Service, Guardrails & REST API
+## Phase 2 — Commerce Domain Service, Guardrails & REST API _(Current — Complete)_
 
 - **Dependencies:** Phase 1 complete.
 - **Modules:**
-  - `src/services/geo.ts` — Haversine distance, city centroids, ETA formula (`prep_minutes + ceil((km * 1.3 / 25) * 60)`).
-  - `src/services/guardrails.ts` — Pure deterministic checks (`diet`, `allergen`, `is_open`, single-restaurant, high-value >₹2,000, canonical `cart_hash`, description sanitization).
+  - `src/services/errors.ts`, `src/lib/fuzzy.ts`, `src/lib/query-params.ts` — Structured `CommerceError` taxonomy, numeric-safe fuzzy text scoring (never substituting distinct numbered outlets), and strict query/body parsing.
+  - `src/services/geo.ts` — Haversine distance, 25 km/h (1.3x detour) simulated travel minutes, and Parallel Kitchen `max(prep_minutes)` aggregation rule.
+  - `src/services/guardrails.ts` — Deterministic checks (`veg`/`jain`/`eggetarian`/`nonveg`, allergen overlap, `is_open`, >₹2,000 threshold, canonical `cart_hash`, control-char sanitization).
   - `src/services/commerce.ts`, `src/services/cart.ts`, `src/services/orders.ts`, `src/services/order-simulator.ts`.
-  - REST routes: `/api/restaurants`, `/api/restaurants/[id]/menu`, `/api/cart`, `/api/orders/preview`, `/api/orders`, `/api/orders/[id]`, `/api/orders/[id]/cancel`.
+  - REST routes: `/api/restaurants`, `/api/restaurants/[id]/menu`, `/api/cart`, `/api/cart/items/[dishId]`, `/api/cart/replace`, `/api/orders/preview`, `/api/orders`, `/api/orders/[id]`, `/api/orders/[id]/cancel` (documented in [API_CONTRACT.md](./API_CONTRACT.md)).
 - **Acceptance Criteria:**
-  - 100% deterministic guardrail unit test coverage (including all 9 closed restaurants, `eggetarian` vs `egg` normalization, `jain`, allergen intersections, duplicate dish names, >₹2,000 threshold, cart-hash invalidation).
-  - Transactional `place_order` rejects forged/expired/reused/stale-cart/cross-user confirmation IDs.
-  - Deterministic timestamp-driven lifecycle simulator (`PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED`) with cancellation guards.
-- **Verification:** Vitest unit + integration suite (including negative security cases), `npm run ci`.
+  - All core commerce operations work end-to-end without an LLM using authoritative DB prices (paise) and authenticated identity.
+  - Transactional cart mutations (`FOR UPDATE`) + atomic `preview_order` → `place_order` confirmation verification (forged/expired/reused/stale-cart/cross-user/`>₹2,000` rejected).
+  - Timestamp-driven serverless lifecycle simulator (`PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED`) + stage-enforced cancellation (`PLACED`/`ACCEPTED` only).
+- **Status:** Complete.
 
 ---
 

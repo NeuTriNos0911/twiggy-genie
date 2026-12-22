@@ -2,8 +2,8 @@
 
 Authenticated remote **Model Context Protocol (MCP)** server, serverless **Twiggy Commerce API**, deterministic safety guardrails, and **Genie AI** ordering assistant — built for the **India AI Open Round 2 (AI Engineer)** assignment.
 
-> **Current Status:** **Phase 1 Complete (Database, Authentication & Dataset Ingestion).**
-> Normalized Neon PostgreSQL schema, Drizzle migrations, idempotent ingestion of 120 restaurants & 3,000 dishes, JWT Bearer authentication (`/api/auth/*`, `/api/profile`), and `POST /api/eval/token` are live. Commerce endpoints, `/mcp`, Genie agent, and M6 evals follow in Phases 2–5 per `IMPLEMENTATION_PLAN.md`.
+> **Current Status:** **Phase 2 Complete (Twiggy Commerce API, Guardrails & Order Simulator).**
+> Shared domain services for search, fuzzy matching, Haversine ETA, deterministic code guardrails, transactional single-restaurant carts, preview/confirmation-gated ordering, and timestamp-driven order lifecycle simulation are live alongside Phase 1 auth and Neon PostgreSQL persistence. Remote `/mcp`, Genie agent, and M6 evals follow in Phases 3–5 per `IMPLEMENTATION_PLAN.md`.
 
 ---
 
@@ -13,6 +13,7 @@ Authenticated remote **Model Context Protocol (MCP)** server, serverless **Twigg
 | -------------------------------------------------- | ------------------------------------------------------------------------------------- |
 | [REQUIREMENTS.md](./REQUIREMENTS.md)               | M1–M6, G1–G3, bonus, hidden-test risks, dataset audit, RTM, and explicit assumptions  |
 | [ARCHITECTURE.md](./ARCHITECTURE.md)               | Modular monolith design, Mermaid diagrams, Drizzle schema, security model, trade-offs |
+| [API_CONTRACT.md](./API_CONTRACT.md)               | Phase 2 Commerce REST endpoints, ETA/cart policies, and error taxonomy                |
 | [MCP_CONTRACT.md](./MCP_CONTRACT.md)               | Exact specs for `POST /api/eval/token`, `/mcp`, and all 8 mandatory MCP tools         |
 | [IMPLEMENTATION_PLAN.md](./IMPLEMENTATION_PLAN.md) | Phased delivery roadmap (Phases 0–6) and acceptance criteria                          |
 | [EVAL_PLAN.md](./EVAL_PLAN.md)                     | M6 intent evaluation plan, 15 direct `/mcp` adversarial tests, metrics schema         |

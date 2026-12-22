@@ -7,6 +7,7 @@ import {
   type AuthenticatedContext,
   type AuthServiceOptions,
 } from "@/services/auth";
+import { CommerceError } from "@/services/errors";
 
 export const DEFAULT_MAX_BODY_BYTES = 16_384;
 
@@ -128,7 +129,7 @@ export function clearSessionCookie(response: NextResponse): void {
   });
 }
 
-export function toAuthErrorResponse(error: unknown): NextResponse {
+export function toApiErrorResponse(error: unknown): NextResponse {
   const headers: Record<string, string> = {
     "Cache-Control": "no-store",
   };
@@ -151,6 +152,19 @@ export function toAuthErrorResponse(error: unknown): NextResponse {
     );
   }
 
+  if (error instanceof CommerceError) {
+    return NextResponse.json(
+      {
+        error: {
+          code: error.code,
+          message: error.message,
+          ...(error.details ? { details: error.details } : {}),
+        },
+      },
+      { status: error.status, headers },
+    );
+  }
+
   return NextResponse.json(
     {
       error: {
@@ -161,3 +175,5 @@ export function toAuthErrorResponse(error: unknown): NextResponse {
     { status: 500, headers },
   );
 }
+
+export const toAuthErrorResponse = toApiErrorResponse;

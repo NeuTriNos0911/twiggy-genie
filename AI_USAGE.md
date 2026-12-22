@@ -35,6 +35,19 @@ This file tracks honest, transparent disclosure of AI assistance across every ph
 
 ---
 
+## Phase 2 — Twiggy Commerce API, Guardrails & Order Simulator
+
+**AI Tools Used:** Antigravity coding assistant (Gemini model during Phase 2 execution).
+
+### How AI Was Used
+
+- **Geospatial ETA & Search Matching:** Implemented Haversine distance + simulated 25 km/h (1.3x detour) travel minutes, parallel kitchen `max(prepMinutes)` aggregation (`src/services/geo.ts`), and numeric-safe Levenshtein/token matching (`src/lib/fuzzy.ts`) that rejects silent substitution on uncertain restaurant names.
+- **Deterministic Guardrails & Shared Domain Services:** Built `src/services/guardrails.ts`, `src/services/commerce.ts`, `src/services/cart.ts`, `src/services/order-simulator.ts`, and `src/services/orders.ts` enforcing diet, allergen, `is_open`, single-restaurant cart, authoritative paise pricing, >₹2,000 re-confirmation, and confirmation-ID invariants in PostgreSQL transactions.
+- **Commerce REST Routes & API Docs:** Exposed authenticated endpoints under `/api/restaurants`, `/api/cart`, and `/api/orders`, and documented contracts and assumptions in `API_CONTRACT.md`, `README.md`, and `IMPLEMENTATION_PLAN.md`.
+- **Tests & Self-Review:** Added 10 unit tests (`tests/unit/commerce-geo-guardrails.test.ts`) and 6 full-stack PGlite PostgreSQL integration tests (`tests/integration/commerce-api.test.ts`) covering filtering, ETA, closed restaurants, concurrent cart edits, atomic swaps, confirmation enforcement, order lifecycle, and cross-user isolation.
+
+---
+
 ## Future Phases (Template)
 
-Append entries for Phases 2–6 noting: tool/model used, scope assisted, manual architectural decisions/overrides, and verification performed.
+Append entries for Phases 3–6 noting: tool/model used, scope assisted, manual architectural decisions/overrides, and verification performed.
