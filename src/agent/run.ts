@@ -481,6 +481,13 @@ export async function runGenieChat(options: RunGenieChatOptions): Promise<RunGen
           maxRetries: options.maxRetries ?? DEFAULT_AGENT_MAX_RETRIES,
           timeout: options.timeoutMs ?? DEFAULT_AGENT_TIMEOUT_MS,
           abortSignal: options.abortSignal,
+          onError({ error }) {
+            const safeMsg =
+              error instanceof Error
+                ? redactSensitiveString(error.message)
+                : "Provider stream error";
+            console.error(`[twiggy-genie][agent] Stream error: ${safeMsg}`);
+          },
         });
 
         writer.merge(result.toUIMessageStream());

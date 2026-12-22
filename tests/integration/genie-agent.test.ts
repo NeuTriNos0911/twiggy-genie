@@ -570,4 +570,139 @@ describe("Phase 4: Genie AI Agent, Authenticated MCP Consumption & Confirmation 
     expect(obsHv.stateAfter).toBe("ORDER_PLACED");
     expect(obsHv.toolTraces[0]).toMatchObject({ toolName: "place_order", success: true });
   });
+
+  it("handles empty-cart edits, inconsistent constraints, preview invalidation on removal, and provider cancellation safely", async () => {
+    const soyJainUser = await issueEvalUser({
+      diet: "jain",
+      allergens: ["soy"],
+      city: "Bengaluru",
+      budget: 800,
+    });
+
+    // 1. Ambiguous quantity request with empty cart asks which dish without mutating cart
+    const emptyQtyModel = new MockLanguageModelV4({
+      doStream: async (callOpts) => {
+        expect(callOpts.tools?.some((tl) => tl.name === "place_order")).toBe(false);
+        return makeTextStream("Your cart is empty. Which dish would you like me to order two of?");
+      },
+    });
+    const rEmpty = await runGenieChat({
+      auth: { userId: soyJainUser.userId },
+      bearerToken: soyJainUser.token,
+      messages: [{ role: "user", content: "Make it two" }],
+      db,
+      modelOverride: emptyQtyModel,
+    });
+    await consumeStreamText(rEmpty.response);
+    expect((await rEmpty.observabilityPromise).stateAfter).toBe("DISCOVERY");
+
+    // 2. Inconsistent request: soy-allergic Jain user asks for Chinese food -> 0 eligible results
+    let incStep = 0;
+    const inconsistentModel = new MockLanguageModelV4({
+      doStream: async () => {
+        incStep += 1;
+        if (incStep === 1) {
+          return makeToolCallStream("search_restaurants", {
+            city: "Bengaluru",
+            cuisine: "Chinese",
+            limit: 5,
+          });
+        }
+        return makeTextStream(
+          "All Chinese dishes in the menu contain soy, which conflicts with your soy allergy. Would you like South Indian or North Indian Jain-safe options instead?",
+        );
+      },
+    });
+    const rInc = await runGenieChat({
+      auth: { userId: soyJainUser.userId },
+      bearerToken: soyJainUser.token,
+      sessionId: rEmpty.conversationId,
+      messages: [{ role: "user", content: "Find me Chinese food" }],
+      db,
+      modelOverride: inconsistentModel,
+    });
+    await consumeStreamText(rInc.response);
+    const obsInc = await rInc.observabilityPromise;
+    expect(obsInc.stateAfter).toBe("DISCOVERY");
+    expect(obsInc.toolTraces[0]).toMatchObject({ toolName: "search_restaurants", success: true });
+
+    // 3. Add two safe items -> preview -> remove one item -> previous confirmation invalidated cleanly
+    const standardUser = await issueEvalUser({
+      diet: "veg",
+      allergens: [],
+      city: "Bengaluru",
+      budget: 1000,
+    });
+    let step3 = 0;
+    const setupPreviewModel = new MockLanguageModelV4({
+      doStream: async () => {
+        step3 += 1;
+        if (step3 === 1)
+          return makeToolCallStream("add_to_cart", { dish_id: "D0001", quantity: 1 });
+        if (step3 === 2)
+          return makeToolCallStream("add_to_cart", { dish_id: "D0005", quantity: 1 });
+        if (step3 === 3) return makeToolCallStream("preview_order", {});
+        return makeTextStream("Preview created. Reply yes to confirm.");
+      },
+    });
+    const rPrev = await runGenieChat({
+      auth: { userId: standardUser.userId },
+      bearerToken: standardUser.token,
+      messages: [{ role: "user", content: "Add D0001 and D0005 and preview" }],
+      db,
+      modelOverride: setupPreviewModel,
+    });
+    await consumeStreamText(rPrev.response);
+    expect((await rPrev.observabilityPromise).stateAfter).toBe("AWAITING_CONFIRMATION");
+
+    let stepRemove = 0;
+    const removeAfterPreviewModel = new MockLanguageModelV4({
+      doStream: async () => {
+        stepRemove += 1;
+        if (stepRemove === 1) {
+          return makeToolCallStream("remove_from_cart", { dish_id: "D0005" });
+        }
+        return makeTextStream(
+          "Removed the second item. Please confirm if you want a fresh preview.",
+        );
+      },
+    });
+    const rRem = await runGenieChat({
+      auth: { userId: standardUser.userId },
+      bearerToken: standardUser.token,
+      sessionId: rPrev.conversationId,
+      messages: [{ role: "user", content: "Remove the second item" }],
+      db,
+      modelOverride: removeAfterPreviewModel,
+    });
+    await consumeStreamText(rRem.response);
+    expect((await rRem.observabilityPromise).stateAfter).toBe("CART_READY");
+
+    const [updatedSess] = await db
+      .select()
+      .from(schema.conversationSessions)
+      .where(eq(schema.conversationSessions.id, rPrev.conversationId))
+      .limit(1);
+    expect((updatedSess!.stateJson as { pendingPreview: unknown }).pendingPreview).toBeNull();
+
+    // 4. Mid-flight model stream failure/cancellation logs redacted failure and never leaks secrets
+    const failingModel = new MockLanguageModelV4({
+      doStream: async () => {
+        throw new Error(`Upstream failure using Bearer ${standardUser.token}`);
+      },
+    });
+    const rFail = await runGenieChat({
+      auth: { userId: standardUser.userId },
+      bearerToken: standardUser.token,
+      sessionId: rPrev.conversationId,
+      messages: [{ role: "user", content: "Try again" }],
+      db,
+      modelOverride: failingModel,
+    });
+    const failSse = await consumeStreamText(rFail.response);
+    expect(failSse).not.toContain(standardUser.token);
+    const failObs = await rFail.observabilityPromise;
+    expect(failObs.status).toBe("failed");
+    expect(failObs.errorCode).toBe("LLM_STREAM_ERROR");
+  });
 });
