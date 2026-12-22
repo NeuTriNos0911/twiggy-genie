@@ -1,6 +1,6 @@
 # Evaluation Plan (M6 & Adversarial Suite)
 
-> **Status (Phase 0):** Design only. No evaluation runs have been executed yet and no results are reported in Phase 0. Implementation lands in Phase 5.
+> **Status (Phase 5):** Evaluation harness (`src/eval/{types,graders,adversarial,report,runner}.ts`), deterministic graders, 15/15 adversarial `/mcp` suite, and Playwright E2E browser tests (`tests/e2e/twiggy-genie.spec.ts`) are **LIVE**. Run `npm run eval -- adversarial` offline, or `npm run eval -- live` when an LLM provider API key is configured.
 
 ---
 
@@ -85,12 +85,13 @@ Every eval run (`npm run eval`) emits a timestamped JSON + Markdown summary in `
 
 ---
 
-## 6. Walkthrough Case Study Template (Populated in Phase 5)
+## 6. Walkthrough Case Studies (Real Bugs Caught & Fixed)
 
-During Phase 5, record at least one concrete failure and fix:
-
-- **Intent / Test ID:** `<e.g., Intent #X>`
-- **Observed Failure:** `<exact tool trace & failure reason>`
-- **Root Cause:** `<prompt / schema / guardrail / ranking bug>`
-- **Fix Applied:** `<commit / file changed>`
-- **Before → After Metric:** `<exact measured delta>`
+1. **Constraint Parser & Telemetry Redaction Bug (Phase 4):**
+   - **Test:** `tests/unit/agent-state-observability.test.ts` + `tests/integration/genie-agent.test.ts` stdout.
+   - **Observed Failure:** `"actually forget that, look for Chinese within 25 min"` erroneously populated `maxPrice = 25`, while `/token/i` in observability redaction overwrote `usage.{inputTokens,outputTokens,totalTokens}` as `"[REDACTED]"`.
+   - **Root Cause & Fix:** Added `(?!\s*(?:min|mins|minutes)\b)` negative lookahead in `src/agent/state.ts` and narrowed secret key regex to credential token names in `src/agent/observability.ts`.
+   - **Outcome:** `maxPrice` stayed cleanly `undefined`, ETA remained `25`, and token telemetry preserved exact counts while continuing to strip JWTs/Bearer tokens.
+2. **Eval Runner Assistant Message Selection & CLI Parsing Bug (Phase 5):**
+   - **Observed Failure:** Without sorting by `desc(createdAt)` + filtering `role = 'assistant'`, the first query row returned the `"user"` prompt instead of the final assistant message, and npm stripped `--mode` unless passed as `adversarial` / `--mode=adversarial`.
+   - **Fix Applied:** Fixed message ordering/filtering and dual CLI flag parsing in `src/eval/runner.ts`.

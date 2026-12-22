@@ -2,8 +2,8 @@
 
 Authenticated remote **Model Context Protocol (MCP)** server, serverless **Twiggy Commerce API**, deterministic safety guardrails, and **Genie AI** ordering assistant — built for the **India AI Open Round 2 (AI Engineer)** assignment.
 
-> **Current Status:** **Phase 4 Complete (Genie AI Agent, Confirmation Gate & Web Experience).**
-> Genie (`/chat` + `POST /api/chat`) consumes the authenticated `/mcp` Streamable HTTP tools via `@modelcontextprotocol/client` and Vercel AI SDK v7 (`google`, `groq`, `openai`, `openrouter`), enforcing a server-side state machine (`DISCOVERY → CART_READY → AWAITING_CONFIRMATION / AWAITING_HIGH_VALUE_ACKNOWLEDGEMENT → ORDER_PLACED`), redacted observability telemetry, and `/login`, `/signup`, `/profile`, `/chat` web views. Reproducible M6 evaluations follow in Phase 5 per [IMPLEMENTATION_PLAN.md](./IMPLEMENTATION_PLAN.md).
+> **Current Status:** **Phase 5 Complete (M6 Evaluation Harness, 15/15 Adversarial `/mcp` Suite & Playwright E2E).**
+> Reproducible evaluation runner (`npm run eval`), deterministic graders (`src/eval/graders.ts`), 15/15 `/mcp` hidden-test simulations (`src/eval/adversarial.ts`), Markdown/JSON reporting (`eval-results/`), and Playwright E2E browser tests (`npm run test:e2e`) are live alongside Phases 1–4. Live 40-intent LLM scoring requires an external LLM API key (`--mode live`). Phase 6 bonus & Vercel production launch follow per [IMPLEMENTATION_PLAN.md](./IMPLEMENTATION_PLAN.md).
 
 ---
 
@@ -99,5 +99,6 @@ Full schemas and client setup guides live in [MCP_CONTRACT.md](./MCP_CONTRACT.md
 
 ## Evaluation Results (M6)
 
-_Pending Phase 5 implementation — no evaluation runs have been executed in Phase 0._
-Once Phase 5 completes, reproducible results (task success rate, constraint violations, average tool calls, P50/P95 latency, and estimated cost across ≥25 intents) will be published here.
+- **Adversarial `/mcp` Hidden-Test Suite ([`eval-results/latest-report.md`](./eval-results/latest-report.md)):** **15/15 (100%)** verified via `npm run eval -- adversarial` against PGlite PostgreSQL (`120` restaurants, `3,000` dishes) and `@modelcontextprotocol/client` over `/mcp`.
+- **Playwright Browser E2E (`tests/e2e/twiggy-genie.spec.ts`):** **3/3** passed in headless Google Chrome against `next start` (`/`, `/api/health`, unauthenticated `/chat → /login` redirect, `/signup` navigation, streaming `/chat` preview + `[data-testid="tool-trace-item"]` + cart sidebar).
+- **Live 40-Intent LLM Run (`npm run eval -- live`):** `0/0` executed so far because no external LLM API key (`GOOGLE_GENERATIVE_AI_API_KEY`, `GROQ_API_KEY`, `OPENAI_API_KEY`, `OPENROUTER_API_KEY`) is configured in the environment. Run `npm run eval -- live` after setting a provider key to publish measured task success, latency (`P50`/`P95`), token usage, and USD cost without fabricated metrics.

@@ -86,6 +86,18 @@ This file tracks honest, transparent disclosure of AI assistance across every ph
 
 ---
 
+## Phase 5 — Reproducible Evaluation Harness & Playwright E2E
+
+**AI Tools Used:** Antigravity coding assistant (Gemini model during Phase 5 execution).
+
+### How AI Was Used
+
+- **Deterministic Graders & Eval Runner (`src/eval/*`):** Implemented `eval-graders`, 15-case `/mcp` adversarial hidden-test runner (`runAdversarialMcpSuite`), JSON/Markdown reporting (`writeEvalReport`), and `npm run eval` CLI (`src/eval/runner.ts`) supporting `--mode live` (real LLM when configured) and `--mode adversarial`.
+- **Tests & Browser Verification:** Added `tests/unit/eval-graders.test.ts`, `tests/integration/eval-harness.test.ts`, and Playwright E2E tests (`tests/e2e/twiggy-genie.spec.ts`) executed against `next start` in headless Chrome.
+- **No Fabricated Numbers:** Since no live LLM provider API key was configured locally during Phase 5, `intents.total` is reported honestly as `0/0` (`adversarial_only` mode) alongside verified `15/15` `/mcp` adversarial results and `3/3` Playwright E2E passes.
+
+---
+
 ## Future Phases (Template)
 
-Append entries for Phases 5–6 noting: tool/model used, scope assisted, manual architectural decisions/overrides, and verification performed.
+Append entries for Phase 6 noting: tool/model used, scope assisted, manual architectural decisions/overrides, and verification performed.

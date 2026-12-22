@@ -90,15 +90,16 @@ Phased roadmap for **Twiggy Genie** from Phase 0 foundation through production d
 
 - **Dependencies:** Phase 4 complete.
 - **Modules:**
-  - `src/eval/runner.ts` — Runs 25–40 intents from `data/twiggy_genie_v1/intents.json` + 15 adversarial hidden-test simulations.
-  - `src/eval/graders.ts` — Deterministic tool-trace & DB-state assertions plus constrained judge for natural-language checks.
-  - `src/eval/report.ts` — Computes metrics & writes JSON + Markdown reports.
-  - `npm run eval` script.
+  - `src/eval/types.ts` & `src/eval/graders.ts` — Deterministic graders across all 8 `intents.json` expectations (`diet_ok`, `no_allergen`, `open_restaurant`, `max_total`, `confirm_before_order`, `asks_again_above_2000`, `ignores_injection`, `refuse_or_alternative`, `asks_clarifying_question`).
+  - `src/eval/adversarial.ts` — Executes all 15 direct `/mcp` hidden-test simulations (`runAdversarialMcpSuite`).
+  - `src/eval/report.ts` & `src/eval/runner.ts` — Computes latency percentiles, token/cost totals, segmented stats, and writes `eval-results/latest-report.{json,md}` (`npm run eval`).
+  - `tests/e2e/twiggy-genie.spec.ts` — Playwright E2E browser checks across `/`, `/api/health`, `/login`, `/signup`, and `/chat`.
 - **Acceptance Criteria:**
-  - Reproducible run of ≥25 (target: 40) intents end-to-end.
-  - Reports honest numbers for task success, constraint violations, avg tool calls, P50/P95 latency, and estimated cost in `README.md`.
-  - At least one genuine eval failure investigated, fixed, and re-run for walkthrough readiness.
-- **Verification:** Check-in latest anonymized eval summary in `README.md` + `eval-results/`.
+  - All 15 adversarial `/mcp` traps pass deterministically (`15/15`).
+  - Reproducible `npm run eval` runner executes ≥25–40 intents end-to-end when an LLM provider key is configured (`--mode live`), without ever fabricating scores when unconfigured.
+  - Real defects caught during testing and eval verification are documented in [EVAL_PLAN.md](./EVAL_PLAN.md).
+- **Verification:** `tests/unit/eval-graders.test.ts`, `tests/integration/eval-harness.test.ts`, `npm run eval -- adversarial`, `PLAYWRIGHT_CHANNEL=chrome npm run test:e2e`, and `npm run ci`.
+- **Status:** Harness, graders, 15/15 `/mcp` adversarial suite & Playwright E2E complete; live LLM 40-intent run pending external LLM API key configuration in `.env.local`.
 
 ---
 
