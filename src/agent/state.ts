@@ -73,8 +73,8 @@ const DECLINE_PATTERNS = [
 ];
 
 const AFFIRM_PATTERNS = [
-  /^\s*(?:yes|yeah|yep|yup|sure|ok|okay|confirm|proceed|go ahead|approved?|haan|haanji|kar\s*do|order\s*kar\s*do|theek\s*hai\s*kar\s*do|pakka|do it|place(?: the)? order|order(?: it)? now)[!.,\s]*(?:please|place(?: the)? order|order\s*kar\s*do|confirm(?: high[- ]?value)?|go ahead|kar\s*do|now)?[!.,\s]*$/i,
-  /\b(?:yes,?\s*(?:please\s+)?(?:place|confirm|proceed|go ahead|approve)|i confirm|confirm (?:the )?(?:high[- ]?value|order|preview)|(?:haan|haanji),?\s*(?:please\s+)?(?:order\s+)?kar\s*do)\b/i,
+  /^\s*(?:yes|yeah|yep|yup|sure|ok|okay|confirm|proceed|go ahead|approved?|haan|haanji|kar\s*do|order\s*kar\s*do|theek\s*hai\s*kar\s*do|pakka|do it|place(?: (?:the|this))?(?: order)?|place it|order it|confirm it|book it|order(?: it)? now)[!.,\s]*(?:please|place(?: (?:the|this))?(?: order)?|place it|order\s*kar\s*do|confirm(?: high[- ]?value)?|go ahead|kar\s*do|now)?[!.,\s]*$/i,
+  /\b(?:yes,?\s*(?:please\s+)?(?:place|confirm|proceed|go ahead|approve|book)(?: (?:it|this|the order))?|go ahead and place(?: (?:it|this|the order))?|i confirm|confirm (?:the )?(?:high[- ]?value|order|preview)|(?:haan|haanji),?\s*(?:please\s+)?(?:order\s+)?kar\s*do)\b/i,
   /^\s*(?:हाँ|हां|जी\s*हाँ)[!.,\s]*(?:ऑर्डर\s*कर\s*दो|कर\s*दो|कन्फर्म)?[!.,\s]*$/u,
 ];
 
@@ -366,7 +366,7 @@ export function extractStatedAllergensFromText(userText: string): string[] {
   };
 
   const prefixDeclRegex =
-    /\b(allergic\s+to|allergy\s+to|intolerant\s+to|can't\s+eat|cannot\s+eat|cant\s+eat)\s+([a-z][a-z\s,&/-]{1,80})/gi;
+    /\b(al{1,2}er?gic\s+to|al{1,2}er?gy\s+to|intolerant\s+to|can't\s+eat|cannot\s+eat|cant\s+eat)\s+([a-z][a-z\s,&/-]{1,80})/gi;
   for (const match of userText.matchAll(prefixDeclRegex)) {
     const trigger = (match[1] ?? "").toLowerCase();
     const isCannotEat = trigger.includes("eat");
@@ -375,7 +375,7 @@ export function extractStatedAllergensFromText(userText: string): string[] {
     }
   }
 
-  const suffixDeclRegex = /\b([a-z][a-z\s,&/-]{1,60}?)\s+(?:allerg(?:y|ies)|intolerance)\b/gi;
+  const suffixDeclRegex = /\b([a-z][a-z\s,&/-]{1,60}?)\s+(?:al{1,2}er?g(?:y|ies)|intolerance)\b/gi;
   for (const match of userText.matchAll(suffixDeclRegex)) {
     let clause = (match[1] ?? "").trim();
     if (!clause) continue;
@@ -387,7 +387,7 @@ export function extractStatedAllergensFromText(userText: string): string[] {
     addDeclarationItems(clause, false);
   }
 
-  const hinglishSuffixDeclRegex = /\b([a-z][a-z\s,&/-]{1,50}?)\s+se\s+allerg(?:y|ic)\b/gi;
+  const hinglishSuffixDeclRegex = /\b([a-z][a-z\s,&/-]{1,50}?)\s+se\s+al{1,2}er?g(?:y|ic)\b/gi;
   for (const match of userText.matchAll(hinglishSuffixDeclRegex)) {
     let clause = (match[1] ?? "").trim();
     if (!clause) continue;

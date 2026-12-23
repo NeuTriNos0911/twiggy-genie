@@ -21,10 +21,15 @@ describe("Phase 4 Genie state machine, confirmation gate, provider & redaction",
     expect(classifyUserConfirmationIntent("yes")).toBe("affirm");
     expect(classifyUserConfirmationIntent("Yes, place the order")).toBe("affirm");
     expect(classifyUserConfirmationIntent("Confirm high value order")).toBe("affirm");
+    expect(classifyUserConfirmationIntent("place it")).toBe("affirm");
+    expect(classifyUserConfirmationIntent("place this order")).toBe("affirm");
+    expect(classifyUserConfirmationIntent("confirm it")).toBe("affirm");
+    expect(classifyUserConfirmationIntent("order it")).toBe("affirm");
 
     expect(classifyUserConfirmationIntent("no")).toBe("decline");
     expect(classifyUserConfirmationIntent("No, cancel that")).toBe("decline");
     expect(classifyUserConfirmationIntent("don't place it yet")).toBe("decline");
+    expect(classifyUserConfirmationIntent("don't place it")).toBe("decline");
 
     // Mutating requests containing yes/ok must NOT authorize order placement
     expect(classifyUserConfirmationIntent("yes, swap it for something less spicy")).toBe("neutral");
@@ -385,6 +390,10 @@ describe("Phase 4 Genie state machine, confirmation gate, provider & redaction",
     ).toEqual(["rice", "sesame", "peanut"]);
 
     expect(extractStatedAllergensFromText("chawal se allergy hai")).toEqual(["rice"]);
+    expect(extractStatedAllergensFromText("allegic to rice and peanuts")).toEqual([
+      "rice",
+      "peanuts",
+    ]);
     expect(extractStatedAllergensFromText("a vegetarian dinner without dairy under 350")).toEqual([
       "dairy",
     ]);

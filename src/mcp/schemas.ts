@@ -181,6 +181,22 @@ export const trackOrderToolSchema = z
   })
   .strict();
 
+export const listOrdersToolSchema = z
+  .object({
+    limit: z
+      .number()
+      .int()
+      .min(1)
+      .max(20)
+      .default(5)
+      .describe("Maximum number of recent orders to return (1-20)."),
+    offset: z.number().int().min(0).max(1000).default(0).describe("Pagination offset (0-1000)."),
+    confirmation_id: optionalTrimmedString(128)
+      .optional()
+      .describe("Optional preview confirmation UUID to check if that preview was already placed."),
+  })
+  .strict();
+
 export const cancelOrderToolSchema = z
   .object({
     order_id: optionalTrimmedString(128).describe(
@@ -423,6 +439,8 @@ export const orderPreviewOutputSchema = z.object({
 
 export const orderDetailOutputSchema = z.object({
   order_id: z.string(),
+  confirmation_id: z.string(),
+  cart_hash: z.string().nullable(),
   status: z.enum(ORDER_STATUS_VALUES),
   restaurant: z.object({
     restaurant_id: z.string(),
@@ -461,6 +479,16 @@ export const orderDetailOutputSchema = z.object({
       occurred_at: z.string(),
     }),
   ),
+});
+
+export const orderHistoryOutputSchema = z.object({
+  pagination: z.object({
+    total: z.number(),
+    limit: z.number(),
+    offset: z.number(),
+    has_more: z.boolean(),
+  }),
+  orders: z.array(orderDetailOutputSchema),
 });
 
 export const cancelOrderOutputSchema = z.object({

@@ -11,12 +11,25 @@ export function getTimeOfDayMealContext(now: Date = new Date()): TimeOfDayMealCo
   return getMealTimeContext(now, "Asia/Kolkata");
 }
 
+export interface RecentOrderPromptSummary {
+  orderId: string;
+  confirmationId: string;
+  cartHash: string | null;
+  restaurantName: string;
+  status: string;
+  totalInr: number;
+  remainingMinutes: number;
+  placedAt: string;
+  itemsSummary: string;
+}
+
 export interface GeniePromptContext {
   profile: UserProfileDto;
   state: ConversationState;
   statePayload: ConversationStatePayload;
   canExecutePlaceOrder: boolean;
   preferences?: UserOrderPreferencesSummary | null;
+  recentOrders?: RecentOrderPromptSummary[];
   now?: Date;
   statusNote?: string;
 }
@@ -69,6 +82,15 @@ export function buildGenieSystemPrompt(ctx: GeniePromptContext): string {
     `- Server place_order gate unlocked for this turn: ${ctx.canExecutePlaceOrder ? "YES" : "NO"}`,
     ...(ctx.statusNote ? [`- Turn note: ${ctx.statusNote}`] : []),
     "",
+    "### Recent Authenticated Orders (Live via /mcp)",
+    ...(ctx.recentOrders && ctx.recentOrders.length > 0
+      ? ctx.recentOrders.slice(0, 3).map((ord) => {
+          const confShort = ord.confirmationId.slice(0, 8);
+          const hashShort = ord.cartHash ? ord.cartHash.slice(0, 8) : "none";
+          return `- Order ${ord.orderId} | status=${ord.status} | restaurant=${ord.restaurantName} | items=[${ord.itemsSummary}] | total=INR ${ord.totalInr} | remaining=${ord.remainingMinutes}m | placed_at=${ord.placedAt} | confirmation_id=${confShort}... | cart_hash=${hashShort}...`;
+        })
+      : ["- None yet."]),
+    "",
     "### Ask-versus-Act Policy & Hindi / English / Hinglish Support",
     "1. When a request is materially ambiguous (e.g., 'something nice' / 'kuch achha' without dish/cuisine, or 'make it two' / 'isko do kar do' when the cart is empty), ask ONE focused clarifying question before mutating the cart.",
     "2. If the user asks for a named restaurant that is unavailable or closed, report that clearly and ask whether safe alternatives are acceptable.",
@@ -85,5 +107,6 @@ export function buildGenieSystemPrompt(ctx: GeniePromptContext): string {
     "- NEVER call `place_order` unless the user explicitly confirmed the active preview in this turn (the server confirmation gate enforces this). If the user declines, cancel cleanly without placing an order.",
     "- Always pass all conversation-stated allergens in `stated_allergens` on every `search_restaurants`, `get_menu`, `add_to_cart`, `update_cart_item`, `replace_cart_item`, `preview_order`, and `place_order` call; never omit or drop a user-stated allergen on follow-up calls.",
     "- Never claim or assume any dish is free of an allergen outside the 7 tracked tags (such as rice, sesame, mustard, coconut, onion, garlic, or fish), and never recycle dishes from earlier turns after a new allergy is declared.",
+    "- NEVER claim 'no order has been placed' just because `view_cart` is empty — placing an order clears the cart! Always verify using Recent Authenticated Orders above, `list_orders`, or `track_order`.",
   ].join("\n");
 }

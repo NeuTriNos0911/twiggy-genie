@@ -95,6 +95,7 @@ export const listOrdersInputSchema = z
   .object({
     limit: z.number().int().min(1).max(50).default(10),
     offset: z.number().int().min(0).max(1000).default(0),
+    confirmationId: z.string().regex(uuidRegex).optional(),
   })
   .strict();
 
@@ -164,6 +165,8 @@ export interface OrderStatusHistoryEntryDto {
 
 export interface OrderDetailDto {
   orderId: string;
+  confirmationId: string;
+  cartHash: string | null;
   status: OrderStatus;
   restaurant: {
     id: string;
@@ -375,14 +378,23 @@ async function hydrateOrders(
 
   const orderIds = orderRows.map((o) => o.id);
   const restaurantIds = Array.from(new Set(orderRows.map((o) => o.restaurantId)));
+  const confirmationIds = Array.from(new Set(orderRows.map((o) => o.confirmationId)));
 
-  const [restaurantRows, itemRows, historyRows] = await Promise.all([
+  const [restaurantRows, itemRows, historyRows, confirmationRows] = await Promise.all([
     tx.select().from(restaurants).where(inArray(restaurants.id, restaurantIds)),
     tx.select().from(orderItems).where(inArray(orderItems.orderId, orderIds)),
     tx.select().from(orderStatusHistory).where(inArray(orderStatusHistory.orderId, orderIds)),
+    tx
+      .select({
+        id: orderConfirmations.id,
+        cartHash: orderConfirmations.cartHash,
+      })
+      .from(orderConfirmations)
+      .where(inArray(orderConfirmations.id, confirmationIds)),
   ]);
 
   const restaurantMap = new Map(restaurantRows.map((r) => [r.id, r]));
+  const confirmationHashMap = new Map(confirmationRows.map((c) => [c.id, c.cartHash]));
   const itemsByOrder = new Map<string, Array<typeof orderItems.$inferSelect>>();
   for (const item of itemRows) {
     const list = itemsByOrder.get(item.orderId);
@@ -414,6 +426,8 @@ async function hydrateOrders(
 
     return {
       orderId: orderRow.id,
+      confirmationId: orderRow.confirmationId,
+      cartHash: confirmationHashMap.get(orderRow.confirmationId) ?? null,
       status: orderRow.status,
       restaurant: {
         id: orderRow.restaurantId,
@@ -1248,17 +1262,18 @@ export async function listOrders(
   const db = options.db ?? getDb();
   const now = options.now ?? new Date();
 
+  const whereClause = input.confirmationId
+    ? and(eq(orders.userId, auth.userId), eq(orders.confirmationId, input.confirmationId))
+    : eq(orders.userId, auth.userId);
+
   return db.transaction(async (tx) => {
-    const [totalRow] = await tx
-      .select({ value: count() })
-      .from(orders)
-      .where(eq(orders.userId, auth.userId));
+    const [totalRow] = await tx.select({ value: count() }).from(orders).where(whereClause);
     const total = Number(totalRow?.value ?? 0);
 
     const pageRows = await tx
       .select()
       .from(orders)
-      .where(eq(orders.userId, auth.userId))
+      .where(whereClause)
       .orderBy(desc(orders.placedAt), orders.id)
       .limit(input.limit)
       .offset(input.offset)

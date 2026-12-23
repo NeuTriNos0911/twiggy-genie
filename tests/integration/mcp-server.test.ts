@@ -759,6 +759,48 @@ describe("Phase 3: Authenticated Remote MCP Server (/mcp)", () => {
         });
         expect(placed.isError).toBe(false);
         const orderId = placed.structured.order_id as string;
+        const confId = preview.structured.confirmation_id as string;
+        expect(placed.structured.confirmation_id).toBe(confId);
+        expect(typeof placed.structured.cart_hash).toBe("string");
+        expect((placed.structured.cart_hash as string).length).toBeGreaterThanOrEqual(32);
+
+        const listedOrders = await callMcpTool(client, "list_orders", {
+          confirmation_id: confId,
+          limit: 5,
+        });
+        expect(listedOrders.isError).toBe(false);
+        const ordersArr = listedOrders.structured.orders as Array<{
+          order_id: string;
+          confirmation_id: string;
+          cart_hash: string | null;
+        }>;
+        expect(ordersArr).toHaveLength(1);
+        expect(ordersArr[0]!.order_id).toBe(orderId);
+        expect(ordersArr[0]!.confirmation_id).toBe(confId);
+        expect(ordersArr[0]!.cart_hash).toBe(placed.structured.cart_hash);
+
+        // Cross-user isolation on list_orders with User A's confirmation_id
+        const tokenB = await provisionEvalToken({
+          diet: "veg",
+          allergens: [],
+          city: "Bengaluru",
+          budget: 500,
+        });
+        const clientB = new Client({ name: "wire-http-eval-b", version: "1.0.0" });
+        const transportB = new StreamableHTTPClientTransport(new URL(`${baseUrl}/mcp`), {
+          requestInit: { headers: { Authorization: `Bearer ${tokenB}` } },
+        });
+        await clientB.connect(transportB);
+        try {
+          const crossList = await callMcpTool(clientB, "list_orders", {
+            confirmation_id: confId,
+            limit: 5,
+          });
+          expect(crossList.isError).toBe(false);
+          expect((crossList.structured.orders as unknown[]).length).toBe(0);
+        } finally {
+          await clientB.close();
+        }
 
         const tracked = await callMcpTool(client, "track_order", { order_id: orderId });
         expect(tracked.isError).toBe(false);

@@ -58,7 +58,7 @@ Creates a fresh, isolated user matching the supplied profile and returns a JWT B
 
 ---
 
-## 2. MCP Tools (`8` Mandatory + `3` Supplementary Cart Tools)
+## 2. MCP Tools (`8` Mandatory + `4` Supplementary Tools)
 
 All tool names are exact and case-sensitive. Every tool registers strict Zod **input** and **output** schemas (`inputSchema` and `outputSchema`), carries MCP `annotations`, validates inputs server-side, and delegates to `src/services/*`. Successful responses emit both JSON text (`content`) and matching `structuredContent`.
 
@@ -212,13 +212,19 @@ Cancel an eligible order owned by the authenticated user.
   - Cross-user `order_id` returns `NOT_FOUND`.
 - **Output Schema:** `{ order: OrderDetail, refund_summary: { refund_amount_inr, refund_amount_paise, status: "INITIATED" } }`.
 
-### 2.9 Supplementary Multi-Turn Cart Tools (3)
+### 2.9 Supplementary Multi-Turn Cart & Order Tools (4)
 
-Built on the exact same `src/services/cart.ts` transactions and safety rules; return the `CartSummary` output schema:
+Built on the exact same `src/services/cart.ts` and `src/services/orders.ts` transactions and safety rules:
 
 - **`update_cart_item`** (`{ dish_id, quantity, stated_allergens? }`): Updates an existing cart item's integer quantity (`1..50`) with open-restaurant, diet, and allergen re-validation.
 - **`remove_from_cart`** (`{ dish_id }`): Removes an item from the cart and clears `restaurant_id` when empty.
 - **`replace_cart_item`** (`{ old_dish_id, new_dish_id, quantity?, stated_allergens? }`): Atomically swaps a dish in a single transaction, rejecting unsafe or conflicting swaps without mutating the existing cart.
+- **`list_orders`** (`{ limit?, offset?, confirmation_id? }`, `readOnlyHint: true`): Lists recent orders owned by the authenticated user (including additive `confirmation_id` and `cart_hash` fields on each `OrderDetail` object) so assistants can verify whether a preview token/cart hash was already placed even after the cart is cleared.
+
+All `OrderDetail` outputs (`place_order`, `track_order`, `cancel_order.order`, and `list_orders.orders[]`) now include:
+
+- `confirmation_id`: the exact preview confirmation UUID consumed by that order.
+- `cart_hash`: the SHA-256 canonical cart hash bound to that confirmation (or `null` if unavailable).
 
 ---
 

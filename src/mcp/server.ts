@@ -8,7 +8,9 @@ import {
   cancelOrderToolSchema,
   cartSummaryOutputSchema,
   getMenuToolSchema,
+  listOrdersToolSchema,
   orderDetailOutputSchema,
+  orderHistoryOutputSchema,
   orderPreviewOutputSchema,
   placeOrderToolSchema,
   previewOrderToolSchema,
@@ -25,6 +27,7 @@ import {
   serializeCancelOrderResult,
   serializeCartSummary,
   serializeOrderDetail,
+  serializeOrderHistoryResult,
   serializeOrderPreview,
   serializeRestaurantMenuResult,
   serializeSearchRestaurantsResult,
@@ -37,7 +40,7 @@ import {
   updateCartItemQuantity,
 } from "@/services/cart";
 import { getRestaurantMenu, searchRestaurants } from "@/services/commerce";
-import { cancelOrder, getOrder, placeOrder, previewOrder } from "@/services/orders";
+import { cancelOrder, getOrder, listOrders, placeOrder, previewOrder } from "@/services/orders";
 
 export const MANDATORY_MCP_TOOL_NAMES = [
   "search_restaurants",
@@ -54,6 +57,7 @@ export const SUPPLEMENTARY_MCP_TOOL_NAMES = [
   "update_cart_item",
   "remove_from_cart",
   "replace_cart_item",
+  "list_orders",
 ] as const;
 
 export const ALL_MCP_TOOL_NAMES = [
@@ -433,6 +437,38 @@ export function createTwiggyMcpServer(
           { db: options.db, now: getNow() },
         );
         return formatMcpToolSuccess(serializeCartSummary(cart));
+      } catch (error) {
+        return formatMcpToolError(error);
+      }
+    },
+  );
+
+  server.registerTool(
+    "list_orders",
+    {
+      title: "List Recent Orders",
+      description:
+        "List recent orders owned by the authenticated user, including each order's confirmation_id token, cart_hash, items, total INR, and live simulated lifecycle stage. Optionally filter by confirmation_id to check whether a preview was already placed.",
+      inputSchema: listOrdersToolSchema,
+      outputSchema: orderHistoryOutputSchema,
+      annotations: {
+        readOnlyHint: true,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+    },
+    async (args) => {
+      try {
+        const result = await listOrders(
+          auth,
+          {
+            limit: args.limit,
+            offset: args.offset,
+            confirmationId: args.confirmation_id,
+          },
+          { db: options.db, now: getNow() },
+        );
+        return formatMcpToolSuccess(serializeOrderHistoryResult(result));
       } catch (error) {
         return formatMcpToolError(error);
       }

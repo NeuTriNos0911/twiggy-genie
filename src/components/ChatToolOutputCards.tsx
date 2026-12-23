@@ -95,6 +95,13 @@ export function summarizeRedactedToolOutput(toolName: string, output: unknown): 
   if (toolName === "track_order" && typeof o.status === "string") {
     return `Order ${o.status} · Remaining ${String(o.remaining_minutes ?? 0)}m.`;
   }
+  if (toolName === "list_orders" && Array.isArray(o.orders)) {
+    const latest = o.orders[0] as { status?: string; total_inr?: number } | undefined;
+    if (latest) {
+      return `Found ${o.orders.length} recent order(s) (latest: ${latest.status ?? "PLACED"}, ₹${String(latest.total_inr ?? 0)}).`;
+    }
+    return `Found ${o.orders.length} recent order(s).`;
+  }
   if (toolName === "cancel_order" && o.order && typeof o.order === "object") {
     const ord = o.order as { status?: string };
     return `Order status: ${ord.status ?? "CANCELLED"}.`;

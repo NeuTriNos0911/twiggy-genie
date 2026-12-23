@@ -9,6 +9,7 @@ import type {
 import type {
   CancelOrderResultDto,
   OrderDetailDto,
+  OrderHistoryResultDto,
   OrderLineItemDto,
   OrderPreviewDto,
 } from "@/services/orders";
@@ -216,6 +217,8 @@ export function serializeOrderPreview(preview: OrderPreviewDto): Record<string, 
 export function serializeOrderDetail(order: OrderDetailDto): Record<string, unknown> {
   return {
     order_id: order.orderId,
+    confirmation_id: order.confirmationId,
+    cart_hash: order.cartHash,
     status: order.status,
     restaurant: {
       restaurant_id: order.restaurant.id,
@@ -247,6 +250,20 @@ export function serializeOrderDetail(order: OrderDetailDto): Record<string, unkn
       note: entry.note,
       occurred_at: entry.occurredAt,
     })),
+  };
+}
+
+export function serializeOrderHistoryResult(
+  result: OrderHistoryResultDto,
+): Record<string, unknown> {
+  return {
+    pagination: {
+      total: result.pagination.total,
+      limit: result.pagination.limit,
+      offset: result.pagination.offset,
+      has_more: result.pagination.hasMore,
+    },
+    orders: result.orders.map(serializeOrderDetail),
   };
 }
 

@@ -22,7 +22,7 @@ import {
   type AgentObservabilityRecord,
   type ToolExecutionTrace,
 } from "@/agent/observability";
-import { buildGenieSystemPrompt } from "@/agent/prompt";
+import { buildGenieSystemPrompt, type RecentOrderPromptSummary } from "@/agent/prompt";
 import { AgentConfigError, estimateProviderCostUsd, resolveLanguageModel } from "@/agent/provider";
 import { assessDomainScope, OFF_TOPIC_REFUSAL_TEXT } from "@/agent/scope";
 import {
@@ -37,6 +37,7 @@ import {
   addToCartToolSchema,
   cancelOrderToolSchema,
   getMenuToolSchema,
+  listOrdersToolSchema,
   placeOrderToolSchema,
   previewOrderToolSchema,
   removeFromCartToolSchema,
@@ -65,10 +66,63 @@ function buildUnsupportedAllergenRefusal(
       : "";
 
   return (
-    `I cannot safely recommend or order dishes for your declared allergy to **${unsupportedLabel}**.` +
+    `I cannot safely recommend or order dishes for your declared allergy to ${unsupportedLabel}.` +
     `${supportedNote} Twiggy's menu catalogue only tracks and verifies these 7 allergen tags: ${trackedList}. ` +
-    `Because **${unsupportedLabel}** is not verified in dish metadata (and hidden ingredients or batters cannot be confirmed), I am failing safely rather than guessing or suggesting dishes that might contain it. ` +
+    `Because ${unsupportedLabel} is not verified in dish metadata (and hidden ingredients or batters cannot be confirmed), I am failing safely rather than guessing or suggesting dishes that might contain it. ` +
     `Please verify ingredients directly with the restaurant before ordering, or start a new chat if you want to search using only the 7 tracked allergen filters.`
+  );
+}
+
+function parseRecentOrdersFromMcp(structured: Record<string, unknown>): RecentOrderPromptSummary[] {
+  const rawOrders = structured.orders;
+  if (!Array.isArray(rawOrders)) {
+    return [];
+  }
+  const parsed: RecentOrderPromptSummary[] = [];
+  for (const entry of rawOrders) {
+    if (!entry || typeof entry !== "object") continue;
+    const o = entry as Record<string, unknown>;
+    if (typeof o.order_id !== "string" || typeof o.confirmation_id !== "string") continue;
+    const restObj =
+      o.restaurant && typeof o.restaurant === "object"
+        ? (o.restaurant as { name?: unknown })
+        : null;
+    const rawItems = Array.isArray(o.items) ? o.items : [];
+    const itemsSummary = rawItems
+      .map((item) => {
+        if (!item || typeof item !== "object") return "";
+        const it = item as { quantity?: unknown; name?: unknown };
+        return `${String(it.quantity ?? 1)}x ${String(it.name ?? "item")}`;
+      })
+      .filter(Boolean)
+      .join(", ");
+
+    parsed.push({
+      orderId: o.order_id,
+      confirmationId: o.confirmation_id,
+      cartHash: typeof o.cart_hash === "string" ? o.cart_hash : null,
+      restaurantName: typeof restObj?.name === "string" ? restObj.name : "Restaurant",
+      status: typeof o.status === "string" ? o.status : "PLACED",
+      totalInr: typeof o.total_inr === "number" ? o.total_inr : 0,
+      remainingMinutes: typeof o.remaining_minutes === "number" ? o.remaining_minutes : 0,
+      placedAt: typeof o.placed_at === "string" ? o.placed_at : "",
+      itemsSummary: itemsSummary || "items",
+    });
+  }
+  return parsed;
+}
+
+function buildAlreadyPlacedConfirmationText(order: RecentOrderPromptSummary): string {
+  const confShort = order.confirmationId.slice(0, 8);
+  const hashShort = order.cartHash ? order.cartHash.slice(0, 8) : "verified";
+  return (
+    `This order has already been placed — no duplicate order was created.\n` +
+    `- Order ID: ${order.orderId}\n` +
+    `- Restaurant: ${order.restaurantName}\n` +
+    `- Items: ${order.itemsSummary}\n` +
+    `- Total: ₹${order.totalInr}\n` +
+    `- Live Status: ${order.status} (Remaining ETA: ${order.remainingMinutes} min)\n` +
+    `- Confirmation Token: ${confShort}… (Cart Hash: ${hashShort}…)`
   );
 }
 
@@ -91,6 +145,7 @@ const MCP_TOOL_INPUT_SCHEMAS: Record<string, z.ZodTypeAny> = {
   preview_order: previewOrderToolSchema,
   place_order: placeOrderToolSchema,
   track_order: trackOrderToolSchema,
+  list_orders: listOrdersToolSchema,
   cancel_order: cancelOrderToolSchema,
   update_cart_item: updateCartItemToolSchema,
   remove_from_cart: removeFromCartToolSchema,
@@ -213,9 +268,22 @@ export async function runGenieChat(options: RunGenieChatOptions): Promise<RunGen
   const mutablePayload: ConversationStatePayload = turnStartReconciled.payload;
   const userIntent = turnStartReconciled.userIntent;
 
-  // Sync live cart revision exclusively through authenticated /mcp view_cart
+  // Sync live cart revision and recent orders exclusively through authenticated /mcp
+  let recentOrders: RecentOrderPromptSummary[] = [];
+  let reconciledPlacedOrder: RecentOrderPromptSummary | null = null;
+  let reconciledPlacedNote: string | undefined;
+  const previousPendingPreview = loadedSession.payload.pendingPreview;
+
   try {
-    const liveCart = await mcp.callTool("view_cart", {});
+    const [liveCart, liveOrders] = await Promise.all([
+      mcp.callTool("view_cart", {}),
+      mcp.callTool("list_orders", { limit: 5 }),
+    ]);
+
+    if (!liveOrders.isError) {
+      recentOrders = parseRecentOrdersFromMcp(liveOrders.structured);
+    }
+
     if (!liveCart.isError) {
       const s = liveCart.structured;
       const cartHash = typeof s.cart_hash === "string" ? s.cart_hash : null;
@@ -237,9 +305,38 @@ export async function runGenieChat(options: RunGenieChatOptions): Promise<RunGen
         totalInr,
       };
 
-      if (mutablePayload.pendingPreview && mutablePayload.pendingPreview.cartHash !== cartHash) {
-        mutablePayload.pendingPreview = null;
-        currentState = totalQuantity > 0 ? "CART_READY" : "DISCOVERY";
+      const candidatePreview = mutablePayload.pendingPreview ?? previousPendingPreview;
+      if (candidatePreview && candidatePreview.cartHash !== cartHash) {
+        let matched = recentOrders.find(
+          (ord) =>
+            ord.confirmationId === candidatePreview.confirmationId ||
+            (candidatePreview.cartHash.length > 0 && ord.cartHash === candidatePreview.cartHash),
+        );
+        if (!matched) {
+          const targeted = await mcp.callTool("list_orders", {
+            confirmation_id: candidatePreview.confirmationId,
+            limit: 1,
+          });
+          if (!targeted.isError) {
+            matched = parseRecentOrdersFromMcp(targeted.structured)[0];
+          }
+        }
+
+        if (matched) {
+          reconciledPlacedOrder = matched;
+          currentState = "ORDER_PLACED";
+          mutablePayload.lastOrderId = matched.orderId;
+          mutablePayload.pendingPreview = null;
+          reconciledPlacedNote =
+            `Previous preview confirmation token ${matched.confirmationId.slice(0, 8)}... ` +
+            `(cart_hash=${matched.cartHash ? matched.cartHash.slice(0, 8) : "verified"}...) ` +
+            `was already consumed to place Order ${matched.orderId} at ${matched.restaurantName} ` +
+            `(${matched.itemsSummary}, INR ${matched.totalInr}, status=${matched.status}, remaining=${matched.remainingMinutes}m). ` +
+            `Do NOT say the cart was cleared or no order was placed.`;
+        } else if (mutablePayload.pendingPreview) {
+          mutablePayload.pendingPreview = null;
+          currentState = totalQuantity > 0 ? "CART_READY" : "DISCOVERY";
+        }
       } else if (totalQuantity === 0 && currentState === "CART_READY") {
         currentState = "DISCOVERY";
       } else if (totalQuantity > 0 && currentState === "DISCOVERY") {
@@ -464,14 +561,19 @@ export async function runGenieChat(options: RunGenieChatOptions): Promise<RunGen
     });
   }
 
+  const combinedStatusNote = [turnStartReconciled.statusNote, reconciledPlacedNote]
+    .filter((s): s is string => Boolean(s))
+    .join(" ");
+
   const systemPrompt = buildGenieSystemPrompt({
     profile,
     state: currentState,
     statePayload: mutablePayload,
     canExecutePlaceOrder: canPlaceAtStart,
     preferences,
+    recentOrders,
     now: getNow(),
-    statusNote: turnStartReconciled.statusNote,
+    statusNote: combinedStatusNote || undefined,
   });
 
   const modelMessages = await normalizeToModelMessages(options.messages, loadedSession.history);
@@ -496,6 +598,47 @@ export async function runGenieChat(options: RunGenieChatOptions): Promise<RunGen
 
       let capturedStreamError: unknown = null;
       try {
+        if (reconciledPlacedOrder && userIntent === "affirm") {
+          const alreadyPlacedText = buildAlreadyPlacedConfirmationText(reconciledPlacedOrder);
+          const messageId = crypto.randomUUID();
+          const textId = crypto.randomUUID();
+          const observability: AgentObservabilityRecord = {
+            requestId,
+            conversationId: loadedSession.id,
+            provider: resolvedModel.provider,
+            model: resolvedModel.modelId,
+            stateBefore: stateBeforeTurn,
+            stateAfter: currentState,
+            latencyMs: Date.now() - startedAtMs,
+            usage: { inputTokens: 0, outputTokens: 0, totalTokens: 0 },
+            estimatedCostUsd: 0,
+            toolTraces: [],
+            status: "completed",
+          };
+
+          await saveConversationTurn({
+            sessionId: loadedSession.id,
+            userId: options.auth.userId,
+            userText,
+            assistantText: alreadyPlacedText,
+            state: currentState,
+            payload: mutablePayload,
+            observability,
+            db: options.db,
+            now: getNow(),
+          });
+
+          writer.write({ type: "start", messageId });
+          writer.write({ type: "text-start", id: textId });
+          writer.write({ type: "text-delta", id: textId, delta: alreadyPlacedText });
+          writer.write({ type: "text-end", id: textId });
+          writer.write({ type: "finish" });
+          logRedactedObservability(observability);
+          writer.write({ type: "data-observability", data: observability });
+          resolveObs(observability);
+          return;
+        }
+
         const scopeCheck = assessDomainScope(userText);
         if (!scopeCheck.inScope) {
           const messageId = crypto.randomUUID();

@@ -17,6 +17,7 @@ import * as schema from "@/db/schema";
 import { orderConfirmations } from "@/db/schema";
 import { loadDatasetFromDirectory, seedDatabase } from "@/db/seed";
 import { verifyAccessToken } from "@/lib/jwt";
+import { placeOrder } from "@/services/orders";
 
 const TEST_AUTH_SECRET = "genie-phase4-integration-secret-at-least-32-chars!";
 const MIGRATIONS_DIR = path.join(process.cwd(), "drizzle");
@@ -915,5 +916,129 @@ describe("Phase 4: Genie AI Agent, Authenticated MCP Consumption & Confirmation 
     expect(searchTrace?.inputSummary.stated_allergens).toEqual(["peanuts"]);
     expect(sse).not.toContain("Lemon Rice");
     expect(sse).not.toContain("Peanut Chikki");
+  });
+
+  it("reconciles out-of-band placed orders by confirmation token/hash when user says 'place it' and exposes list_orders", async () => {
+    const user = await issueEvalUser({
+      diet: "veg",
+      allergens: [],
+      city: "Bengaluru",
+      budget: 500,
+    });
+
+    // Turn 1: Add D0753 + D0762 and preview_order -> AWAITING_CONFIRMATION
+    let t1Step = 0;
+    const t1Model = new MockLanguageModelV4({
+      doStream: async () => {
+        t1Step += 1;
+        if (t1Step === 1) {
+          return makeToolCallStream("add_to_cart", { dish_id: "D0753", quantity: 1 });
+        }
+        if (t1Step === 2) {
+          return makeToolCallStream("add_to_cart", { dish_id: "D0762", quantity: 1 });
+        }
+        if (t1Step === 3) {
+          return makeToolCallStream("preview_order", {});
+        }
+        return makeTextStream("Here is your order preview for Biryani Express 31.");
+      },
+    });
+    const t1 = await runGenieChat({
+      auth: { userId: user.userId },
+      bearerToken: user.token,
+      messages: [{ role: "user", content: "add fruit custard and rasmalai and preview" }],
+      db,
+      modelOverride: t1Model,
+    });
+    await consumeStreamText(t1.response);
+    const obs1 = await t1.observabilityPromise;
+    expect(obs1.stateAfter).toBe("AWAITING_CONFIRMATION");
+
+    const [sessionRow] = await db
+      .select()
+      .from(schema.conversationSessions)
+      .where(eq(schema.conversationSessions.id, t1.conversationId))
+      .limit(1);
+    const stateJson = sessionRow!.stateJson as {
+      pendingPreview: { confirmationId: string; cartHash: string };
+    };
+    const previewConfId = stateJson.pendingPreview.confirmationId;
+    expect(previewConfId).toBeTruthy();
+
+    // Simulate user clicking Confirm & Place directly on the UI confirmation card (POST /api/orders)
+    const placed = await placeOrder(
+      { userId: user.userId },
+      { confirmationId: previewConfId },
+      { db },
+    );
+    expect(placed.confirmationId).toBe(previewConfId);
+    expect(placed.cartHash).toBe(stateJson.pendingPreview.cartHash);
+
+    // Turn 2: User types "place it" in chat -> must reconcile via /mcp list_orders with NO EMPTY_CART error & NO duplicate order
+    let t2LlmCalled = false;
+    const t2Model = new MockLanguageModelV4({
+      doStream: async () => {
+        t2LlmCalled = true;
+        throw new Error("Should respond deterministically when pending preview is already placed");
+      },
+    });
+    const t2 = await runGenieChat({
+      auth: { userId: user.userId },
+      bearerToken: user.token,
+      sessionId: t1.conversationId,
+      messages: [{ role: "user", content: "place it" }],
+      db,
+      modelOverride: t2Model,
+    });
+    const sse2 = await consumeStreamText(t2.response);
+    const obs2 = await t2.observabilityPromise;
+
+    expect(t2LlmCalled).toBe(false);
+    expect(obs2.stateAfter).toBe("ORDER_PLACED");
+    expect(obs2.toolTraces).toEqual([]);
+    expect(sse2).toContain("already been placed");
+    expect(sse2).toContain(placed.orderId);
+    expect(sse2).toContain(previewConfId.slice(0, 8));
+    expect(sse2).not.toContain("EMPTY_CART");
+    expect(sse2).not.toContain("cart is currently empty");
+
+    // Turn 3: User asks if the order was already placed -> model gets list_orders tool + exact orderId in prompt
+    let t3Step = 0;
+    let promptSawOrderId = false;
+    let sawListOrdersTool = false;
+    const t3Model = new MockLanguageModelV4({
+      doStream: async (callOpts) => {
+        t3Step += 1;
+        const promptText = JSON.stringify(callOpts.prompt);
+        if (promptText.includes(placed.orderId)) {
+          promptSawOrderId = true;
+        }
+        if (callOpts.tools?.some((tl) => tl.name === "list_orders")) {
+          sawListOrdersTool = true;
+        }
+        if (t3Step === 1) {
+          return makeToolCallStream("list_orders", {
+            confirmation_id: previewConfId,
+            limit: 5,
+          });
+        }
+        return makeTextStream(`Yes, Order ${placed.orderId} is placed.`);
+      },
+    });
+    const t3 = await runGenieChat({
+      auth: { userId: user.userId },
+      bearerToken: user.token,
+      sessionId: t1.conversationId,
+      messages: [{ role: "user", content: "have u checked this order it already placed" }],
+      db,
+      modelOverride: t3Model,
+    });
+    const sse3 = await consumeStreamText(t3.response);
+    const obs3 = await t3.observabilityPromise;
+
+    expect(promptSawOrderId).toBe(true);
+    expect(sawListOrdersTool).toBe(true);
+    expect(obs3.toolTraces.some((t) => t.toolName === "list_orders" && t.success)).toBe(true);
+    expect(sse3).toContain(placed.orderId);
   });
 });

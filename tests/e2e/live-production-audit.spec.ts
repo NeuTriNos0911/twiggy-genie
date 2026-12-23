@@ -299,7 +299,7 @@ test.describe("Live Production Website & MCP Audit", () => {
     expect(server500s).toEqual([]);
   });
 
-  test("verifies all 11 live /mcp tools and deployed adversarial security checks on production", async ({
+  test("verifies all 12 live /mcp tools and deployed adversarial security checks on production", async ({
     baseURL,
     request,
   }) => {
@@ -369,6 +369,7 @@ test.describe("Live Production Website & MCP Audit", () => {
         "preview_order",
         "place_order",
         "track_order",
+        "list_orders",
         "cancel_order",
         "update_cart_item",
         "remove_from_cart",
@@ -462,6 +463,23 @@ test.describe("Live Production Website & MCP Audit", () => {
 
       const trackedA = await callTool(clientA, "track_order", { order_id: orderIdA });
       expect(trackedA.isError).toBe(false);
+      expect(trackedA.s.confirmation_id).toBe(confirmationIdA);
+      expect(typeof trackedA.s.cart_hash).toBe("string");
+
+      const listedA = await callTool(clientA, "list_orders", {
+        confirmation_id: confirmationIdA,
+        limit: 5,
+      });
+      expect(listedA.isError).toBe(false);
+      const listAOrders = (listedA.s.orders ?? []) as Array<{
+        order_id: string;
+        confirmation_id: string;
+        cart_hash: string | null;
+      }>;
+      expect(listAOrders).toHaveLength(1);
+      expect(listAOrders[0]!.order_id).toBe(orderIdA);
+      expect(listAOrders[0]!.confirmation_id).toBe(confirmationIdA);
+      expect(listAOrders[0]!.cart_hash).toBe(trackedA.s.cart_hash);
       expect(trackedA.s.order_id).toBe(orderIdA);
 
       const cancelledA = await callTool(clientA, "cancel_order", {
@@ -525,6 +543,13 @@ test.describe("Live Production Website & MCP Audit", () => {
       const crossTrack = await callTool(clientB, "track_order", { order_id: orderIdA });
       expect(crossTrack.isError).toBe(true);
       expect(crossTrack.s.error_code).toBe("NOT_FOUND");
+
+      const crossList = await callTool(clientB, "list_orders", {
+        confirmation_id: confirmationIdA,
+        limit: 5,
+      });
+      expect(crossList.isError).toBe(false);
+      expect((crossList.s.orders as unknown[] | undefined)?.length).toBe(0);
 
       const crossCancel = await callTool(clientB, "cancel_order", { order_id: orderIdA });
       expect(crossCancel.isError).toBe(true);
