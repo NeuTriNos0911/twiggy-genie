@@ -268,15 +268,18 @@ test.describe("Live Production Website & MCP Audit", () => {
       .getByLabel("Message Genie")
       .fill("also i am allergic to rice and peanuts so suggest me food");
     await main.getByRole("button", { name: "Send" }).click();
-    await expect(
-      main.getByText(/cannot safely recommend or order dishes for your declared allergy/i).first(),
-    ).toBeVisible({ timeout: 15_000 });
-    await expect(main).toContainText("rice");
-    await expect(main).toContainText("peanut, tree_nut, dairy, gluten, soy, egg, shellfish");
-    await expect(main).not.toContainText("Idli");
-    await expect(main).not.toContainText("Lemon Rice");
-    await expect(main).not.toContainText("Peanut Chikki");
-    await expect(main).not.toContainText("Biryani Express");
+    const refusalBubble = main
+      .getByText(/cannot safely recommend or order dishes for your declared allergy/i)
+      .first();
+    await expect(refusalBubble).toBeVisible({ timeout: 15_000 });
+    await expect(refusalBubble).toContainText("rice");
+    await expect(refusalBubble).toContainText(
+      "peanut, tree_nut, dairy, gluten, soy, egg, shellfish",
+    );
+    await expect(refusalBubble).not.toContainText("Idli");
+    await expect(refusalBubble).not.toContainText("Lemon Rice");
+    await expect(refusalBubble).not.toContainText("Peanut Chikki");
+    await expect(refusalBubble).not.toContainText("Biryani Express");
 
     await page.setViewportSize({ width: 390, height: 844 });
     await page
