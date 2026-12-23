@@ -6,7 +6,7 @@ describe("environment validation", () => {
     const parsed = parseServerEnv({});
     expect(parsed.NODE_ENV).toBe("development");
     expect(parsed.LLM_PROVIDER).toBe("google");
-    expect(parsed.LLM_MODEL).toBe("gemini-3.5-flash");
+    expect(parsed.LLM_MODEL).toBe("gemini-3.5-flash-lite");
     expect(parsed.CONFIRMATION_TTL_SECONDS).toBe(300);
     expect(parsed.ORDER_HIGH_VALUE_THRESHOLD_INR).toBe(2000);
     expect(parsed.EVAL_ENABLED).toBe("true");
@@ -41,7 +41,7 @@ describe("environment validation", () => {
       databaseConfigured: true,
       authSecretConfigured: true,
       llmProvider: "groq",
-      llmModel: "gemini-3.5-flash",
+      llmModel: "gemini-3.5-flash-lite",
       llmApiKeyConfigured: true,
       confirmationTtlSeconds: 600,
       highValueThresholdInr: 2000,

@@ -15,7 +15,7 @@ export const serverEnvShape = {
   AUTH_SECRET: z.string().min(32, "AUTH_SECRET must be at least 32 characters").optional(),
   JWT_TTL_SECONDS: z.coerce.number().int().min(300).max(604800).default(86400),
   LLM_PROVIDER: z.enum(["google", "groq", "openai", "openrouter"]).default("google"),
-  LLM_MODEL: z.string().min(1).default("gemini-3.5-flash"),
+  LLM_MODEL: z.string().min(1).default("gemini-3.5-flash-lite"),
   GOOGLE_GENERATIVE_AI_API_KEY: z.string().min(1).optional(),
   GROQ_API_KEY: z.string().min(1).optional(),
   OPENAI_API_KEY: z.string().min(1).optional(),
