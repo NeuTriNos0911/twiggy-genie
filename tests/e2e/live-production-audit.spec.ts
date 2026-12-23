@@ -149,6 +149,13 @@ test.describe("Live Production Website & MCP Audit", () => {
     await createGroupBtn.click();
     await page.waitForURL("**/group/**", { timeout: 15_000 });
     await expect(main.getByRole("button", { name: "Copy Invite Link" })).toBeVisible();
+    const picker = main.getByTestId("group-restaurant-picker");
+    await expect(picker).toBeVisible({ timeout: 15_000 });
+    const switchSelectBtn = picker.getByRole("button", { name: "Select", exact: true }).first();
+    await expect(switchSelectBtn).toBeVisible({ timeout: 15_000 });
+    await switchSelectBtn.click();
+    await expect(main.getByText(/Restaurant updated to/i)).toBeVisible({ timeout: 15_000 });
+    await expect(main.getByRole("heading", { name: /Step 2 · Add Dishes from/i })).toBeVisible();
     const groupUrl = page.url();
     const groupPath = new URL(groupUrl).pathname;
 

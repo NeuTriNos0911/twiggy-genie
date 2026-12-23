@@ -2,8 +2,10 @@
 
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { Suspense, useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppNav } from "@/components/AppNav";
+
+const CITIES = ["Bengaluru", "Mumbai", "Delhi", "Hyderabad", "Chennai", "Pune"] as const;
 
 interface GroupParticipant {
   userId: string;
@@ -95,6 +97,15 @@ interface MenuDish {
   blockedReasons: string[];
 }
 
+interface RestaurantOption {
+  id: string;
+  name: string;
+  city: string;
+  cuisine: string;
+  rating: number;
+  isOpen: boolean;
+}
+
 function GroupOrderDetailContent() {
   const params = useParams<{ code: string }>();
   const router = useRouter();
@@ -102,6 +113,8 @@ function GroupOrderDetailContent() {
 
   const [group, setGroup] = useState<GroupDetail | null>(null);
   const [menu, setMenu] = useState<MenuDish[]>([]);
+  const loadedMenuRestaurantIdRef = useRef<string | null>(null);
+
   const [needsJoin, setNeedsJoin] = useState(false);
   const [joinClosedReason, setJoinClosedReason] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -113,7 +126,26 @@ function GroupOrderDetailContent() {
   const [feedback, setFeedback] = useState<{ type: "ok" | "err"; text: string } | null>(null);
   const [copied, setCopied] = useState(false);
 
+  // Step 1: Restaurant Picker state (for host when group is OPEN)
+  const [pickerOpen, setPickerOpen] = useState<boolean>(true);
+  const [pickerCity, setPickerCity] = useState<string>("");
+  const [pickerSearch, setPickerSearch] = useState<string>("");
+  const [pickerRestaurants, setPickerRestaurants] = useState<RestaurantOption[]>([]);
+  const [pickerLoading, setPickerLoading] = useState<boolean>(false);
+  const [pendingSwitchRestaurant, setPendingSwitchRestaurant] = useState<RestaurantOption | null>(
+    null,
+  );
+
   const loginRedirectUrl = `/login?next=${encodeURIComponent(`/group/${code}`)}`;
+
+  const loadMenuForRestaurant = useCallback(async (restaurantId: string) => {
+    const menuRes = await fetch(`/api/restaurants/${encodeURIComponent(restaurantId)}/menu`);
+    if (menuRes.ok) {
+      const mJson = (await menuRes.json()) as { dishes: MenuDish[] };
+      loadedMenuRestaurantIdRef.current = restaurantId;
+      setMenu(mJson.dishes);
+    }
+  }, []);
 
   const loadGroup = useCallback(async () => {
     const res = await fetch(`/api/groups/${encodeURIComponent(code)}`);
@@ -137,15 +169,8 @@ function GroupOrderDetailContent() {
     setJoinClosedReason(null);
     setGroup(json.group);
     setLoading(false);
-
-    const menuRes = await fetch(
-      `/api/restaurants/${encodeURIComponent(json.group.restaurant.id)}/menu`,
-    );
-    if (menuRes.ok) {
-      const mJson = (await menuRes.json()) as { dishes: MenuDish[] };
-      setMenu(mJson.dishes);
-    }
-  }, [code, loginRedirectUrl, router]);
+    await loadMenuForRestaurant(json.group.restaurant.id);
+  }, [code, loadMenuForRestaurant, loginRedirectUrl, router]);
 
   useEffect(() => {
     let active = true;
@@ -172,14 +197,10 @@ function GroupOrderDetailContent() {
         setNeedsJoin(false);
         setJoinClosedReason(null);
         setGroup(json.group);
+        setPickerOpen(json.group.items.length === 0);
+        setPickerCity(json.group.restaurant.city);
 
-        const menuRes = await fetch(
-          `/api/restaurants/${encodeURIComponent(json.group.restaurant.id)}/menu`,
-        );
-        if (menuRes.ok && active) {
-          const mJson = (await menuRes.json()) as { dishes: MenuDish[] };
-          if (active) setMenu(mJson.dishes);
-        }
+        await loadMenuForRestaurant(json.group.restaurant.id);
       })
       .catch(() => {
         if (active) setFeedback({ type: "err", text: "Unable to load group order." });
@@ -190,11 +211,54 @@ function GroupOrderDetailContent() {
     return () => {
       active = false;
     };
-  }, [code, loginRedirectUrl, router]);
+  }, [code, loadMenuForRestaurant, loginRedirectUrl, router]);
 
   const groupStatus = group?.status;
   const groupExpired = group?.isExpired ?? false;
-  const hasMenu = menu.length > 0;
+  const groupIsHost = group?.isHost ?? false;
+
+  useEffect(() => {
+    if (!groupIsHost || groupStatus !== "OPEN" || groupExpired || !pickerOpen || !pickerCity) {
+      return;
+    }
+    let active = true;
+    const targetCities = pickerCity === "ALL" ? [...CITIES] : [pickerCity];
+    Promise.all(
+      targetCities.map((city) =>
+        fetch(
+          `/api/restaurants?city=${encodeURIComponent(city)}&openOnly=true&limit=50&sortBy=rating`,
+        ),
+      ),
+    )
+      .then(async (responses) => {
+        if (!active) return;
+        const merged: RestaurantOption[] = [];
+        const seenIds = new Set<string>();
+        for (const res of responses) {
+          if (!res.ok) continue;
+          const json = (await res.json()) as { results?: RestaurantOption[] };
+          for (const r of json.results ?? []) {
+            if (!seenIds.has(r.id)) {
+              seenIds.add(r.id);
+              merged.push(r);
+            }
+          }
+        }
+        merged.sort((a, b) => b.rating - a.rating || a.name.localeCompare(b.name));
+        if (active) setPickerRestaurants(merged);
+      })
+      .catch(() => {
+        if (active) {
+          setFeedback({ type: "err", text: "Unable to load restaurants list right now." });
+        }
+      })
+      .finally(() => {
+        if (active) setPickerLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [groupExpired, groupIsHost, groupStatus, pickerCity, pickerOpen]);
 
   useEffect(() => {
     if (groupStatus !== "OPEN" || groupExpired || busy || preview !== null) {
@@ -209,14 +273,8 @@ function GroupOrderDetailContent() {
           if (!res.ok) return;
           const json = (await res.json()) as { group: GroupDetail };
           setGroup(json.group);
-          if (!hasMenu) {
-            const menuRes = await fetch(
-              `/api/restaurants/${encodeURIComponent(json.group.restaurant.id)}/menu`,
-            );
-            if (menuRes.ok) {
-              const mJson = (await menuRes.json()) as { dishes: MenuDish[] };
-              setMenu(mJson.dishes);
-            }
+          if (loadedMenuRestaurantIdRef.current !== json.group.restaurant.id) {
+            await loadMenuForRestaurant(json.group.restaurant.id);
           }
         })
         .catch(() => {
@@ -224,7 +282,18 @@ function GroupOrderDetailContent() {
         });
     }, 5000);
     return () => clearInterval(interval);
-  }, [busy, code, groupExpired, groupStatus, hasMenu, preview]);
+  }, [busy, code, groupExpired, groupStatus, loadMenuForRestaurant, preview]);
+
+  const filteredPickerRestaurants = useMemo(() => {
+    const q = pickerSearch.trim().toLowerCase();
+    if (!q) return pickerRestaurants;
+    return pickerRestaurants.filter(
+      (r) =>
+        r.name.toLowerCase().includes(q) ||
+        r.cuisine.toLowerCase().includes(q) ||
+        r.city.toLowerCase().includes(q),
+    );
+  }, [pickerRestaurants, pickerSearch]);
 
   async function handleRefresh() {
     setRefreshing(true);
@@ -256,6 +325,51 @@ function GroupOrderDetailContent() {
     } finally {
       setBusy(false);
     }
+  }
+
+  async function commitSwitchRestaurant(target: RestaurantOption, clearExistingItems: boolean) {
+    if (!group) return;
+    setBusy(true);
+    setFeedback(null);
+    setPreview(null);
+    setPendingSwitchRestaurant(null);
+    try {
+      const res = await fetch(`/api/groups/${encodeURIComponent(code)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          restaurantId: target.id,
+          clearExistingItems,
+          expectedVersion: group.version,
+        }),
+      });
+      const json = (await res.json()) as { group?: GroupDetail; error?: { message?: string } };
+      if (!res.ok || !json.group) {
+        setFeedback({
+          type: "err",
+          text: json.error?.message ?? "Could not switch restaurant.",
+        });
+        await loadGroup();
+        return;
+      }
+      setGroup(json.group);
+      await loadMenuForRestaurant(json.group.restaurant.id);
+      setFeedback({
+        type: "ok",
+        text: `Restaurant updated to ${json.group.restaurant.name}. You can now add dishes below.`,
+      });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function handleSelectRestaurantClick(target: RestaurantOption) {
+    if (!group || target.id === group.restaurant.id) return;
+    if (group.items.length > 0) {
+      setPendingSwitchRestaurant(target);
+      return;
+    }
+    void commitSwitchRestaurant(target, false);
   }
 
   async function handleApproval(userId: string, approvalStatus: "APPROVED" | "REJECTED") {
@@ -608,10 +722,148 @@ function GroupOrderDetailContent() {
                 </ul>
               </section>
 
+              {group.isHost && group.status === "OPEN" && !group.isExpired && (
+                <section
+                  data-testid="group-restaurant-picker"
+                  className="rounded-2xl border border-[#E6DCCB] bg-[#FFFDF9] p-5 shadow-xs"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h2 className="text-sm font-bold text-[#1C1917]">
+                        Step 1 · Select Restaurant
+                      </h2>
+                      <p className="text-[11px] text-[#57534E]">
+                        Active: <strong>{group.restaurant.name}</strong> ({group.restaurant.city} ·{" "}
+                        {group.restaurant.cuisine})
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setPickerOpen((prev) => !prev)}
+                      className="rounded-xl border border-[#D6CBB8] bg-white px-3 py-1.5 text-xs font-semibold text-[#1C1917] hover:bg-[#F5EFE3]"
+                    >
+                      {pickerOpen ? "Hide Restaurants" : "Change Restaurant"}
+                    </button>
+                  </div>
+
+                  {pendingSwitchRestaurant && (
+                    <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-950">
+                      <span>
+                        Switch to <strong>{pendingSwitchRestaurant.name}</strong> and clear{" "}
+                        {group.totalQuantity} item(s) from the shared group cart?
+                      </span>
+                      <div className="flex gap-2">
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => setPendingSwitchRestaurant(null)}
+                          className="rounded-lg border border-amber-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-amber-900"
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => void commitSwitchRestaurant(pendingSwitchRestaurant, true)}
+                          className="rounded-lg bg-[#EA580C] px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-[#C2410C]"
+                        >
+                          Switch &amp; Clear Cart
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {pickerOpen && (
+                    <div className="mt-3 flex flex-col gap-3">
+                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-[160px_1fr]">
+                        <select
+                          aria-label="Select city for group restaurants"
+                          value={pickerCity}
+                          onChange={(e) => {
+                            setPickerLoading(true);
+                            setPickerCity(e.target.value);
+                          }}
+                          className="rounded-xl border border-[#D6CBB8] bg-white px-3 py-2 text-xs font-medium text-[#1C1917]"
+                        >
+                          <option value="ALL">All Cities</option>
+                          {CITIES.map((c) => (
+                            <option key={c} value={c}>
+                              {c}
+                            </option>
+                          ))}
+                        </select>
+                        <input
+                          type="search"
+                          value={pickerSearch}
+                          onChange={(e) => setPickerSearch(e.target.value)}
+                          placeholder="Search restaurant name or cuisine..."
+                          aria-label="Search group restaurants"
+                          className="rounded-xl border border-[#D6CBB8] bg-white px-3 py-2 text-xs focus:border-[#EA580C] focus:outline-none"
+                        />
+                      </div>
+
+                      <div className="text-[11px] text-[#78716C]">
+                        {pickerLoading
+                          ? "Loading open restaurants..."
+                          : pickerCity === "ALL"
+                            ? `${filteredPickerRestaurants.length} open restaurants across all cities`
+                            : `${filteredPickerRestaurants.length} open restaurants in ${pickerCity}`}
+                      </div>
+
+                      <div className="grid max-h-72 gap-2 overflow-y-auto pr-1 sm:grid-cols-2">
+                        {filteredPickerRestaurants.map((rest) => {
+                          const isSelected = rest.id === group.restaurant.id;
+                          return (
+                            <div
+                              key={rest.id}
+                              className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs ${
+                                isSelected
+                                  ? "border-emerald-300 bg-emerald-50/70"
+                                  : "border-[#E6DCCB] bg-white"
+                              }`}
+                            >
+                              <div className="min-w-0">
+                                <div className="truncate font-semibold text-[#1C1917]">
+                                  {rest.name}
+                                </div>
+                                <div className="truncate text-[11px] text-[#57534E]">
+                                  {rest.cuisine} · {rest.city} · ★ {rest.rating}
+                                </div>
+                              </div>
+                              {isSelected ? (
+                                <span className="shrink-0 rounded-lg bg-[#15803D]/15 px-2.5 py-1 text-[11px] font-semibold text-[#15803D]">
+                                  Selected
+                                </span>
+                              ) : (
+                                <button
+                                  type="button"
+                                  disabled={busy}
+                                  onClick={() => handleSelectRestaurantClick(rest)}
+                                  className="shrink-0 rounded-lg border border-[#D6CBB8] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#1C1917] hover:border-[#EA580C] hover:bg-orange-50 disabled:opacity-50"
+                                >
+                                  Select
+                                </button>
+                              )}
+                            </div>
+                          );
+                        })}
+                        {!pickerLoading && filteredPickerRestaurants.length === 0 && (
+                          <div className="col-span-full rounded-xl border border-dashed border-[#D6CBB8] p-4 text-center text-xs text-[#78716C]">
+                            No open restaurants matched your search.
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </section>
+              )}
+
               {group.status === "OPEN" && group.myApprovalStatus === "APPROVED" && (
                 <section className="rounded-2xl border border-[#E6DCCB] bg-[#FFFDF9] p-5 shadow-xs">
                   <h2 className="mb-3 text-sm font-bold text-[#1C1917]">
-                    Add Dishes from {group.restaurant.name}
+                    {group.isHost
+                      ? `Step 2 · Add Dishes from ${group.restaurant.name}`
+                      : `Add Dishes from ${group.restaurant.name}`}
                   </h2>
                   <div className="grid gap-2.5 sm:grid-cols-2">
                     {menu.map((dish) => (

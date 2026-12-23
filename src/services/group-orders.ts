@@ -56,6 +56,14 @@ export const createGroupOrderInputSchema = z
   })
   .strict();
 
+export const updateGroupRestaurantInputSchema = z
+  .object({
+    restaurantId: z.string().trim().min(1).max(32),
+    clearExistingItems: z.boolean().default(false),
+    expectedVersion: z.number().int().positive().optional(),
+  })
+  .strict();
+
 export const upsertGroupItemInputSchema = z
   .object({
     dishId: z.string().trim().min(1).max(32),
@@ -1477,4 +1485,112 @@ export async function placeGroupOrder(
   });
 
   return getOrder(hostAuth, createdOrderId, { db, now });
+}
+
+export async function updateGroupOrderRestaurant(
+  hostAuth: Pick<AuthenticatedContext, "userId">,
+  inviteCode: string,
+  rawInput: unknown,
+  options: GroupServiceOptions = {},
+): Promise<GroupOrderDetailDto> {
+  const input = parseOrThrow(updateGroupRestaurantInputSchema, rawInput);
+  const db = options.db ?? getDb();
+  const now = options.now ?? new Date();
+
+  const shouldNoop = await db.transaction(async (tx) => {
+    const [group] = await tx
+      .select()
+      .from(groupOrders)
+      .where(eq(groupOrders.inviteCode, inviteCode))
+      .for("update")
+      .limit(1);
+
+    if (!group) {
+      throw new CommerceError("NOT_FOUND", 404, "Group order invite link was not found.");
+    }
+    if (group.hostUserId !== hostAuth.userId) {
+      throw new CommerceError(
+        "CROSS_USER_ACCESS_DENIED",
+        403,
+        "Only the group host can change the restaurant.",
+      );
+    }
+    const effective = getEffectiveStatus(group.status, group.expiresAt, now);
+    if (effective === "EXPIRED") {
+      throw new CommerceError("GROUP_EXPIRED", 410, "This group order invite link has expired.");
+    }
+    if (effective !== "OPEN") {
+      throw new CommerceError(
+        "GROUP_LOCKED",
+        409,
+        `Group order is no longer open (status: ${effective}).`,
+      );
+    }
+    if (input.expectedVersion !== undefined && group.version !== input.expectedVersion) {
+      throw new CommerceError(
+        "VERSION_CONFLICT",
+        409,
+        "Group order was updated by someone else. Please refresh and try again.",
+        { currentVersion: group.version },
+      );
+    }
+
+    const [targetRestaurant] = await tx
+      .select()
+      .from(restaurants)
+      .where(eq(restaurants.id, input.restaurantId))
+      .limit(1);
+
+    if (!targetRestaurant) {
+      throw new CommerceError(
+        "NOT_FOUND",
+        404,
+        `Restaurant "${input.restaurantId}" was not found.`,
+      );
+    }
+    assertRestaurantOpen(targetRestaurant);
+
+    if (group.restaurantId === targetRestaurant.id) {
+      return true;
+    }
+
+    const existingItems = await tx
+      .select({ id: groupOrderItems.id })
+      .from(groupOrderItems)
+      .where(eq(groupOrderItems.groupOrderId, group.id));
+
+    if (existingItems.length > 0 && !input.clearExistingItems) {
+      throw new CommerceError(
+        "RESTAURANT_CONFLICT",
+        409,
+        "Group cart already has items. Confirm clearing existing items to switch restaurants.",
+      );
+    }
+
+    if (existingItems.length > 0) {
+      await tx.delete(groupOrderItems).where(eq(groupOrderItems.groupOrderId, group.id));
+    }
+
+    await tx
+      .update(groupOrders)
+      .set({
+        restaurantId: targetRestaurant.id,
+        version: group.version + 1,
+        updatedAt: now,
+      })
+      .where(eq(groupOrders.id, group.id));
+
+    await tx
+      .delete(orderConfirmations)
+      .where(
+        and(eq(orderConfirmations.groupOrderId, group.id), isNull(orderConfirmations.consumedAt)),
+      );
+
+    return false;
+  });
+
+  if (shouldNoop) {
+    return getGroupOrder(hostAuth, inviteCode, { db, now });
+  }
+  return getGroupOrder(hostAuth, inviteCode, { db, now });
 }

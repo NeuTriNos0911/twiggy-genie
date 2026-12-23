@@ -2,9 +2,11 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { AppNav } from "@/components/AppNav";
 import { extractGroupInviteCode } from "@/lib/navigation";
+
+const CITIES = ["Bengaluru", "Mumbai", "Delhi", "Hyderabad", "Chennai", "Pune"] as const;
 
 interface GroupSummary {
   id: string;
@@ -29,6 +31,7 @@ interface RestaurantOption {
   name: string;
   city: string;
   cuisine: string;
+  rating: number;
   isOpen: boolean;
 }
 
@@ -36,6 +39,9 @@ export default function GroupOrdersIndexPage() {
   const router = useRouter();
   const [groups, setGroups] = useState<GroupSummary[]>([]);
   const [restaurants, setRestaurants] = useState<RestaurantOption[]>([]);
+  const [cityFilter, setCityFilter] = useState<string>("Bengaluru");
+  const [restaurantSearch, setRestaurantSearch] = useState("");
+  const [loadingRestaurants, setLoadingRestaurants] = useState(true);
   const [loading, setLoading] = useState(true);
   const [title, setTitle] = useState("Team Dinner");
   const [restaurantId, setRestaurantId] = useState("");
@@ -45,15 +51,45 @@ export default function GroupOrdersIndexPage() {
   const [joinCode, setJoinCode] = useState("");
   const [error, setError] = useState<string | null>(null);
 
+  const loadRestaurantsForCity = useCallback(async (selectedCity: string) => {
+    setLoadingRestaurants(true);
+    try {
+      const targetCities = selectedCity === "ALL" ? [...CITIES] : [selectedCity];
+      const responses = await Promise.all(
+        targetCities.map((city) =>
+          fetch(
+            `/api/restaurants?city=${encodeURIComponent(city)}&openOnly=true&limit=50&sortBy=rating`,
+          ),
+        ),
+      );
+      const merged: RestaurantOption[] = [];
+      const seenIds = new Set<string>();
+      for (const res of responses) {
+        if (!res.ok) continue;
+        const json = (await res.json()) as { results?: RestaurantOption[] };
+        for (const r of json.results ?? []) {
+          if (!seenIds.has(r.id)) {
+            seenIds.add(r.id);
+            merged.push(r);
+          }
+        }
+      }
+      merged.sort((a, b) => b.rating - a.rating || a.name.localeCompare(b.name));
+      setRestaurants(merged);
+      setRestaurantId((prev) => (merged.some((r) => r.id === prev) ? prev : (merged[0]?.id ?? "")));
+    } catch {
+      setError("Unable to load open restaurants right now.");
+    } finally {
+      setLoadingRestaurants(false);
+    }
+  }, []);
+
   useEffect(() => {
     let active = true;
-    Promise.all([
-      fetch("/api/groups"),
-      fetch("/api/restaurants?openOnly=true&limit=30&sortBy=rating"),
-    ])
-      .then(async ([groupsRes, restRes]) => {
+    Promise.all([fetch("/api/groups"), fetch("/api/profile")])
+      .then(async ([groupsRes, profileRes]) => {
         if (!active) return;
-        if (groupsRes.status === 401 || restRes.status === 401) {
+        if (groupsRes.status === 401 || profileRes.status === 401) {
           router.push("/login");
           return;
         }
@@ -61,14 +97,16 @@ export default function GroupOrdersIndexPage() {
           const gJson = (await groupsRes.json()) as { groups: GroupSummary[] };
           if (active) setGroups(gJson.groups);
         }
-        if (restRes.ok) {
-          const rJson = (await restRes.json()) as { results: RestaurantOption[] };
-          if (active) {
-            setRestaurants(rJson.results);
-            if (rJson.results[0]) {
-              setRestaurantId((prev) => prev || rJson.results[0]!.id);
-            }
+        let initialCity = "Bengaluru";
+        if (profileRes.ok) {
+          const pJson = (await profileRes.json()) as { user?: { city?: string } };
+          if (pJson.user?.city && CITIES.includes(pJson.user.city as (typeof CITIES)[number])) {
+            initialCity = pJson.user.city;
           }
+        }
+        if (active) {
+          setCityFilter(initialCity);
+          await loadRestaurantsForCity(initialCity);
         }
       })
       .catch(() => {
@@ -80,11 +118,30 @@ export default function GroupOrdersIndexPage() {
     return () => {
       active = false;
     };
-  }, [router]);
+  }, [loadRestaurantsForCity, router]);
+
+  const filteredRestaurants = useMemo(() => {
+    const q = restaurantSearch.trim().toLowerCase();
+    if (!q) return restaurants;
+    return restaurants.filter(
+      (r) =>
+        r.name.toLowerCase().includes(q) ||
+        r.cuisine.toLowerCase().includes(q) ||
+        r.city.toLowerCase().includes(q),
+    );
+  }, [restaurantSearch, restaurants]);
+
+  async function handleCityChange(nextCity: string) {
+    setCityFilter(nextCity);
+    await loadRestaurantsForCity(nextCity);
+  }
 
   async function handleCreate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!restaurantId || creating) return;
+    const chosenId = filteredRestaurants.some((r) => r.id === restaurantId)
+      ? restaurantId
+      : (filteredRestaurants[0]?.id ?? restaurantId);
+    if (!chosenId || creating) return;
     setError(null);
     setCreating(true);
     try {
@@ -92,7 +149,7 @@ export default function GroupOrdersIndexPage() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          restaurantId,
+          restaurantId: chosenId,
           title: title.trim() || "Group Order",
           expiresInMinutes,
           requireHostApproval,
@@ -128,8 +185,9 @@ export default function GroupOrdersIndexPage() {
         <div className="flex flex-col gap-1">
           <h1 className="text-2xl font-bold text-[#1C1917]">Group Orders</h1>
           <p className="text-sm text-[#57534E]">
-            Share a secure expiring link so friends can add dishes under their own dietary and
-            allergen guardrails. Only the host can confirm and place the order.
+            Step 1: Select any open restaurant across cities. Step 2: Share the expiring link so
+            friends can add dishes under their own dietary and allergen guardrails. Only the host
+            can confirm and place the order.
           </p>
         </div>
 
@@ -160,19 +218,68 @@ export default function GroupOrdersIndexPage() {
               />
             </label>
 
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-[160px_1fr]">
+              <label className="flex flex-col gap-1 text-xs font-semibold text-[#44403C]">
+                City
+                <select
+                  aria-label="Filter restaurants by city"
+                  value={cityFilter}
+                  onChange={(e) => void handleCityChange(e.target.value)}
+                  className="rounded-xl border border-[#D6CBB8] bg-white px-3 py-2 text-sm font-normal"
+                >
+                  <option value="ALL">All Cities</option>
+                  {CITIES.map((c) => (
+                    <option key={c} value={c}>
+                      {c}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label className="flex flex-col gap-1 text-xs font-semibold text-[#44403C]">
+                Search Restaurant or Cuisine
+                <input
+                  type="search"
+                  value={restaurantSearch}
+                  onChange={(e) => setRestaurantSearch(e.target.value)}
+                  placeholder="e.g. Dosa, Chinese, Tadka..."
+                  aria-label="Search open restaurants"
+                  className="rounded-xl border border-[#D6CBB8] bg-white px-3 py-2 text-sm font-normal focus:border-[#EA580C] focus:outline-none"
+                />
+              </label>
+            </div>
+
             <label className="flex flex-col gap-1 text-xs font-semibold text-[#44403C]">
-              Open Restaurant
+              <span className="flex items-center justify-between gap-2">
+                <span>Open Restaurant</span>
+                <span className="font-mono text-[10px] font-normal text-[#78716C]">
+                  {loadingRestaurants
+                    ? "Loading..."
+                    : cityFilter === "ALL"
+                      ? `${filteredRestaurants.length} open restaurants across all cities`
+                      : `${filteredRestaurants.length} open restaurants in ${cityFilter}`}
+                </span>
+              </span>
               <select
-                value={restaurantId}
+                value={
+                  filteredRestaurants.some((r) => r.id === restaurantId)
+                    ? restaurantId
+                    : (filteredRestaurants[0]?.id ?? "")
+                }
                 onChange={(e) => setRestaurantId(e.target.value)}
                 required
-                className="rounded-xl border border-[#D6CBB8] bg-white px-3 py-2 text-sm font-normal"
+                disabled={loadingRestaurants || filteredRestaurants.length === 0}
+                className="rounded-xl border border-[#D6CBB8] bg-white px-3 py-2 text-sm font-normal disabled:opacity-60"
               >
-                {restaurants.map((r) => (
-                  <option key={r.id} value={r.id}>
-                    {r.name} · {r.city} ({r.cuisine})
-                  </option>
-                ))}
+                {filteredRestaurants.length === 0 ? (
+                  <option value="">No matching open restaurants</option>
+                ) : (
+                  filteredRestaurants.map((r) => (
+                    <option key={r.id} value={r.id}>
+                      {r.name} · {r.city} ({r.cuisine}) · ★ {r.rating}
+                    </option>
+                  ))
+                )}
               </select>
             </label>
 
@@ -202,7 +309,7 @@ export default function GroupOrdersIndexPage() {
 
             <button
               type="submit"
-              disabled={creating || !restaurantId}
+              disabled={creating || loadingRestaurants || filteredRestaurants.length === 0}
               className="rounded-xl bg-[#EA580C] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#C2410C] disabled:opacity-50"
             >
               {creating ? "Creating..." : "Create Group Link"}

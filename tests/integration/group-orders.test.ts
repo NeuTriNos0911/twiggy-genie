@@ -15,7 +15,7 @@ import { POST as groupJoinPost } from "@/app/api/groups/[code]/join/route";
 import { POST as groupParticipantPost } from "@/app/api/groups/[code]/participants/[userId]/route";
 import { POST as groupPlacePost } from "@/app/api/groups/[code]/place/route";
 import { POST as groupPreviewPost } from "@/app/api/groups/[code]/preview/route";
-import { GET as groupGet } from "@/app/api/groups/[code]/route";
+import { GET as groupGet, PATCH as groupPatch } from "@/app/api/groups/[code]/route";
 import { POST as groupsPost } from "@/app/api/groups/route";
 import { POST as singleOrderPost } from "@/app/api/orders/route";
 import { closeDbConnections, setDbOverride } from "@/db";
@@ -308,5 +308,135 @@ describe("Bonus B3: Group Ordering (Auth, Host Approval, Ownership, Guardrails &
         now: new Date(Date.now() + 10 * 60_000),
       }),
     ).rejects.toThrow(/expired/i);
+  });
+
+  it("allows only the host to switch to another open restaurant and clears cart/preview safely when confirmed", async () => {
+    const host = await issueUser({ diet: "veg", allergens: [], city: "Bengaluru", budget: 2000 });
+    const guest = await issueUser({ diet: "veg", allergens: [], city: "Bengaluru", budget: 2000 });
+
+    const createRes = await groupsPost(
+      new NextRequest("http://localhost:3000/api/groups", {
+        method: "POST",
+        headers: { "content-type": "application/json", authorization: `Bearer ${host.token}` },
+        body: JSON.stringify({
+          restaurantId: "R001",
+          title: "Switch Test",
+          requireHostApproval: false,
+        }),
+      }),
+    );
+    expect(createRes.status).toBe(201);
+    const { group: created } = (await createRes.json()) as {
+      group: { inviteCode: string; version: number; restaurant: { id: string } };
+    };
+    const code = created.inviteCode;
+
+    // Guest joins
+    const joinRes = await groupJoinPost(
+      new NextRequest(`http://localhost:3000/api/groups/${code}/join`, {
+        method: "POST",
+        headers: { authorization: `Bearer ${guest.token}` },
+      }),
+      { params: Promise.resolve({ code }) },
+    );
+    expect(joinRes.status).toBe(200);
+
+    // Non-host cannot switch restaurant
+    const nonHostSwitch = await groupPatch(
+      new NextRequest(`http://localhost:3000/api/groups/${code}`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json", authorization: `Bearer ${guest.token}` },
+        body: JSON.stringify({ restaurantId: "R073" }),
+      }),
+      { params: Promise.resolve({ code }) },
+    );
+    expect(nonHostSwitch.status).toBe(403);
+
+    // Cannot switch to a closed restaurant (R013)
+    const closedSwitch = await groupPatch(
+      new NextRequest(`http://localhost:3000/api/groups/${code}`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json", authorization: `Bearer ${host.token}` },
+        body: JSON.stringify({ restaurantId: "R013" }),
+      }),
+      { params: Promise.resolve({ code }) },
+    );
+    expect(closedSwitch.status).toBe(409);
+    const closedJson = (await closedSwitch.json()) as { error: { code: string } };
+    expect(closedJson.error.code).toBe("RESTAURANT_CLOSED");
+
+    // Host switches cleanly when cart is empty
+    const emptySwitch = await groupPatch(
+      new NextRequest(`http://localhost:3000/api/groups/${code}`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json", authorization: `Bearer ${host.token}` },
+        body: JSON.stringify({ restaurantId: "R073", expectedVersion: created.version }),
+      }),
+      { params: Promise.resolve({ code }) },
+    );
+    expect(emptySwitch.status).toBe(200);
+    const { group: switched } = (await emptySwitch.json()) as {
+      group: { version: number; restaurant: { id: string } };
+    };
+    expect(switched.restaurant.id).toBe("R073");
+    expect(switched.version).toBe(created.version + 1);
+
+    // Add a dish from R073 and create a preview confirmation
+    const addR073 = await groupItemsPost(
+      new NextRequest(`http://localhost:3000/api/groups/${code}/items`, {
+        method: "POST",
+        headers: { "content-type": "application/json", authorization: `Bearer ${host.token}` },
+        body: JSON.stringify({ dishId: "D1806", quantity: 1 }),
+      }),
+      { params: Promise.resolve({ code }) },
+    );
+    expect(addR073.status).toBe(200);
+
+    const previewRes = await groupPreviewPost(
+      new NextRequest(`http://localhost:3000/api/groups/${code}/preview`, {
+        method: "POST",
+        headers: { "content-type": "application/json", authorization: `Bearer ${host.token}` },
+        body: JSON.stringify({}),
+      }),
+      { params: Promise.resolve({ code }) },
+    );
+    expect(previewRes.status).toBe(200);
+    const { preview } = (await previewRes.json()) as { preview: { confirmationId: string } };
+
+    // Switching with items requires clearExistingItems=true
+    const conflictSwitch = await groupPatch(
+      new NextRequest(`http://localhost:3000/api/groups/${code}`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json", authorization: `Bearer ${host.token}` },
+        body: JSON.stringify({ restaurantId: "R031" }),
+      }),
+      { params: Promise.resolve({ code }) },
+    );
+    expect(conflictSwitch.status).toBe(409);
+    const conflictJson = (await conflictSwitch.json()) as { error: { code: string } };
+    expect(conflictJson.error.code).toBe("RESTAURANT_CONFLICT");
+
+    // Switching with clearExistingItems=true clears items & invalidates pending confirmation
+    const confirmedSwitch = await groupPatch(
+      new NextRequest(`http://localhost:3000/api/groups/${code}`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json", authorization: `Bearer ${host.token}` },
+        body: JSON.stringify({ restaurantId: "R031", clearExistingItems: true }),
+      }),
+      { params: Promise.resolve({ code }) },
+    );
+    expect(confirmedSwitch.status).toBe(200);
+    const { group: afterClear } = (await confirmedSwitch.json()) as {
+      group: { restaurant: { id: string }; items: unknown[]; totalQuantity: number };
+    };
+    expect(afterClear.restaurant.id).toBe("R031");
+    expect(afterClear.items).toHaveLength(0);
+    expect(afterClear.totalQuantity).toBe(0);
+
+    const remainingConfirmations = await db
+      .select()
+      .from(schema.orderConfirmations)
+      .where(eq(schema.orderConfirmations.id, preview.confirmationId));
+    expect(remainingConfirmations).toHaveLength(0);
   });
 });
