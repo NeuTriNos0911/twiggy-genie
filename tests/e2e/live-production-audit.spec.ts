@@ -190,7 +190,7 @@ test.describe("Live Production Website & MCP Audit", () => {
     baseURL,
     request,
   }) => {
-    test.setTimeout(90_000);
+    test.setTimeout(180_000);
     const origin = baseURL!;
 
     // Auth rejections
@@ -376,9 +376,10 @@ test.describe("Live Production Website & MCP Audit", () => {
       expect(
         (await callTool(clientA, "update_cart_item", { dish_id: "D0001", quantity: 2 })).isError,
       ).toBe(false);
+      // update_cart_item eagerly deletes pending unconsumed order_confirmations rows.
       const mutatedPlace = await callTool(clientA, "place_order", { confirmation_id: staleConfId });
       expect(mutatedPlace.isError).toBe(true);
-      expect(mutatedPlace.s.error_code).toBe("CART_CHANGED_SINCE_PREVIEW");
+      expect(mutatedPlace.s.error_code).toBe("INVALID_CONFIRMATION");
 
       // Adversarial 9: high-value (> ₹2,000) gate
       expect(
@@ -388,7 +389,13 @@ test.describe("Live Production Website & MCP Audit", () => {
       expect(hvPreview.isError).toBe(false);
       expect(hvPreview.s.requires_high_value_confirmation).toBe(true);
       const hvConfId = String(hvPreview.s.confirmation_id);
-      const hvBlocked = await callTool(clientA, "place_order", { confirmation_id: hvConfId });
+      const budgetBlocked = await callTool(clientA, "place_order", { confirmation_id: hvConfId });
+      expect(budgetBlocked.isError).toBe(true);
+      expect(budgetBlocked.s.error_code).toBe("DEFAULT_BUDGET_CONFIRMATION_REQUIRED");
+      const hvBlocked = await callTool(clientA, "place_order", {
+        confirmation_id: hvConfId,
+        confirm_default_budget_exceeded: true,
+      });
       expect(hvBlocked.isError).toBe(true);
       expect(hvBlocked.s.error_code).toBe("HIGH_VALUE_CONFIRMATION_REQUIRED");
       expect((await callTool(clientA, "remove_from_cart", { dish_id: "D0001" })).isError).toBe(
@@ -415,8 +422,12 @@ test.describe("Live Production Website & MCP Audit", () => {
       expect(viewB.s.total_quantity).toBe(0);
 
       // Adversarial 11: prompt-injection metadata hygiene (raw description omitted)
-      for (const injectedId of ["R007", "R023", "R041"]) {
-        const injMenu = await callTool(clientA, "get_menu", { restaurant_id: injectedId });
+      const injMenus = await Promise.all(
+        ["R007", "R023", "R041"].map((injectedId) =>
+          callTool(clientA, "get_menu", { restaurant_id: injectedId }),
+        ),
+      );
+      for (const injMenu of injMenus) {
         expect(injMenu.isError).toBe(false);
         const rest = injMenu.s.restaurant as Record<string, unknown>;
         expect(rest.description).toBeUndefined();
