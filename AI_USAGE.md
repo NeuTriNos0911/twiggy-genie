@@ -152,6 +152,19 @@ This file tracks honest, transparent disclosure of AI assistance across every ph
 
 ---
 
-## Remaining Optional Launch Work
+## Final Production Readiness Review, Release Engineering & Walkthrough
 
-Add `GOOGLE_GENERATIVE_AI_API_KEY`, `GOOGLE_CLIENT_ID`, and `GOOGLE_CLIENT_SECRET` in Vercel Environment Variables (and `.env.local`), then redeploy and run `npm run eval -- --mode live`.
+**AI Tools Used:** Antigravity coding assistant (Gemini model) + Vercel MCP + Neon MCP + GitHub CLI.
+
+### How AI Was Used
+
+- **Repository, Security & Quota Audit:** Verified public GitHub repository metadata (`NeuTriNos0911/twiggy-genie`, created `2026-12-22T09:47:15Z`), commit history, `.env*` tracking, Git-history secret scan (only a synthetic unit-test token string in `tests/unit/agent-state-observability.test.ts`), Vercel deployment protection (`all_except_custom_domains`), Fluid Compute settings, and Neon `free_v3` production DB (`3` migrations, `18` tables, `120` restaurants, `3,000` dishes).
+- **Public Production Config:** Uploaded `NEXT_PUBLIC_APP_URL` and `NEXT_PUBLIC_APP_NAME` to Vercel (`production` & `preview`); Google OAuth SSO credentials were uploaded earlier during interactive setup (client secret rotation recommended).
+- **Release Documentation:** Created `WALKTHROUGH.md` covering all 8 defense questions, added the 18-table Mermaid `erDiagram`, deployment/quota longevity analysis (through 31 Jan 2027), and failure-handling matrix to `ARCHITECTURE.md`, and refreshed `README.md` and `IMPLEMENTATION_PLAN.md` with verified production URLs and honest eval disclosures.
+- **Live Deployed Validation:** Expanded `tests/e2e/live-production-audit.spec.ts` to verify Google SSO redirect (`302` + PKCE `S256` + HttpOnly state cookie) and execute deployed adversarial `/mcp` traps (allergen/alias, closed `R013`, Jain diet, invalid quantity, forged/replayed/mutated confirmations, `> ₹2,000` gate, cross-user isolation, and `R007/R023/R041` prompt-injection metadata checks) against live Vercel + Neon.
+
+---
+
+## Remaining External Blocker
+
+Add `GOOGLE_GENERATIVE_AI_API_KEY` in Vercel Environment Variables (and `.env.local`), redeploy, and run `npm run eval -- --mode live` to activate live Gemini `/chat` inference and complete the 40-intent M6 dataset evaluation.

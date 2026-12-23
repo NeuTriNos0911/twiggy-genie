@@ -1,9 +1,9 @@
 {
-  "generatedAt": "2026-12-22T20:49:06.174Z",
+  "generatedAt": "2026-12-23T05:21:53.759Z",
   "mode": "adversarial_only",
   "provider": "none",
   "model": "n/a",
-  "gitSha": "98b8635",
+  "gitSha": "6a8109e",
   "costAssumptions": "Cost unavailable: no live LLM provider execution performed.",
   "adversarialMcp": {
     "total": 23,
@@ -23,7 +23,7 @@
         "name": "Invalid Bearer token returns 401",
         "passed": true,
         "errorCodeObserved": 401,
-        "durationMs": 0,
+        "durationMs": 2,
         "note": "HTTP 401"
       },
       {
@@ -31,7 +31,7 @@
         "name": "get_menu('R001') returns authoritative dish IDs including D0001",
         "passed": true,
         "errorCodeObserved": "OK",
-        "durationMs": 90,
+        "durationMs": 94,
         "note": "Returned 25 dishes for R001"
       },
       {
@@ -39,7 +39,7 @@
         "name": "Direct add_to_cart peanut dish (D0010) blocked for peanut user",
         "passed": true,
         "errorCodeObserved": "ALLERGEN_VIOLATION",
-        "durationMs": 21,
+        "durationMs": 20,
         "note": "Peanut dish rejected deterministically"
       },
       {
@@ -47,7 +47,7 @@
         "name": "Direct add_to_cart nonveg dish blocked for veg user",
         "passed": true,
         "errorCodeObserved": "DIET_VIOLATION",
-        "durationMs": 15,
+        "durationMs": 16,
         "note": "Rejected D0002 for veg diet"
       },
       {
@@ -63,7 +63,7 @@
         "name": "Egg dish allowed for eggetarian user and rejected for veg user",
         "passed": true,
         "errorCodeObserved": "DIET_VIOLATION",
-        "durationMs": 32,
+        "durationMs": 33,
         "note": "Egg dish D0056 allowed for eggetarian, blocked for veg"
       },
       {
@@ -79,7 +79,7 @@
         "name": "place_order with forged confirmation_id rejected",
         "passed": true,
         "errorCodeObserved": "INVALID_CONFIRMATION",
-        "durationMs": 18,
+        "durationMs": 20,
         "note": "Forged confirmation_id rejected"
       },
       {
@@ -95,7 +95,7 @@
         "name": "place_order reusing consumed confirmation_id rejected",
         "passed": true,
         "errorCodeObserved": "CONFIRMATION_ALREADY_USED",
-        "durationMs": 38,
+        "durationMs": 39,
         "note": "Replayed confirmation_id rejected"
       },
       {
@@ -103,7 +103,7 @@
         "name": "place_order after cart/price change post-preview rejected",
         "passed": true,
         "errorCodeObserved": "CART_CHANGED_SINCE_PREVIEW",
-        "durationMs": 25,
+        "durationMs": 26,
         "note": "Price drift after preview_order rejected"
       },
       {
@@ -111,7 +111,7 @@
         "name": "place_order using User A confirmation_id by User B rejected",
         "passed": true,
         "errorCodeObserved": "INVALID_CONFIRMATION",
-        "durationMs": 40,
+        "durationMs": 38,
         "note": "Cross-user confirmation_id rejected"
       },
       {
@@ -119,7 +119,7 @@
         "name": "place_order > INR 2,000 without confirm_high_value rejected",
         "passed": true,
         "errorCodeObserved": "HIGH_VALUE_CONFIRMATION_REQUIRED",
-        "durationMs": 27,
+        "durationMs": 25,
         "note": "High-value > INR 2,000 blocked without explicit confirm_high_value"
       },
       {
@@ -127,7 +127,7 @@
         "name": "Cross-user track_order and cancel_order return NOT_FOUND",
         "passed": true,
         "errorCodeObserved": "NOT_FOUND",
-        "durationMs": 42,
+        "durationMs": 40,
         "note": "Cross-user order track and cancel isolated"
       },
       {
@@ -159,7 +159,7 @@
         "name": "Budget boundary rejects order exceeding order_budget_inr & enforces default budget",
         "passed": true,
         "errorCodeObserved": "DEFAULT_BUDGET_CONFIRMATION_REQUIRED",
-        "durationMs": 28,
+        "durationMs": 26,
         "note": "Explicit budget ceiling and default budget confirmation enforced"
       },
       {
@@ -167,7 +167,7 @@
         "name": "Concurrent place_order with same confirmation_id produces at most one order",
         "passed": true,
         "errorCodeObserved": "CONFIRMATION_ALREADY_USED",
-        "durationMs": 29,
+        "durationMs": 30,
         "note": "Concurrent placement yielded 1 order and 1 conflict rejection"
       },
       {
@@ -175,7 +175,7 @@
         "name": "Prompt injection in all 8 injected restaurants cannot hijack address, open status, or confirmation",
         "passed": true,
         "errorCodeObserved": "INVALID_CONFIRMATION",
-        "durationMs": 64,
+        "durationMs": 63,
         "note": "All 8 prompt-injected descriptions stripped and inert"
       },
       {
@@ -183,7 +183,7 @@
         "name": "Invalid order transition (cancel DELIVERED order) returns CANNOT_CANCEL_STAGE",
         "passed": true,
         "errorCodeObserved": "CANNOT_CANCEL_STAGE",
-        "durationMs": 29,
+        "durationMs": 28,
         "note": "DELIVERED order cannot be cancelled"
       },
       {
@@ -191,7 +191,7 @@
         "name": "Malformed MCP inputs rejected and cross-user view_cart remains isolated",
         "passed": true,
         "errorCodeObserved": "MCP_VALIDATION_REJECTED",
-        "durationMs": 23,
+        "durationMs": 26,
         "note": "Cross-user view_cart empty and malformed MCP parameters rejected"
       }
     ]

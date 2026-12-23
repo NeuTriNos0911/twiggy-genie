@@ -150,27 +150,64 @@ _Note:_ Stage durations above are the proposed default demo-friendly intervals (
 
 ---
 
-## 5. PostgreSQL Schema (Drizzle ORM — Implemented in Phase 1)
+## 5. PostgreSQL Schema (Drizzle ORM — 18 Tables, 3 Migrations)
 
-All monetary columns are stored as **integer minor units (paise: `1 INR = 100 paise`)** (`_paise`) with non-negative `CHECK` constraints to eliminate floating-point rounding bugs (`src/lib/money.ts`). Schema migrations live in `./drizzle` and run over the direct unpooled connection (`DATABASE_URL_UNPOOLED ?? DATABASE_URL`).
+All monetary columns are stored as **integer minor units (paise: `1 INR = 100 paise`)** (`_paise`) with non-negative `CHECK` constraints to eliminate floating-point rounding bugs (`src/lib/money.ts`). Schema migrations live in `./drizzle` (`0000_glorious_sugar_man.sql`, `0001_superb_the_phantom.sql`, `0002_spotty_stone_men.sql`) and run over the direct unpooled connection (`DATABASE_URL_UNPOOLED ?? DATABASE_URL`).
 
-| Table                   | Primary Key  | Key Columns & Constraints                                                                                                                                                                                                                                                              | Purpose / Isolation                                                  |
-| ----------------------- | ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
-| `users`                 | `id` (UUID)  | `email` (unique, nullable for eval), `password_hash` (nullable for eval), `name`, `is_eval` (bool, idx), `created_at`, `updated_at`, CHECK `is_eval OR (email IS NOT NULL AND password_hash IS NOT NULL)`                                                                              | Core account identity; eval accounts strictly separated (`is_eval`)  |
-| `user_profiles`         | `user_id`    | 1:1 FK → `users` (cascade), `diet` (`veg\|nonveg\|jain\|eggetarian`), `allergens` (`text[]`), `default_budget_paise` (int, nullable, CHECK > 0), `city` (idx), `default_address_id` (FK → `delivery_addresses`), timestamps                                                            | Normalized dietary, allergen, city, and budget profile               |
-| `delivery_addresses`    | `id` (UUID)  | `user_id` (FK → `users` cascade, idx), `label`, `address_line`, `city`, `lat` (CHECK -90..90), `lng` (CHECK -180..180), `is_default`, timestamps                                                                                                                                       | Normalized delivery addresses & coordinates                          |
-| `revoked_tokens`        | `jti` (text) | `user_id` (FK → `users` cascade), `expires_at` (idx), `revoked_at`                                                                                                                                                                                                                     | Stateless-safe server-side JWT logout revocation                     |
-| `eval_rate_limits`      | `bucket_key` | `request_count` (int), `window_expires_at` (idx)                                                                                                                                                                                                                                       | Serverless Postgres fixed-window abuse control for `/api/eval/token` |
-| `restaurants`           | `id` (text)  | `R001`–`R120`, `name`, `city` + `is_open` (idx), `cuisine` (idx), `description` (untrusted data), `lat`, `lng`, `rating` (0..5), `open_hours`, `is_open`, `price_band` (CHECK 1–4), timestamps                                                                                         | Dataset catalog (IDs preserved verbatim)                             |
-| `dishes`                | `id` (text)  | `D0001`–`D3000`, `restaurant_id` (FK → `restaurants`, idx), `name`, `veg_type` (`veg\|egg\|nonveg`), `jain_friendly`, `spice_level` (CHECK 0–5), `allergens` (`text[]` GIN idx), `price_paise` (int >= 0), `prep_minutes`, `rating`                                                    | Dataset dishes (25/restaurant; prices in integer paise)              |
-| `carts`                 | `id` (UUID)  | `user_id` (unique FK → `users` cascade), `restaurant_id` (FK → `restaurants`, nullable), timestamps                                                                                                                                                                                    | One active single-restaurant cart per user                           |
-| `cart_items`            | `id` (UUID)  | `cart_id` (FK → `carts` cascade, idx), `dish_id` (FK → `dishes`), `quantity` (int > 0), unique `(cart_id, dish_id)`, timestamps                                                                                                                                                        | Line items inside a user's cart                                      |
-| `order_confirmations`   | `id` (UUID)  | `user_id` (FK → `users`, idx), `cart_id` (FK → `carts`), `restaurant_id`, `cart_hash`, `subtotal_paise`, `total_paise`, `eta_minutes`, `requires_high_value_confirm`, `snapshot_json`, `expires_at` (idx), `consumed_at`                                                               | Server-issued confirmation IDs for `preview_order` → `place_order`   |
-| `orders`                | `id` (UUID)  | `user_id` (FK → `users`, idx), `restaurant_id`, `confirmation_id` (unique FK), `delivery_address_id`, `status` (enum), `subtotal_paise`, `total_paise`, `eta_minutes`, `delivery_address_snapshot`, `delivery_lat`, `delivery_lng`, `placed_at`, `cancelled_at`, `cancellation_reason` | Persisted orders with immutable delivery address snapshot            |
-| `order_items`           | `id` (UUID)  | `order_id` (FK → `orders` cascade, idx), `dish_id` (FK → `dishes`), `dish_name_snapshot`, `unit_price_paise`, `quantity`, `line_total_paise`, `created_at`                                                                                                                             | Immutable historical order line items                                |
-| `order_status_history`  | `id` (UUID)  | `order_id` (FK → `orders` cascade, idx), `from_status` (nullable), `to_status`, `actor`, `note`, `occurred_at`                                                                                                                                                                         | Normalized order lifecycle audit history                             |
-| `conversation_sessions` | `id` (UUID)  | `user_id` (FK → `users` cascade, idx), `title`, `created_at`, `updated_at`                                                                                                                                                                                                             | Genie multi-turn conversations                                       |
-| `conversation_messages` | `id` (UUID)  | `session_id` (FK → `conversation_sessions` cascade, idx), `role` (`system\|user\|assistant\|tool`), `content`, `tool_calls_json` (jsonb), `created_at`                                                                                                                                 | Transcript + visible tool-call trace (G1)                            |
+```mermaid
+erDiagram
+  users ||--o| user_profiles : "has profile"
+  users ||--o{ delivery_addresses : "owns"
+  delivery_addresses ||--o{ user_profiles : "default_address_id"
+  users ||--o{ revoked_tokens : "revokes"
+  users ||--o| carts : "has active"
+  restaurants ||--o{ dishes : "serves"
+  restaurants ||--o{ carts : "scopes"
+  carts ||--o{ cart_items : "contains"
+  dishes ||--o{ cart_items : "referenced by"
+  users ||--o{ order_confirmations : "owns"
+  carts ||--o{ order_confirmations : "previews (personal)"
+  group_orders ||--o{ order_confirmations : "previews (group)"
+  restaurants ||--o{ order_confirmations : "for"
+  order_confirmations ||--o| orders : "consumed by"
+  users ||--o{ orders : "places"
+  restaurants ||--o{ orders : "fulfills"
+  delivery_addresses ||--o{ orders : "snapshot ref"
+  orders ||--o{ order_items : "contains"
+  dishes ||--o{ order_items : "snapshot ref"
+  orders ||--o{ order_status_history : "logs"
+  users ||--o{ conversation_sessions : "owns"
+  conversation_sessions ||--o{ conversation_messages : "contains"
+  users ||--o{ group_orders : "hosts"
+  restaurants ||--o{ group_orders : "for"
+  orders ||--o| group_orders : "placed_order_id"
+  group_orders ||--o{ group_order_participants : "has"
+  users ||--o{ group_order_participants : "joins"
+  group_orders ||--o{ group_order_items : "collects"
+  users ||--o{ group_order_items : "contributes"
+  dishes ||--o{ group_order_items : "selected"
+```
+
+| Table                      | Primary Key  | Key Columns & Constraints                                                                                                                                                                                                                                                                      | Purpose / Isolation                                                            |
+| -------------------------- | ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| `users`                    | `id` (UUID)  | `email` (unique, nullable for eval), `password_hash` (nullable for eval; `sso:google:<sha256>` sentinel for SSO-only accounts), `name`, `is_eval` (bool, idx), timestamps                                                                                                                      | Core account identity; eval accounts strictly separated (`is_eval`)            |
+| `user_profiles`            | `user_id`    | 1:1 FK → `users` (cascade), `diet` (`veg\|nonveg\|jain\|eggetarian`), `allergens` (`text[]`), `default_budget_paise` (int, nullable, CHECK > 0), `city` (idx), `default_address_id` (FK → `delivery_addresses`), timestamps                                                                    | Normalized dietary, allergen, city, and budget profile                         |
+| `delivery_addresses`       | `id` (UUID)  | `user_id` (FK → `users` cascade, idx), `label`, `address_line`, `city`, `lat` (CHECK -90..90), `lng` (CHECK -180..180), `is_default`, timestamps                                                                                                                                               | Normalized delivery addresses & coordinates                                    |
+| `revoked_tokens`           | `jti` (text) | `user_id` (FK → `users` cascade), `expires_at` (idx), `revoked_at`                                                                                                                                                                                                                             | Stateless-safe server-side JWT logout revocation                               |
+| `eval_rate_limits`         | `bucket_key` | `request_count` (int), `window_expires_at` (idx)                                                                                                                                                                                                                                               | Serverless Postgres fixed-window abuse control for `/api/eval/token`           |
+| `restaurants`              | `id` (text)  | `R001`–`R120`, `name`, `city` + `is_open` (idx), `cuisine` (idx), `description` (untrusted data), `lat`, `lng`, `rating` (0..5), `open_hours`, `is_open`, `price_band` (CHECK 1–4), timestamps                                                                                                 | Dataset catalog (IDs preserved verbatim)                                       |
+| `dishes`                   | `id` (text)  | `D0001`–`D3000`, `restaurant_id` (FK → `restaurants`, idx), `name`, `veg_type` (`veg\|egg\|nonveg`), `jain_friendly`, `spice_level` (CHECK 0–5), `allergens` (`text[]` GIN idx), `price_paise` (int >= 0), `prep_minutes`, `rating`                                                            | Dataset dishes (25/restaurant; prices in integer paise)                        |
+| `carts`                    | `id` (UUID)  | `user_id` (unique FK → `users` cascade), `restaurant_id` (FK → `restaurants`, nullable), timestamps                                                                                                                                                                                            | One active single-restaurant cart per user                                     |
+| `cart_items`               | `id` (UUID)  | `cart_id` (FK → `carts` cascade, idx), `dish_id` (FK → `dishes`), `quantity` (int > 0), unique `(cart_id, dish_id)`, timestamps                                                                                                                                                                | Line items inside a user's cart                                                |
+| `order_confirmations`      | `id` (UUID)  | `user_id` (FK → `users`, idx), `cart_id` (nullable FK → `carts`), `group_order_id` (nullable FK → `group_orders`), CHECK `cart_id OR group_order_id`, `cart_hash`, `subtotal_paise`, `total_paise`, `eta_minutes`, `requires_high_value_confirm`, `snapshot_json`, `expires_at`, `consumed_at` | Server-issued confirmation IDs for `preview_order` → `place_order`             |
+| `orders`                   | `id` (UUID)  | `user_id` (FK → `users`, idx), `restaurant_id`, `confirmation_id` (unique FK), `delivery_address_id`, `status` (enum), `subtotal_paise`, `total_paise`, `eta_minutes`, `delivery_address_snapshot`, `delivery_lat`, `delivery_lng`, `placed_at`, `cancelled_at`, `cancellation_reason`         | Persisted orders with immutable delivery address snapshot                      |
+| `order_items`              | `id` (UUID)  | `order_id` (FK → `orders` cascade, idx), `dish_id` (FK → `dishes`), `dish_name_snapshot`, `unit_price_paise`, `quantity`, `line_total_paise`, `created_at`                                                                                                                                     | Immutable historical order line items                                          |
+| `order_status_history`     | `id` (UUID)  | `order_id` (FK → `orders` cascade, idx), `from_status` (nullable), `to_status`, `actor`, `note`, `occurred_at`                                                                                                                                                                                 | Normalized order lifecycle audit history                                       |
+| `conversation_sessions`    | `id` (UUID)  | `user_id` (FK → `users` cascade, idx), `title`, `state` (enum), `state_json` (jsonb), timestamps                                                                                                                                                                                               | Genie multi-turn conversations & state-machine persistence                     |
+| `conversation_messages`    | `id` (UUID)  | `session_id` (FK → `conversation_sessions` cascade, idx), `role` (`system\|user\|assistant\|tool`), `content`, `tool_calls_json` (jsonb), `metadata_json` (jsonb), `created_at`                                                                                                                | Transcript + visible tool-call trace (G1) + redacted turn telemetry            |
+| `group_orders`             | `id` (UUID)  | `invite_code` (unique CSPRNG), `host_user_id` (FK → `users`), `restaurant_id` (FK → `restaurants`), `title`, `status` (enum), `require_host_approval`, `version` (CHECK > 0), `expires_at`, `placed_order_id` (FK → `orders`), timestamps                                                      | Collaborative group order rooms with optimistic version locking (Bonus B3)     |
+| `group_order_participants` | `id` (UUID)  | `group_order_id` (FK → `group_orders` cascade), `user_id` (FK → `users`), `role` (`HOST\|PARTICIPANT`), `approval_status` (`PENDING\|APPROVED\|REJECTED`), unique `(group_order_id, user_id)`, timestamps                                                                                      | Host-controlled participant authorization & approval state (Bonus B3)          |
+| `group_order_items`        | `id` (UUID)  | `group_order_id` (FK → `group_orders` cascade), `participant_user_id` (FK → `users`), `dish_id` (FK → `dishes`), `quantity` (CHECK `1..50`), unique `(group_order_id, participant_user_id, dish_id)`, timestamps                                                                               | Per-participant owned dishes guarded by each participant's diet/allergens (B3) |
 
 ### Neon Driver Strategy
 
@@ -208,44 +245,54 @@ All monetary columns are stored as **integer minor units (paise: `1 INR = 100 pa
 
 ---
 
-## 8. Directory Structure (Phase 0 + Planned Phases)
+## 8. Directory Structure
 
 ```text
 twiggy-genie/
 ├── .github/workflows/ci.yml      # CI: format, lint, typecheck, test, build
-├── data/twiggy_genie_v1/         # Original dataset v1 (unchanged IDs)
+├── data/twiggy_genie_v1/         # Original dataset v1 (unchanged IDs R001–R120, D0001–D3000)
+├── drizzle/                      # 0000..0002 SQL migrations + snapshots
+├── eval-results/                 # Generated M6 & adversarial reports (JSON + MD)
 ├── src/
 │   ├── app/
 │   │   ├── api/
-│   │   │   ├── health/route.ts   # [Phase 0] Live readiness endpoint
-│   │   │   ├── eval/token/       # [Phase 1] POST /api/eval/token
-│   │   │   ├── auth/             # [Phase 1] Signup, login, logout
-│   │   │   ├── profile/          # [Phase 1] Profile read/update
-│   │   │   ├── restaurants/      # [Phase 2] Search & menu REST API
-│   │   │   ├── cart/             # [Phase 2] Cart REST API
-│   │   │   ├── orders/           # [Phase 2] Preview, place, track, cancel
-│   │   │   └── chat/             # [Phase 4] Streaming Genie agent API
-│   │   ├── mcp/route.ts          # [Phase 3] Streamable HTTP MCP endpoint
+│   │   │   ├── health/route.ts   # Readiness endpoint (boolean checks only)
+│   │   │   ├── eval/token/       # POST /api/eval/token (isolated evaluator users)
+│   │   │   ├── auth/             # signup, login, logout, providers, google, google/callback
+│   │   │   ├── profile/          # Profile read/update + /preferences (G2)
+│   │   │   ├── restaurants/      # Search & menu REST API
+│   │   │   ├── cart/             # Cart CRUD + atomic replace REST API
+│   │   │   ├── orders/           # preview, place, list, detail, cancel, acknowledge, SSE stream (G3)
+│   │   │   ├── groups/           # Collaborative group ordering endpoints (B3)
+│   │   │   └── chat/             # Streaming Genie agent + sessions API
+│   │   ├── mcp/route.ts          # Authenticated Streamable HTTP MCP endpoint
+│   │   ├── chat/page.tsx         # Genie chat workspace + voice + live cart + SSE banner
+│   │   ├── discover/page.tsx     # Restaurant/menu discovery + meal-time strip
+│   │   ├── group/                # Group order index & [code] collaborative room
+│   │   ├── orders/               # Order history & [id] live SSE tracker
+│   │   ├── login/ & signup/      # Email/password + Google OAuth 2.0 SSO
+│   │   ├── profile/page.tsx      # Diet, allergen, city, budget & address settings
 │   │   ├── globals.css
 │   │   ├── layout.tsx
-│   │   └── page.tsx              # [Phase 0] Minimal landing page
-│   ├── db/                       # [Phase 1] Drizzle schema, clients, seed
-│   ├── lib/
-│   │   └── env.ts                # [Phase 0] Zod-validated env config
-│   ├── services/                 # [Phase 1–2] Shared domain & guardrails
-│   ├── mcp/                      # [Phase 3] MCP server & 8 tool handlers
-│   ├── agent/                    # [Phase 4] Genie prompt & AI SDK runner
-│   └── eval/                     # [Phase 5] M6 eval harness & reporters
+│   │   └── page.tsx              # Public Twiggy Genie landing page
+│   ├── components/               # AppNav, CartSidebar, OrderConfirmationCard,
+│   │                             # ChatToolOutputCards, GoogleSignInButton, VoiceControls
+│   ├── db/                       # Drizzle schema (18 tables), index, migrate, seed
+│   ├── lib/                      # env, cities, crypto, jwt, google-oauth, http-auth,
+│   │                             # fuzzy, meal-time, money, query-params
+│   ├── services/                 # auth, commerce, cart, orders, order-simulator,
+│   │                             # guardrails, geo, group-orders, preferences, errors
+│   ├── mcp/                      # server, handler, schemas, serializers, errors
+│   ├── agent/                    # provider, mcp-client, prompt, state, run, observability
+│   └── eval/                     # types, graders, adversarial (23 cases), report, runner
 ├── tests/
-│   ├── unit/                     # [Phase 0+] Vitest unit tests
-│   └── e2e/                      # [Phase 4+] Playwright E2E tests
-├── .env.example
-├── .prettierrc / .prettierignore
-├── eslint.config.mjs
-├── next.config.ts
-├── playwright.config.ts
-├── vitest.config.ts
-└── tsconfig.json
+│   ├── unit/                     # 7 Vitest unit suites
+│   ├── integration/              # 10 PGlite/Neon integration & adversarial suites
+│   └── e2e/                      # Offline Playwright E2E + opt-in live production audit
+├── WALKTHROUGH.md                # Round 2 technical defense walkthrough
+├── API_CONTRACT.md / MCP_CONTRACT.md / EVAL_PLAN.md / REQUIREMENTS.md
+├── IMPLEMENTATION_PLAN.md / AGENTS.md / AI_USAGE.md / README.md
+└── .env.example / eslint.config.mjs / next.config.ts / playwright.config.ts / vitest.config.ts
 ```
 
 ---
@@ -275,3 +322,35 @@ stateDiagram-v2
 2. **Explicit Preview-Bound Affirmation Required:** `classifyUserConfirmationIntent` treats unrelated `"yes"` turns, ambiguous turns, declines (`"no"`, `"cancel"`), and cart-editing phrases (`"yes, swap..."`) as non-confirming.
 3. **Ask-vs-Act Policy:** Genie asks **one** focused clarifying question only when missing/ambiguous intent materially blocks execution (e.g., `"Something nice"`, `"make it two"` on empty cart, or unavailable named restaurant); otherwise it acts directly with safe, profile-compliant dishes and explains constraints honestly when none qualify.
 4. **Redacted Observability:** Every turn logs and streams redacted `AgentObservabilityRecord` telemetry (`requestId`, `conversationId`, `provider`, `model`, `stateBefore`, `stateAfter`, `latencyMs`, token usage, estimated cost, per-tool duration and `success`/`errorCode`), stripping JWTs, API keys, passwords, emails, and addresses.
+
+---
+
+## 10. Serverless Deployment Design & Quota Longevity (Through 31 January 2027)
+
+- **Hosting (Vercel):**
+  - Single Next.js 16 deployment (`prj_veyHAYlJUEdN8ppRkAfauBVt6Fx8`) on team `twiggy` (`twiggy6`) with **Fluid Compute** enabled (`functionDefaultTimeout: 300s`, `functionDefaultRegions: ["iad1"]`, Node.js `26.x`).
+  - Canonical production URL: `https://twiggy-genie-nine-chi.vercel.app` (MCP at `/mcp`, eval token at `/api/eval/token`).
+  - **Deployment Protection:** `passwordProtection: false`, `trustedIps: false`, `ssoProtection: enabled` scoped to `"all_except_custom_domains"` — production domain requests from evaluators and external MCP clients pass straight through without Vercel SSO login screens (verified unauthenticated `200` on `/api/health`, `200` on `POST /api/eval/token`, `401` app-level challenge on unauth `/mcp`).
+- **Database (Neon PostgreSQL `free_v3`):**
+  - Project `damp-violet-24813142` (`aws-ap-southeast-1`, Postgres 18), autoscaling `0.25–2 CU`, scale-to-zero enabled (`suspend_timeout_seconds: 0`), `1 GiB` branch storage cap (dataset uses a tiny fraction of `1 GiB`).
+  - Current consumption period (`2026-12-22` to `2027-01-01`) resets monthly on the 1st, so compute-hour and data-transfer quotas refresh cleanly before 31 January 2027.
+  - Trade-off: `iad1` ↔ `ap-southeast-1` cross-region RTT adds noticeable per-query latency compared to co-located `sin1`; cold starts after scale-to-zero add ~0.5–1.5s on the first request.
+- **LLM Provider Quotas & Expiration Risk:**
+  - `LLM_PROVIDER=google` and `LLM_MODEL=gemini-2.5-flash` are configured on Vercel, while `GOOGLE_GENERATIVE_AI_API_KEY` must be supplied by the project owner. Free-tier Gemini API keys carry RPM/RPD caps; monitor usage before heavy evaluation bursts.
+- **Google OAuth 2.0 SSO:**
+  - Enabled in production via `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`. While Google Auth Platform remains in Testing mode, add reviewer/demo accounts under **Audience → Test users**; standard email/password signup and `POST /api/eval/token` work for any user without restriction.
+
+---
+
+## 11. Failure Handling
+
+| Failure Mode                                    | Deterministic Behavior & Recovery                                                                                                                                    |
+| ----------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Missing/invalid/503 LLM provider on `/api/chat` | Returns structured `AgentConfigError` / redacted `LLM_STREAM_ERROR` message cleanly; commerce UI (`/discover`, cart, checkout, `/orders`, `/group`) keeps working.   |
+| Neon cold-start / transient connection drop     | Stateless `neon-http` driver avoids stale sockets; transactional `neon-serverless` Pool scopes connections strictly to interactive checkout/cart swaps.              |
+| Invalid, expired, replayed, or drifted confirm  | Atomic `FOR UPDATE` check returns explicit typed error (`INVALID_CONFIRMATION`, `CONFIRMATION_EXPIRED`, `CONFIRMATION_ALREADY_USED`, `CART_CHANGED_SINCE_PREVIEW`).  |
+| Restaurant closes after `preview_order`         | Re-checked at placement time inside the DB transaction; rolls back cleanly with `RESTAURANT_CLOSED` and zero order created.                                          |
+| Single-restaurant cart conflict                 | Returns `RESTAURANT_CONFLICT` without wiping existing items unless the user explicitly chooses `replace_cart: true` (`Replace cart & add`).                          |
+| Browser lacks Web Speech API (Voice B1)         | `VoiceControls` displays an explicit fallback notice and leaves full text ordering available.                                                                        |
+| SSE disconnect / Vercel duration limit          | `/api/orders/[id]/stream` sends bounded `reconnect` events; client automatically reconnects `EventSource` and falls back to 4s polling against persisted timestamps. |
+| Google OAuth errors or missing SSO config       | Redirects safely to `/login?error=<code>` with clear user-facing explanation; email/password sign-in and `/api/eval/token` remain unaffected.                        |

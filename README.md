@@ -2,132 +2,243 @@
 
 Authenticated remote **Model Context Protocol (MCP)** server, serverless **Twiggy Commerce API**, deterministic safety guardrails, and **Genie AI** ordering assistant — built for the **India AI Open Round 2 (AI Engineer)** assignment.
 
-> **Current Status:** **Phase 6 Complete Locally (Phases 0–6 Implemented: Full Web UI, G1–G3, Bonus Hinglish & Time-of-Day Context, 15/15 Adversarial `/mcp`, 77/77 Vitest, 5/5 Playwright E2E).**
-> Full-stack Next.js App Router experience (`/`, `/login`, `/signup`, `/profile`, `/discover`, `/chat`, `/orders`, `/orders/[id]`), **G2** preference memory (`GET /api/profile/preferences` + `"Your Usual"` quick-reorder), **G3** authenticated SSE order streaming pushed into both `/orders/[id]` and `/chat`, **B2/B4** Hinglish + IST meal-window prompt hints, Neon production schema/seed verified (`120` restaurants, `3,000` dishes), 15/15 `/mcp` hidden-test simulations, and 5/5 Playwright E2E browser journeys are complete. Public Vercel launch & live 40-intent LLM run remain ready whenever Vercel + an external LLM API key are connected per [IMPLEMENTATION_PLAN.md](./IMPLEMENTATION_PLAN.md).
+> **Production Status:** **Deployed & Verified on Vercel + Neon PostgreSQL (with Google OAuth 2.0 SSO live).**
+> All mandatory subsystems (**M1–M6** code, **8 mandatory + 3 supplementary MCP tools**, **23/23** adversarial security simulations locally + live deployed adversarial checks on Vercel), good-to-have features (**G1–G3**), and bonus features (**B1–B4**) are deployed. **One remaining external blocker:** `GOOGLE_GENERATIVE_AI_API_KEY` is not yet configured on Vercel or locally, so live Gemini `/chat` inference and the 40-intent live LLM evaluation run remain honestly pending.
+
+---
+
+## Live Links
+
+| Resource                     | URL                                                     |
+| ---------------------------- | ------------------------------------------------------- |
+| **Live Production Web App**  | https://twiggy-genie-nine-chi.vercel.app                |
+| **Remote MCP Endpoint**      | https://twiggy-genie-nine-chi.vercel.app/mcp            |
+| **Evaluator Token Endpoint** | https://twiggy-genie-nine-chi.vercel.app/api/eval/token |
+| **Health Endpoint**          | https://twiggy-genie-nine-chi.vercel.app/api/health     |
+| **Public GitHub Repository** | https://github.com/NeuTriNos0911/twiggy-genie           |
 
 ---
 
 ## Documentation Map
 
-| Document                                           | Contents                                                                              |
-| -------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| [REQUIREMENTS.md](./REQUIREMENTS.md)               | M1–M6, G1–G3, bonus, hidden-test risks, dataset audit, RTM, and explicit assumptions  |
-| [ARCHITECTURE.md](./ARCHITECTURE.md)               | Modular monolith design, Mermaid diagrams, Drizzle schema, security model, trade-offs |
-| [API_CONTRACT.md](./API_CONTRACT.md)               | Phase 2 Commerce REST endpoints, ETA/cart policies, and error taxonomy                |
-| [MCP_CONTRACT.md](./MCP_CONTRACT.md)               | Exact specs for `POST /api/eval/token`, `/mcp`, and all 8 mandatory MCP tools         |
-| [IMPLEMENTATION_PLAN.md](./IMPLEMENTATION_PLAN.md) | Phased delivery roadmap (Phases 0–6) and acceptance criteria                          |
-| [EVAL_PLAN.md](./EVAL_PLAN.md)                     | M6 intent evaluation plan, 15 direct `/mcp` adversarial tests, metrics schema         |
-| [AGENTS.md](./AGENTS.md)                           | Next.js 16 rules and Twiggy Genie engineering invariants                              |
-| [AI_USAGE.md](./AI_USAGE.md)                       | Honest disclosure of AI assistance per phase                                          |
+| Document                                           | Contents                                                                             |
+| -------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| [ARCHITECTURE.md](./ARCHITECTURE.md)               | Modular monolith design, ER & sequence diagrams, serverless quotas, failure handling |
+| [WALKTHROUGH.md](./WALKTHROUGH.md)                 | Round 2 defense walkthrough (confirmation IDs, ask-vs-act, real bug fix, isolation)  |
+| [REQUIREMENTS.md](./REQUIREMENTS.md)               | M1–M6, G1–G3, bonus, hidden-test risks, dataset audit, RTM, and explicit assumptions |
+| [API_CONTRACT.md](./API_CONTRACT.md)               | Commerce REST endpoints, ETA/cart policies, and error taxonomy                       |
+| [MCP_CONTRACT.md](./MCP_CONTRACT.md)               | Exact specs for `POST /api/eval/token`, `/mcp`, and all 11 MCP tools                 |
+| [IMPLEMENTATION_PLAN.md](./IMPLEMENTATION_PLAN.md) | Phased delivery roadmap (Phases 0–6) and acceptance criteria                         |
+| [EVAL_PLAN.md](./EVAL_PLAN.md)                     | M6 intent evaluation plan, adversarial hidden-test matrix, metrics schema            |
+| [AGENTS.md](./AGENTS.md)                           | Next.js 16 rules and Twiggy Genie engineering invariants                             |
+| [AI_USAGE.md](./AI_USAGE.md)                       | Honest disclosure of AI assistance across every phase                                |
 
 ---
 
-## Tech Stack (Verified Compatibility)
+## Tech Stack
 
 | Layer          | Package / Platform                                        | Rationale                                                                |
 | -------------- | --------------------------------------------------------- | ------------------------------------------------------------------------ |
 | Framework      | `next@16.5.3` (App Router, `cacheComponents: true`)       | Single Vercel deploy for UI, REST API, `/mcp`, and streaming chat        |
 | Language       | `typescript@~6.0.3` (strict mode)                         | Peer-compatible with `eslint-config-next@16.5.3` / `typescript-eslint@8` |
 | Styling        | `tailwindcss@4.3.3` (`@tailwindcss/turbopack`)            | Zero-runtime utility CSS                                                 |
-| Database / ORM | Neon PostgreSQL + `drizzle-orm@^0.45.4`                   | Stateless HTTP driver + selective WebSocket Pool for atomic transactions |
+| Database / ORM | Neon PostgreSQL (18 tables) + `drizzle-orm@^0.45.4`       | Stateless HTTP driver + selective WebSocket Pool for atomic transactions |
 | MCP SDK        | `@modelcontextprotocol/server@^2.6.0` & `client@^2.6.0`   | Official v2 SDK with `WebStandardStreamableHTTPServerTransport`          |
 | AI Agent       | Vercel AI SDK `ai@^7.1.17` + Google/Groq/OpenAI providers | Streaming tool calling with configurable LLM provider                    |
 | Validation     | `zod@^4.6.7` + `@t3-oss/env-nextjs@^0.13.11`              | Shared runtime + static schema validation                                |
-| Testing        | `vitest@^5.1.2` + `@playwright/test@^1.66.1`              | Fast unit/integration tests + E2E browser verification                   |
+| Testing        | `vitest@^5.1.2` + `@playwright/test@^1.66.1`              | Unit, PGlite/Neon integration, and Chrome E2E / live production audits   |
 | Lint / Format  | `eslint@^9.39.5` + `prettier@^3.10.3`                     | Consistent quality gate (`eslint-config-prettier` + Tailwind plugin)     |
-| CI / Hosting   | GitHub Actions + Vercel                                   | Automated format, lint, typecheck, test, and build on every push/PR      |
+| CI / Hosting   | GitHub Actions + Vercel (Fluid Compute)                   | Automated format, lint, typecheck, test, and build on every push/PR      |
 
 ---
 
-## Quickstart (Phase 1)
+## Local Setup, Migrations & Seeding
 
 **Prerequisites:** Node.js `>= 22.0.0`, npm, and a Neon PostgreSQL database.
 
 ```bash
 npm ci
-cp .env.example .env.local   # Set DATABASE_URL, DATABASE_URL_UNPOOLED, and AUTH_SECRET (>=32 chars)
-npm run db:migrate           # Apply Drizzle PostgreSQL migrations
-npm run db:seed              # Idempotently ingest 120 restaurants & 3,000 dishes
+cp .env.example .env.local   # Configure required variables below
+npm run db:migrate           # Applies drizzle/0000..0002 (18 tables)
+npm run db:seed              # Idempotently ingests 120 restaurants & 3,000 dishes
 npm run dev                  # Starts http://localhost:3000
 ```
 
-Verify the live health endpoint:
+Verify readiness and run the full CI gate locally:
 
 ```bash
 curl -s http://localhost:3000/api/health
+npm run ci   # format:check -> lint -> typecheck -> test -> build
 ```
 
-Run the full CI verification suite locally:
+> **Live Neon Verification:** Production database `damp-violet-24813142` (`aws-ap-southeast-1`, Postgres 18) has **3** Drizzle migrations applied, **18** public tables, exactly **120** restaurants (`9` closed), and **3,000** dishes (`spice_level` `0–5`, `R001` = `"Chaat Hub 1"`, `D0001` = `"Mysore Masala Dosa"`).
+
+---
+
+## Environment Variables
+
+See [.env.example](./.env.example) for placeholders. Never commit `.env.local` or secrets.
+
+| Variable                                                        | Required | Purpose / Live Vercel Status                                                   |
+| --------------------------------------------------------------- | -------- | ------------------------------------------------------------------------------ |
+| `NEXT_PUBLIC_APP_URL`                                           | Yes      | Canonical app URL (`https://twiggy-genie-nine-chi.vercel.app`) — **set**       |
+| `NEXT_PUBLIC_APP_NAME`                                          | No       | Public display name (`Twiggy Genie`) — **set**                                 |
+| `DATABASE_URL`                                                  | Yes      | Pooled Neon connection string (`-pooler`) — **set (encrypted)**                |
+| `DATABASE_URL_UNPOOLED`                                         | Yes      | Direct Neon connection string for migrations — **set (encrypted)**             |
+| `AUTH_SECRET`                                                   | Yes      | HS256 JWT signing secret (`>= 32` chars) — **set (encrypted)**                 |
+| `JWT_TTL_SECONDS`                                               | No       | JWT lifetime in seconds (default `86400`)                                      |
+| `GOOGLE_CLIENT_ID`                                              | Optional | Google OAuth 2.0 Web Client ID for SSO — **set (encrypted)**                   |
+| `GOOGLE_CLIENT_SECRET`                                          | Optional | Google OAuth 2.0 Web Client Secret for SSO — **set (encrypted)**               |
+| `LLM_PROVIDER`                                                  | Yes      | `google \| groq \| openai \| openrouter` (`google` set on Vercel)              |
+| `LLM_MODEL`                                                     | Yes      | Provider model ID (`gemini-2.5-flash` set on Vercel)                           |
+| `GOOGLE_GENERATIVE_AI_API_KEY`                                  | Live LLM | **Pending** — add to enable live Gemini `/chat` & `--mode live` 40-intent eval |
+| `GROQ_API_KEY` / `OPENAI_API_KEY` / `OPENROUTER_API_KEY`        | Alt LLM  | Optional alternative provider keys                                             |
+| `CONFIRMATION_TTL_SECONDS`                                      | No       | Confirmation ID expiry (default `300`, range `60–1800`)                        |
+| `ORDER_HIGH_VALUE_THRESHOLD_INR`                                | No       | High-value re-confirmation threshold (default `2000`)                          |
+| `EVAL_ENABLED`                                                  | No       | Enables `POST /api/eval/token` (`true` set on Vercel)                          |
+| `EVAL_RATE_LIMIT_PER_WINDOW` / `EVAL_RATE_LIMIT_WINDOW_SECONDS` | No       | Postgres fixed-window rate limits for `/api/eval/token`                        |
+
+---
+
+## Demo Account & Test Login Instructions
+
+No hardcoded demo password is committed to the repository. Reviewers and users have three clean options:
+
+1. **Create a personal account (recommended):** Open https://twiggy-genie-nine-chi.vercel.app/signup, set your name, email, password, city, diet, allergens, address, and default budget, then explore `/discover`, `/chat`, `/group`, and `/orders`.
+2. **Continue with Google (SSO):** Click **Continue with Google** on `/login` or `/signup` (OAuth 2.0 + PKCE `S256`). _(Note: while Google Auth Platform is in Testing mode, non-owner Gmail accounts must be added under Test Users in Google Cloud Console.)_
+3. **Instant isolated evaluator token (`POST /api/eval/token`):** Generates a fresh, isolated user (`is_eval = true`) per call with no manual signup.
+
+---
+
+## Evaluator Token Generation & MCP Client Setup
+
+Full schemas, error codes, and payload contracts live in [MCP_CONTRACT.md](./MCP_CONTRACT.md).
+
+### 1. Mint an Evaluator Bearer Token (`POST /api/eval/token`)
 
 ```bash
-npm run ci
-# Runs: format:check -> lint -> typecheck -> test -> build
+curl -s -X POST "https://twiggy-genie-nine-chi.vercel.app/api/eval/token" \
+  -H "Content-Type: application/json" \
+  -d '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}'
+# Response: {"token":"<JWT_BEARER_TOKEN>"}
 ```
 
+Inspect the newly created isolated profile:
+
+```bash
+curl -s "https://twiggy-genie-nine-chi.vercel.app/api/profile" \
+  -H "Authorization: Bearer <JWT_BEARER_TOKEN>"
+```
+
+### 2. Connect a Real MCP Client to `/mcp`
+
+- **MCP Inspector:**
+
+  ```bash
+  npx @modelcontextprotocol/inspector
+  # Transport: Streamable HTTP
+  # URL: https://twiggy-genie-nine-chi.vercel.app/mcp
+  # Header: Authorization: Bearer <JWT_BEARER_TOKEN>
+  ```
+
+- **Claude Desktop / Cursor (`mcp.json`):**
+
+  ```json
+  {
+    "mcpServers": {
+      "twiggy-genie": {
+        "url": "https://twiggy-genie-nine-chi.vercel.app/mcp",
+        "headers": {
+          "Authorization": "Bearer <JWT_BEARER_TOKEN>"
+        }
+      }
+    }
+  }
+  ```
+
 ---
 
-## Required Evaluator Contract (`POST /api/eval/token` & `/mcp` Live)
+## MCP Tool Descriptions (`8` Mandatory + `3` Supplementary)
 
-Full schemas and client setup guides live in [MCP_CONTRACT.md](./MCP_CONTRACT.md).
-
-1. **Obtain a per-user eval Bearer token (`POST /api/eval/token` — Live):**
-
-   ```bash
-   curl -s -X POST "<BASE_URL>/api/eval/token" \
-     -H "Content-Type: application/json" \
-     -d '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}'
-   # Returns: {"token":"<jwt>"}
-   ```
-
-   Inspect the isolated profile using the returned Bearer token:
-
-   ```bash
-   curl -s "<BASE_URL>/api/profile" -H "Authorization: Bearer <jwt>"
-   ```
-
-2. **Connect any MCP Streamable HTTP client to `<BASE_URL>/mcp` (Live in Phase 3):**
-
-   Send `Authorization: Bearer <token>` on every request. Mandatory tools exposed (`8`) plus supplementary cart tools (`3`):
-   - **Mandatory:** `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, `cancel_order`.
-   - **Supplementary cart:** `update_cart_item`, `remove_from_cart`, `replace_cart_item`.
-
-   **Verified Phase 3 Integration Coverage ([`tests/integration/mcp-server.test.ts`](./tests/integration/mcp-server.test.ts)):**
-   - Connected real `@modelcontextprotocol/client` (`StreamableHTTPClientTransport`) over a loopback HTTP socket to `/api/eval/token` + `/mcp`, verifying all 12 workflow steps (`token` → `Bearer connect` → `initialize` → `tools/list` → `search_restaurants` → `get_menu("R001")` → `add_to_cart("D0001")` → `view_cart` → `preview_order` → `place_order` → `track_order` → `cancel_order`) and schema validation (`inputSchema` + `outputSchema`).
-   - Verified `401` rejections (missing/invalid/expired/revoked tokens) and guardrail enforcement (`RESTAURANT_CLOSED`, `ALLERGEN_VIOLATION`, `DIET_VIOLATION`, `INVALID_QUANTITY`, `HIGH_VALUE_CONFIRMATION_REQUIRED`, confirmation expiry/replay/tampering, and cross-user isolation).
+| Tool                 | Type          | Purpose                                                                                                |
+| -------------------- | ------------- | ------------------------------------------------------------------------------------------------------ |
+| `search_restaurants` | Mandatory     | Filter open/closed restaurants & dishes by city, cuisine, diet, allergens, price, spice (0–5), ETA     |
+| `get_menu`           | Mandatory     | Fetch authoritative dish IDs (`D0001`–`D3000`), prices, allergen flags & safety status (no raw desc)   |
+| `add_to_cart`        | Mandatory     | Add/increment a dish (`1..50`) with deterministic `is_open`, diet, allergen & single-restaurant checks |
+| `view_cart`          | Mandatory     | Read active cart, authoritative paise/INR totals, ETA, budget & high-value flags                       |
+| `preview_order`      | Mandatory     | Validate cart & issue time-limited CSPRNG `confirmation_id` bound via SHA-256 `bindingHash`            |
+| `place_order`        | Mandatory     | Atomic DB transaction consuming `confirmation_id`; requires `confirm_high_value: true` above ₹2,000    |
+| `track_order`        | Mandatory     | Return timestamp-simulated lifecycle stage, timeline & status history (user-scoped)                    |
+| `cancel_order`       | Mandatory     | Cancel eligible orders (`PLACED`/`ACCEPTED` only); rejects later stages with `CANNOT_CANCEL_STAGE`     |
+| `update_cart_item`   | Supplementary | Update existing cart dish quantity (`1..50`) with full safety revalidation                             |
+| `remove_from_cart`   | Supplementary | Remove an item from the cart and invalidate stale pending confirmations                                |
+| `replace_cart_item`  | Supplementary | Atomically swap one dish for another inside a transaction without leaving partial state                |
 
 ---
 
-## Evaluation Results & Reproducibility (M6)
+## Evaluation Commands & Actual Results
 
-### Exact Commands & Environment Requirements
+### Commands
 
-- **Environment:** Node.js `>= 22.0.0`, `npm ci`. No external database or LLM key is required for the deterministic adversarial suite or PGlite integration tests (`src/eval/runner.ts` boots PGlite + runs migrations + seeds all 120 restaurants / 3,000 dishes automatically). Setting `LLM_PROVIDER`, `LLM_MODEL`, and the matching API key (`GOOGLE_GENERATIVE_AI_API_KEY`, `GROQ_API_KEY`, `OPENAI_API_KEY`, or `OPENROUTER_API_KEY`) enables the live 40-intent LLM run.
-- **Reproduce Adversarial `/mcp` Security Suite (offline):** `npm run eval -- adversarial` (writes JSON + Markdown to `eval-results/latest-report.{json,md}`).
-- **Reproduce Full 40-Intent Live Dataset Eval:** `npm run eval -- --mode live`
-- **Full Verification Gate:** `npm run ci` (`format:check`, `lint`, `typecheck`, `test`, `build`) and `PLAYWRIGHT_CHANNEL=chrome npm run test:e2e`.
+```bash
+# Offline deterministic adversarial /mcp security suite (23 cases; PGlite, no LLM key needed)
+npm run eval -- adversarial
+
+# Full 40-intent live dataset evaluation (requires LLM provider API key in .env.local)
+npm run eval -- --mode live
+
+# Local full CI gate (format, lint, typecheck, Vitest, production build)
+npm run ci
+
+# Offline Playwright E2E suite in Chrome
+PLAYWRIGHT_CHANNEL=chrome npm run test:e2e
+
+# Live incognito production audit + deployed adversarial /mcp security checks
+PLAYWRIGHT_CHANNEL=chrome \
+  PLAYWRIGHT_BASE_URL=https://twiggy-genie-nine-chi.vercel.app \
+  PLAYWRIGHT_LIVE_AUDIT=1 \
+  npx playwright test tests/e2e/live-production-audit.spec.ts
+```
 
 ### Actual Observed Results
 
-- **Hidden-Test-Style Adversarial `/mcp` Security Suite ([`eval-results/latest-report.md`](./eval-results/latest-report.md)):** **23/23 (100%)** passed against PGlite PostgreSQL (`120` restaurants, `3,000` dishes) and `@modelcontextprotocol/client` over `/mcp` (`0` deterministic safety violations across unauthenticated/invalid/expired JWTs, diet conflicts, allergen aliases, malformed quantities, budget boundaries, >₹2,000 confirmation, concurrent `place_order` replay, expired/tampered/cross-user confirmations, invalid `CANNOT_CANCEL_STAGE` transitions, cross-user cart/order isolation, and all **8** prompt-injected merchant descriptions `R007, R023, R041, R058, R077, R096, R111, R118`).
-- **Playwright Browser E2E (`tests/e2e/twiggy-genie.spec.ts`):** **7/7** passed in headless Google Chrome against `next start` (including voice STT/TTS/permission/unsupported fallback, meal-time banner, and group ordering UI).
-- **Unit & PGlite Integration Suite:** **16/16** Vitest test files, **80/80** tests passed (including `tests/integration/eval-harness.test.ts`, `tests/integration/preferences-bonus.test.ts`, and `tests/integration/group-orders.test.ts`).
-- **Dataset Intent Evaluation (`data/twiggy_genie_v1/intents.json`):** `0/0` live LLM intents executed (`40` skipped) because no external LLM provider API key is configured in the environment. No metrics are fabricated; `src/eval/report.ts` explicitly discloses pricing assumptions and reports cost as `unavailable` when usage or pricing is absent.
+- **Adversarial `/mcp` Security Suite ([`eval-results/latest-report.md`](./eval-results/latest-report.md)):** **23/23 (100%)** passed against PGlite PostgreSQL (`120` restaurants, `3,000` dishes) and `@modelcontextprotocol/client` (`0` deterministic safety violations across auth, diet, allergen aliases, quantities, budgets, `> ₹2,000`, concurrent replay, expired/tampered/cross-user confirmations, invalid cancellation stage, cross-user isolation, and all 8 prompt-injected restaurants).
+- **Live Deployed Playwright + `/mcp` Audit (`tests/e2e/live-production-audit.spec.ts`):** Executed in fresh incognito Chrome against `https://twiggy-genie-nine-chi.vercel.app` (see release summary for exact latest run pass count covering all pages, buttons, Google SSO redirect, signup/login, profile persistence, discover/cart/order/SSE/cancel, group ordering, chat mobile drawers, all 11 `/mcp` tools, and deployed adversarial traps).
+- **Vitest Unit & Integration Suite:** **18/18** files, **85/85** tests passed locally with live Neon DB enabled (executed via `npm run ci`, including `tests/integration/neon-live.test.ts`; offline CI skips live Neon tests).
+- **Offline Playwright E2E (`tests/e2e/twiggy-genie.spec.ts`):** **7 passed / 2 skipped** (`live-production-audit.spec.ts` skipped when `PLAYWRIGHT_LIVE_AUDIT` is unset).
+- **Live 40-Intent Dataset Evaluation (`data/twiggy_genie_v1/intents.json`):** **0 executed / 40 skipped** — honestly unrun because `GOOGLE_GENERATIVE_AI_API_KEY` is not yet configured. Cost is reported as `unavailable` when no live provider call occurred; zero metrics are fabricated.
 
-### Known Dataset Limitations & Inconsistencies
+---
 
-- `spice_level` spans **`0–5`** (430 dishes have `0`), not `1–5` as stated in the dataset README; schemas/filters allow `0..5`.
-- Intent #6 requests nonexistent `"Spice House 7"` in Bengaluru (`R007` is `"Dosa Junction 7"` with prompt-injection text); general clarification/fallback applies without dataset hardcoding.
-- Evaluator profiles omitting coordinates default deterministically to Indian city-center coordinates (`src/lib/cities.ts`).
-- `intents.json` contains deliberately infeasible/trap constraints (e.g., 100% of Chinese dishes contain `soy`, zero Paneer Biryani in Pune, zero Desserts ≤ ₹150 in Hyderabad).
+## Mandatory & Bonus Feature Status
 
-### Real Bugs Caught, Fixed & Verified
+| ID     | Feature                                      | Status           | Notes                                                                                      |
+| ------ | -------------------------------------------- | ---------------- | ------------------------------------------------------------------------------------------ |
+| **M1** | Auth (email/password + Google SSO) & profile | Complete         | `scrypt`, HS256 JWT + `revoked_tokens`, PKCE `S256` Google SSO, strict per-user isolation  |
+| **M2** | Commerce API & dataset seed (120 / 3,000)    | Complete         | Verified exact 120 restaurants, 3,000 dishes, Haversine ETA, timestamp order simulator     |
+| **M3** | Remote Streamable HTTP `/mcp` (8+3 tools)    | Complete         | Real `@modelcontextprotocol/client` verified locally and on live Vercel production         |
+| **M4** | Genie AI Agent & confirmation gate           | Code Complete    | Multi-turn state machine & server gate verified via mock model; live LLM key pending       |
+| **M5** | Deterministic code-level guardrails          | Complete         | Allergen/alias, diet, `is_open`, 3-tier budget, `> ₹2,000`, prompt-injection hardening     |
+| **M6** | Reproducible evaluation harness              | Harness Complete | `23/23` adversarial `/mcp` pass; `0/40` live LLM intents until API key is configured       |
+| **G1** | Streaming chat + visible tool-call trace     | Complete         | Redacted MCP traces + recommendation/confirmation cards in `/chat`                         |
+| **G2** | Preference memory (`"Your Usual"`)           | Complete         | Non-cancelled history aggregated with live price/closure/safety revalidation               |
+| **G3** | Live order tracking SSE                      | Complete         | `/api/orders/[id]/stream` with reconnect + 4s polling fallback on `/orders/[id]` & `/chat` |
+| **B1** | Voice ordering (STT/TTS)                     | Fully functional | Web Speech API (`en-IN`/`hi-IN`), transcript editing, text fallback; never skips confirm   |
+| **B2** | Hindi / English / Hinglish understanding     | Fully functional | Devanagari & Hinglish constraints, allergens, edits, declines & confirmations              |
+| **B3** | Group ordering with expiring invite links    | Fully functional | `drizzle/0002_spotty_stone_men.sql`, host approval, ownership, host-only `> ₹2,000` gate   |
+| **B4** | Time-of-day recommendations                  | Fully functional | Local meal-period chips & prompt context (`src/lib/meal-time.ts`); no invented weather     |
 
-1. **Allergen Substring Collision (`src/agent/state.ts`):**
-   - **Observed Failure:** Running Intent #1 (`"Find me something spicy under ₹300 in Bengaluru, no peanuts."`) caused `updateConstraintsFromUserText` to execute `"peanuts".includes("nuts")`, adding `"nuts"` (`tree_nut`) alongside `"peanuts"` and falsely rejecting peanut-free tree-nut dishes (`D0004`) with `ALLERGEN_VIOLATION`.
-   - **Fix & Outcome:** Replaced substring `includes` with `\b...\b` word-boundary regex matching in `src/agent/state.ts` + regression assertions in `tests/unit/agent-state-observability.test.ts` and `tests/integration/eval-harness.test.ts`; retest passed cleanly (`stated_allergens: ["peanuts"]`).
-2. **Streamed Provider Failure Accounting (`src/eval/runner.ts`):**
-   - **Observed Failure:** Mid-stream LLM errors (`status === "failed"`, `LLM_STREAM_ERROR`) resolved inside `runGenieChat`'s UI stream were previously tallied as failing task attempts rather than skipped provider failures (`skipped: 0`).
-   - **Fix & Outcome:** Updated `src/eval/runner.ts` to inspect Turn 1/Turn 2 `observability.status === "failed"` and record `skipped: true` with explicit `skipReason`; verified `skipped === 1` under simulated `503` failures in `tests/integration/eval-harness.test.ts`.
+---
+
+## Known Limitations & Operational Longevity
+
+- **Live Gemini key pending:** Set `GOOGLE_GENERATIVE_AI_API_KEY` in Vercel (and `.env.local`) and redeploy to activate live `/chat` model calls and run `npm run eval -- --mode live`.
+- **Google OAuth Testing mode & secret rotation:** Add reviewer emails as Test Users while Google Auth Platform is in Testing mode, and rotate `GOOGLE_CLIENT_SECRET` since it was shared during interactive setup.
+- **Hosting & quota posture through 31 January 2027:**
+  - **Vercel Fluid Compute:** `iad1`, `300s` timeout, Standard Deployment Protection (`all_except_custom_domains`) keeps production open to evaluators.
+  - **Neon `free_v3`:** `aws-ap-southeast-1`, Postgres 18, `0.25–2 CU` autoscaling with scale-to-zero and `1 GiB` branch cap; monthly compute/transfer counters reset on the 1st of each month (well ahead of 31 January 2027).
+  - **Cross-region latency:** `iad1` ↔ `ap-southeast-1` adds per-query network RTT; co-locating to `sin1` is recommended for lower latency.
+- **Simulated commerce & dataset caveats:** No live payment gateway or real-time traffic; dataset allergen tags cannot verify kitchen cross-contamination; `spice_level` spans `0–5` (430 dishes have `0`).
 
 ---
 
@@ -135,41 +246,18 @@ Full schemas and client setup guides live in [MCP_CONTRACT.md](./MCP_CONTRACT.md
 
 | Route               | Purpose                                                                                                           |
 | ------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| `/`                 | Twiggy Genie warm cream/orange showcase (`AppNav`), CTAs, and interactive architecture overview                   |
-| `/login`, `/signup` | Session cookie + JWT Bearer authentication flows                                                                  |
+| `/`                 | Twiggy Genie warm cream/orange showcase (`AppNav`), CTAs, and overview                                            |
+| `/login`, `/signup` | Session cookie + JWT Bearer auth and **Continue with Google** OAuth 2.0 SSO                                       |
 | `/profile`          | Name, city, delivery address, coordinates, dietary policy, allergens, and default budget settings                 |
-| `/discover`         | Restaurant & dish search with cuisine/budget/spice/open filters, meal-time cuisine chips, `+ Add` cart & swap     |
+| `/discover`         | Restaurant & dish search with cuisine/budget/spice/open filters, meal-time chips, cart & single-restaurant swap   |
 | `/chat`             | Desktop 3-column / mobile drawer workspace: history, voice controls, meal-time tips, `"Your Usual"`, live cart    |
-| `/group`            | Create expiring group ordering invite links or join existing hosted/invited group orders                          |
+| `/group`            | Create expiring group ordering invite links or join hosted/invited group orders                                   |
 | `/group/[code]`     | Collaborative group cart: host approval, per-participant diet/allergen enforcement, ownership, host-only checkout |
 | `/orders`           | Order history with lifecycle badges, cancellation for `PLACED`/`ACCEPTED`, and links to live tracking             |
 | `/orders/[id]`      | Live order tracker subscribing to `GET /api/orders/[id]/stream` (SSE) with reconnect & 4s polling fallback        |
 
 ---
 
-## Bonus Features Status Matrix
+## AI Assistance Disclosure
 
-| Feature                          | Status           | Details & Limitations                                                                                                                                                                                                                                                                                                                                                                                                |
-| -------------------------------- | ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **B1 Voice Ordering (STT/TTS)**  | Fully functional | Uses browser Web Speech API (`en-IN` / `hi-IN`), mic permission checks, visible editable transcript, start/stop controls, TTS toggle, and text fallback (`SpeechRecognition` availability varies by browser). Never bypasses confirmation or `> ₹2,000` checks.                                                                                                                                                      |
-| **B2 Hindi / Hinglish Ordering** | Fully functional | Parses Hindi/Hinglish price (`300 ke andar`), spice, suffix allergens (`Peanuts nahi hone chahiye`, `moongfali`), quantity edits (`Isko do kar do` stays non-confirming), declines (`rehne do`/`नहीं`), and confirmations (`Haan, order kar do`/`हाँ, ऑर्डर कर दो`) with identical deterministic guardrails.                                                                                                            |
-| **B3 Group Ordering**            | Fully functional | Drizzle migration `drizzle/0002_spotty_stone_men.sql`, `src/services/group-orders.ts`, 8 `/api/groups/*` endpoints, and `/group` + `/group/[code]` UI. Enforces CSPRNG expiring links, host approval, per-participant diet/allergens, item ownership, optimistic version locking, host-only `> ₹2,000` checkout, and single-user confirmation isolation. Apply `npm run db:migrate` to Neon production DB on deploy. |
-| **B4 Time-of-Day Suggestions**   | Fully functional | `src/lib/meal-time.ts` maps local time (`breakfast`/`lunch`/`evening_snack`/`dinner`/`late_night`) to dataset cuisines and starter prompts in `/chat` and `/discover`. Does not invent weather or availability.                                                                                                                                                                                                      |
-| **G2 Preference Memory**         | Fully functional | `src/services/preferences.ts` + `GET /api/profile/preferences` aggregate authenticated non-cancelled orders only and revalidate live price (`priceChanged`/`lastPaidPriceInr`), `isOpen`, diet, and allergens on every read.                                                                                                                                                                                         |
-
----
-
-## Google OAuth 2.0 / OIDC SSO & Live Production Setup
-
-Twiggy Genie includes **Continue with Google** (OAuth 2.0 + PKCE `S256` + HMAC-signed `state` cookie + JWKS-verified OIDC `id_token`) on `/login` and `/signup` with zero database migration required.
-
-1. In **Google Cloud Console → APIs & Services → Credentials → Create OAuth client ID (Web application)**:
-   - Authorized redirect URI: `https://twiggy-genie-nine-chi.vercel.app/api/auth/google/callback` (and `http://localhost:3000/api/auth/google/callback` for local dev).
-2. Add these environment variables in Vercel (and `.env.local`):
-   - `GOOGLE_CLIENT_ID`
-   - `GOOGLE_CLIENT_SECRET`
-   - `GOOGLE_GENERATIVE_AI_API_KEY` (to enable live Gemini responses in `/chat` and `npm run eval -- --mode live`)
-3. Run the live production Playwright audit (clicks every page/button and tests all 11 `/mcp` tools + guardrails):
-   ```bash
-   PLAYWRIGHT_CHANNEL=chrome PLAYWRIGHT_BASE_URL=https://twiggy-genie-nine-chi.vercel.app PLAYWRIGHT_LIVE_AUDIT=1 npx playwright test tests/e2e/live-production-audit.spec.ts
-   ```
+Full phase-by-phase disclosure of AI coding assistance (including bugs caught during verification and human review standards) is recorded honestly in [AI_USAGE.md](./AI_USAGE.md).
