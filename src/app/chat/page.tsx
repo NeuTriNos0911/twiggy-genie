@@ -58,17 +58,6 @@ interface ProfileSummary {
   budget: number | null;
 }
 
-interface ObservabilitySnapshot {
-  requestId: string;
-  conversationId: string;
-  provider: string;
-  model: string;
-  stateAfter: string;
-  latencyMs: number;
-  usage: { inputTokens: number; outputTokens: number; totalTokens: number };
-  estimatedCostUsd: number | null;
-}
-
 const STARTER_PROMPTS = [
   "Find me something spicy under ₹300 within 30 min",
   "Show South Indian veg dishes from Vidyarthi Bhavan",
@@ -82,7 +71,6 @@ export default function ChatPage() {
   const [sessions, setSessions] = useState<SessionSummary[]>([]);
   const [profile, setProfile] = useState<ProfileSummary | null>(null);
   const [conversationState, setConversationState] = useState<string>("DISCOVERY");
-  const [observability, setObservability] = useState<ObservabilitySnapshot | null>(null);
   const [cart, setCart] = useState<CartSidebarData | null>(null);
   const [orders, setOrders] = useState<OrderPanelItem[]>([]);
   const [favoriteDishes, setFavoriteDishes] = useState<FavoriteDishShortcut[]>([]);
@@ -290,8 +278,7 @@ export default function ChatPage() {
           part.data &&
           typeof part.data === "object"
         ) {
-          const obs = part.data as ObservabilitySnapshot;
-          setObservability(obs);
+          const obs = part.data as { stateAfter?: string };
           if (obs.stateAfter) setConversationState(obs.stateAfter);
           void refreshSidebar();
         }
@@ -420,7 +407,6 @@ export default function ChatPage() {
   function startNewConversation() {
     setSessionId(undefined);
     setConversationState("DISCOVERY");
-    setObservability(null);
     setActivePreview(null);
     setStaleNotice(null);
     setMessages([]);
@@ -808,26 +794,6 @@ export default function ChatPage() {
               </ul>
             )}
           </div>
-
-          {observability && (
-            <div className="rounded-2xl border border-[#E6DCCB] bg-[#FFFDF9] p-4 text-xs shadow-xs">
-              <h2 className="mb-1.5 font-bold text-[#1C1917]">Turn Telemetry</h2>
-              <div className="space-y-1 font-mono text-[11px] text-[#57534E]">
-                <div>
-                  {observability.provider} / {observability.model}
-                </div>
-                <div>
-                  Latency: {observability.latencyMs}ms · Tokens: {observability.usage.totalTokens}
-                </div>
-                <div>
-                  Est. Cost:{" "}
-                  {observability.estimatedCostUsd !== null
-                    ? `$${observability.estimatedCostUsd.toFixed(6)}`
-                    : "n/a"}
-                </div>
-              </div>
-            </div>
-          )}
         </aside>
       </main>
 
