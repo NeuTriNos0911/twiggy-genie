@@ -29,6 +29,9 @@ export interface ResolveLanguageModelOptions {
 
 // Documented approximate token rates (USD per 1M tokens) used solely for observability estimates.
 const PROVIDER_PRICING_PER_1M_USD: Record<string, { input: number; output: number }> = {
+  // Standard paid-tier estimate (free tier is free), verified 2026-12-23:
+  // https://aistudio.google.com/docs/pricing#gemini-3.5-flash-lite
+  "google:gemini-3.5-flash-lite": { input: 0.3, output: 2.5 },
   "google:gemini-2.5-flash": { input: 0.3, output: 2.5 },
   "google:gemini-2.5-pro": { input: 1.25, output: 10.0 },
   "google:gemini-2.0-flash": { input: 0.1, output: 0.4 },

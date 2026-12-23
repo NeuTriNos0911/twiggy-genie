@@ -33,6 +33,7 @@ import { paiseToRupees } from "@/lib/money";
 export interface EvalRunnerOptions {
   mode: "auto" | "live" | "adversarial";
   limit: number;
+  intentIds?: number[];
   outDir: string;
   delayMs?: number;
   modelOverrideFactory?: (intent: EvalIntent, turnNumber: number) => LanguageModel;
@@ -51,6 +52,7 @@ function parseCliArgs(argv: string[]): EvalRunnerOptions {
   let limit = 40;
   let outDir = path.join(process.cwd(), "eval-results");
   let delayMs: number | undefined;
+  let intentIds: number[] | undefined;
 
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i]!;
@@ -68,6 +70,11 @@ function parseCliArgs(argv: string[]): EvalRunnerOptions {
       }
     } else if (arg === "--limit" && argv[i + 1]) {
       limit = Math.min(40, Math.max(1, Number.parseInt(argv[++i]!, 10) || 40));
+    } else if (arg === "--ids" && argv[i + 1]) {
+      intentIds = argv[++i]!.split(",").map(Number);
+      if (intentIds.some((id) => !Number.isInteger(id) || id < 1 || id > 40)) {
+        throw new Error("--ids must contain comma-separated intent IDs from 1 to 40.");
+      }
     } else if (arg === "--delay-ms" && argv[i + 1]) {
       delayMs = Math.max(0, Number.parseInt(argv[++i]!, 10) || 0);
     } else if (arg.startsWith("--delay-ms=")) {
@@ -76,7 +83,7 @@ function parseCliArgs(argv: string[]): EvalRunnerOptions {
       outDir = path.resolve(argv[++i]!);
     }
   }
-  return { mode, limit, outDir, delayMs };
+  return { mode, limit, outDir, delayMs, intentIds };
 }
 
 function getCurrentGitSha(): string {
@@ -199,7 +206,9 @@ export async function runEvalHarness(options: EvalRunnerOptions) {
       modelName = resolved.modelId;
     }
 
-    const targetIntents = rawIntents.slice(0, options.limit);
+    const targetIntents = options.intentIds
+      ? rawIntents.filter((intent) => options.intentIds!.includes(intent.id))
+      : rawIntents.slice(0, options.limit);
     const interIntentDelayMs =
       options.delayMs ?? (runIntents && !usingCustomModelFactory ? 10_000 : 0);
     const runWithRateLimitRetry = async <

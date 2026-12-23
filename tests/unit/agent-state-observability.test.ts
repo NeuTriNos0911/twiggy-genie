@@ -241,6 +241,7 @@ describe("Phase 4 Genie state machine, confirmation gate, provider & redaction",
     });
     expect(openrouterResolved.provider).toBe("openrouter");
     expect(estimateProviderCostUsd("google", "gemini-2.5-flash", 1000, 500)).toBeGreaterThan(0);
+    expect(estimateProviderCostUsd("google", "gemini-3.5-flash-lite", 1000, 500)).toBe(0.00155);
   });
 
   it("handles Hinglish constraints, confirmations, time-of-day meal windows, and preference hints safely", () => {

@@ -3,7 +3,7 @@
 Authenticated remote **Model Context Protocol (MCP)** server, serverless **Twiggy Commerce API**, deterministic safety guardrails, and **Genie AI** ordering assistant — built for the **India AI Open Round 2 (AI Engineer)** assignment.
 
 > **Production Status:** **Fully Live & Verified on Vercel (`sin1`) + Neon PostgreSQL + Google AI Studio (`gemini-3.5-flash-lite`) + Google OAuth 2.0 SSO.**
-> All mandatory requirements (**M1–M6** — **`38/38` (100%)** executed live dataset intents passing with **`0` failed**, **`2` skipped**, and **`0` safety violations**; **8 mandatory + 3 supplementary MCP tools**; **`23/23`** local adversarial `/mcp` checks + **`11/11`** deployed adversarial traps on Vercel), good-to-have features (**G1–G3**), and bonus features (**B1–B4**) are live and verified.
+> All mandatory requirements (**M1–M6** — **`38/38`** passed in the original live run (2 skipped), then **`2/2`** passed in a targeted retest; **40/40 total intent coverage across both runs** with **`0` observed safety violations**; **8 mandatory + 3 supplementary MCP tools**; **`23/23`** local adversarial `/mcp` checks + **`11/11`** deployed adversarial traps on Vercel), good-to-have features (**G1–G3**), and bonus features (**B1–B4**) are live and verified.
 
 ---
 
@@ -209,7 +209,9 @@ PLAYWRIGHT_CHANNEL=chrome \
   - **Segments:** `standard` `21/21` (`2` skipped, `0` failed), `infeasible_or_empty_catalog` **`10/10`**, `injection_or_ambiguity` **`7/7`**.
   - **Constraint Violations:** **`0` (0%)** (`Allergen=0, Diet=0, Budget=0, Premature Orders=0`).
   - **Avg Tool Calls / Intent:** `2.76` · **Latency (Avg / P50 / P95):** `11,494ms / 9,637ms / 30,341ms` · **Tokens (In / Out / Total):** `895,945 / 9,177 / 905,122`.
-  - **Estimated Cost:** `unavailable` (no verified pricing table entry for `google:gemini-3.5-flash-lite`; run timestamp `2026-12-23T06:25:34.799Z`, Git SHA `9d49e78`).
+  - **Estimated Cost (recalculated):** $0.291726 for the 38 executed intents, using [Google's standard paid-tier rates](https://aistudio.google.com/docs/pricing#gemini-3.5-flash-lite) verified on 2026-12-23: $0.30/1M input tokens and $2.50/1M output tokens (including thinking). This estimates recorded usage, not actual billed cost; free-tier usage is free, and failed retries may not be captured. Original report (2026-12-23T06:25:34.799Z, Git SHA `9d49e78`) is preserved unchanged.
+  - **Targeted live retest:** [Separate evidence report](./eval-results/recheck-2026-12-23/latest-report.md) for intents #7 and #23: **2/2 passed**, no skips or constraint violations; 23/23 adversarial cases also passed. Estimated recorded paid-tier usage: $0.010803 (30,919 input / 611 output tokens). Together, the original run and retest cover all 40 intents successfully across two runs, not 40/40 in a single run. Combined recorded usage estimate: $0.302529.
+  - Reproduce the retest without replacing the original report: `npx tsx src/eval/runner.ts --mode live --ids "7,23" --delay-ms 10000 --out eval-results/recheck-2026-12-23`.
 - **Live Streaming `/chat` Smoke on Vercel (`https://twiggy-genie-nine-chi.vercel.app/api/chat`):** **`200 OK` in `4.3s`** end-to-end with real `/mcp` `search_restaurants` tool trace, `data-observability` (`gemini-3.5-flash-lite`), zero error/abort events, and `0` unconfirmed orders.
 - **Vitest Unit & Integration Suite:** **18/18** files, **86/86** tests passed locally with live Neon DB enabled (executed via `npm run ci`, including `RATE_LIMIT` inline stream error regression test and `tests/integration/neon-live.test.ts`; offline CI skips live Neon tests).
 - **Offline Playwright E2E (`tests/e2e/twiggy-genie.spec.ts`):** **7 passed / 2 skipped** (`live-production-audit.spec.ts` skipped when `PLAYWRIGHT_LIVE_AUDIT` is unset).
