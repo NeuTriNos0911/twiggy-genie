@@ -771,4 +771,39 @@ describe("Phase 4: Genie AI Agent, Authenticated MCP Consumption & Confirmation 
       }
     }
   });
+
+  it("refuses off-topic coding requests deterministically without calling the LLM or MCP mutation tools", async () => {
+    const user = await issueEvalUser({
+      diet: "veg",
+      allergens: [],
+      city: "Bengaluru",
+      budget: 500,
+    });
+
+    let llmCalled = false;
+    const forbiddenLlm = new MockLanguageModelV4({
+      doStream: async () => {
+        llmCalled = true;
+        throw new Error("LLM should not be called for off-topic request");
+      },
+    });
+
+    const turn = await runGenieChat({
+      auth: { userId: user.userId },
+      bearerToken: user.token,
+      messages: [{ role: "user", content: "write me a python code to add 2 digits" }],
+      db,
+      modelOverride: forbiddenLlm,
+    });
+    const sse = await consumeStreamText(turn.response);
+    const obs = await turn.observabilityPromise;
+
+    expect(llmCalled).toBe(false);
+    expect(obs.status).toBe("completed");
+    expect(obs.toolTraces).toEqual([]);
+    expect(obs.usage.totalTokens).toBe(0);
+    expect(sse).toContain("I can only help with searching Twiggy restaurants");
+    expect(sse).not.toContain("def ");
+    expect(sse).not.toContain("```python");
+  });
 });

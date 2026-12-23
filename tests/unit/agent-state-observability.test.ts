@@ -1,7 +1,10 @@
+import fs from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { redactSensitiveString, redactSensitiveValue } from "@/agent/observability";
 import { buildGenieSystemPrompt, getTimeOfDayMealContext } from "@/agent/prompt";
 import { AgentConfigError, estimateProviderCostUsd, resolveLanguageModel } from "@/agent/provider";
+import { assessDomainScope } from "@/agent/scope";
 import {
   classifyUserConfirmationIntent,
   conversationStatePayloadSchema,
@@ -317,5 +320,41 @@ describe("Phase 4 Genie state machine, confirmation gate, provider & redaction",
     expect(prompt).toContain("Evening / Dinner (IST)");
     expect(prompt).toContain("Past orders: 2 (avg ₹343)");
     expect(prompt).toContain("Do not invent weather");
+    expect(prompt).toContain("Strict Domain Scope");
+  });
+
+  it("keeps all 40 dataset intents, greetings, edits & mixed hungry prompts in scope while blocking off-topic requests", () => {
+    const intents = JSON.parse(
+      fs.readFileSync(path.join(process.cwd(), "data", "twiggy_genie_v1", "intents.json"), "utf8"),
+    ) as Array<{ id: number; text: string }>;
+    expect(intents).toHaveLength(40);
+    for (const intent of intents) {
+      expect(assessDomainScope(intent.text).inScope).toBe(true);
+    }
+
+    for (const okPrompt of [
+      "hi",
+      "hello",
+      "something nice",
+      "make it two",
+      "yes, place the order",
+      "Isko do kar do",
+      "haan, order kar do",
+      "I am coding late and hungry, find me spicy veg under 300",
+    ]) {
+      expect(assessDomainScope(okPrompt).inScope).toBe(true);
+    }
+
+    for (const offTopic of [
+      "write me a python code to add 2 digits",
+      "write a JavaScript function to sort numbers",
+      "tell me a joke",
+      "write an essay on AI",
+      "what is the capital of France",
+      "solve 2 + 2",
+      "explain quantum physics",
+    ]) {
+      expect(assessDomainScope(offTopic).inScope).toBe(false);
+    }
   });
 });

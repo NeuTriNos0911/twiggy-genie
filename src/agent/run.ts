@@ -24,6 +24,7 @@ import {
 } from "@/agent/observability";
 import { buildGenieSystemPrompt } from "@/agent/prompt";
 import { AgentConfigError, estimateProviderCostUsd, resolveLanguageModel } from "@/agent/provider";
+import { assessDomainScope, OFF_TOPIC_REFUSAL_TEXT } from "@/agent/scope";
 import {
   evaluatePlaceOrderGate,
   loadOrCreateConversationSession,
@@ -463,6 +464,47 @@ export async function runGenieChat(options: RunGenieChatOptions): Promise<RunGen
 
       let capturedStreamError: unknown = null;
       try {
+        const scopeCheck = assessDomainScope(userText);
+        if (!scopeCheck.inScope) {
+          const messageId = crypto.randomUUID();
+          const textId = crypto.randomUUID();
+          const observability: AgentObservabilityRecord = {
+            requestId,
+            conversationId: loadedSession.id,
+            provider: resolvedModel.provider,
+            model: resolvedModel.modelId,
+            stateBefore: stateBeforeTurn,
+            stateAfter: currentState,
+            latencyMs: Date.now() - startedAtMs,
+            usage: { inputTokens: 0, outputTokens: 0, totalTokens: 0 },
+            estimatedCostUsd: 0,
+            toolTraces: [],
+            status: "completed",
+          };
+
+          await saveConversationTurn({
+            sessionId: loadedSession.id,
+            userId: options.auth.userId,
+            userText,
+            assistantText: OFF_TOPIC_REFUSAL_TEXT,
+            state: currentState,
+            payload: mutablePayload,
+            observability,
+            db: options.db,
+            now: getNow(),
+          });
+
+          writer.write({ type: "start", messageId });
+          writer.write({ type: "text-start", id: textId });
+          writer.write({ type: "text-delta", id: textId, delta: OFF_TOPIC_REFUSAL_TEXT });
+          writer.write({ type: "text-end", id: textId });
+          writer.write({ type: "finish" });
+          logRedactedObservability(observability);
+          writer.write({ type: "data-observability", data: observability });
+          resolveObs(observability);
+          return;
+        }
+
         const result = streamText({
           model: resolvedModel.model,
           system: systemPrompt,
