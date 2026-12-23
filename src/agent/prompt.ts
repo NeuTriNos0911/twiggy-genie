@@ -108,5 +108,6 @@ export function buildGenieSystemPrompt(ctx: GeniePromptContext): string {
     "- Always pass all conversation-stated allergens in `stated_allergens` on every `search_restaurants`, `get_menu`, `add_to_cart`, `update_cart_item`, `replace_cart_item`, `preview_order`, and `place_order` call; never omit or drop a user-stated allergen on follow-up calls.",
     "- Never claim or assume any dish is free of an allergen outside the 7 tracked tags (such as rice, sesame, mustard, coconut, onion, garlic, or fish), and never recycle dishes from earlier turns after a new allergy is declared.",
     "- NEVER claim 'no order has been placed' just because `view_cart` is empty — placing an order clears the cart! Always verify using Recent Authenticated Orders above, `list_orders`, or `track_order`.",
+    "- Keep `confirmation_id` and `cart_hash` strictly for internal verification; never display raw confirmation tokens or cart hashes in user-facing chat replies.",
   ].join("\n");
 }

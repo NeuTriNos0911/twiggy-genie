@@ -183,6 +183,47 @@ export function parseChatMarkdownBlocks(content: string): MarkdownBlock[] {
   return blocks;
 }
 
+export function parseNestedInlineCode(
+  input: string,
+): Array<{ type: "text" | "code"; value: string }> {
+  const segments: Array<{ type: "text" | "code"; value: string }> = [];
+  const codePattern = /`([^`]+)`/g;
+  let lastIndex = 0;
+
+  for (const match of input.matchAll(codePattern)) {
+    const start = match.index ?? 0;
+    const raw = match[0];
+    const value = match[1] ?? "";
+    if (start > lastIndex) {
+      segments.push({ type: "text", value: input.slice(lastIndex, start) });
+    }
+    segments.push({ type: "code", value });
+    lastIndex = start + raw.length;
+  }
+
+  if (lastIndex < input.length) {
+    segments.push({ type: "text", value: input.slice(lastIndex) });
+  }
+  return segments;
+}
+
+function renderInlineCodeNodes(text: string, keyPrefix: string): ReactNode[] {
+  return parseNestedInlineCode(text).map((seg, idx) => {
+    const key = `${keyPrefix}-c-${idx}`;
+    if (seg.type === "code") {
+      return (
+        <code
+          key={key}
+          className="rounded-md bg-[#F5EFE3] px-1.5 py-0.5 font-mono text-[12px] font-medium text-[#C2410C] not-italic"
+        >
+          {seg.value}
+        </code>
+      );
+    }
+    return <span key={key}>{seg.value}</span>;
+  });
+}
+
 function renderInlineNodes(text: string, keyPrefix: string): ReactNode[] {
   return parseInlineMarkdown(text).map((token, idx) => {
     const key = `${keyPrefix}-${idx}`;
@@ -190,13 +231,13 @@ function renderInlineNodes(text: string, keyPrefix: string): ReactNode[] {
       case "bold":
         return (
           <strong key={key} className="font-semibold text-[#1C1917]">
-            {token.value}
+            {token.value.includes("`") ? renderInlineCodeNodes(token.value, key) : token.value}
           </strong>
         );
       case "italic":
         return (
           <em key={key} className="text-[#57534E] italic">
-            {token.value}
+            {token.value.includes("`") ? renderInlineCodeNodes(token.value, key) : token.value}
           </em>
         );
       case "code":

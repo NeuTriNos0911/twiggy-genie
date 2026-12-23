@@ -998,7 +998,9 @@ describe("Phase 4: Genie AI Agent, Authenticated MCP Consumption & Confirmation 
     expect(obs2.toolTraces).toEqual([]);
     expect(sse2).toContain("already been placed");
     expect(sse2).toContain(placed.orderId);
-    expect(sse2).toContain(previewConfId.slice(0, 8));
+    expect(sse2).not.toContain("Cart Hash");
+    expect(sse2).not.toContain("Confirmation Token");
+    expect(sse2).not.toContain("no duplicate order");
     expect(sse2).not.toContain("EMPTY_CART");
     expect(sse2).not.toContain("cart is currently empty");
 

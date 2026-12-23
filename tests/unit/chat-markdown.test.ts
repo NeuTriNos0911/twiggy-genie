@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { parseChatMarkdownBlocks, parseInlineMarkdown } from "@/components/SafeChatMarkdown";
+import {
+  parseChatMarkdownBlocks,
+  parseInlineMarkdown,
+  parseNestedInlineCode,
+} from "@/components/SafeChatMarkdown";
 
 describe("SafeChatMarkdown parser", () => {
   it("parses numbered restaurant recommendations with nested dish bullets and inline styles", () => {
@@ -62,6 +66,14 @@ describe("SafeChatMarkdown parser", () => {
       { type: "text", value: "click here" },
       { type: "text", value: " " },
       { type: "bold", value: "Safe" },
+    ]);
+  });
+
+  it("parses nested inline code spans inside italics or bold without stray backticks", () => {
+    expect(parseNestedInlineCode("(Ref: `D0762`)")).toEqual([
+      { type: "text", value: "(Ref: " },
+      { type: "code", value: "D0762" },
+      { type: "text", value: ")" },
     ]);
   });
 });

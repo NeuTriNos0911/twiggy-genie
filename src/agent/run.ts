@@ -113,16 +113,13 @@ function parseRecentOrdersFromMcp(structured: Record<string, unknown>): RecentOr
 }
 
 function buildAlreadyPlacedConfirmationText(order: RecentOrderPromptSummary): string {
-  const confShort = order.confirmationId.slice(0, 8);
-  const hashShort = order.cartHash ? order.cartHash.slice(0, 8) : "verified";
   return (
-    `This order has already been placed — no duplicate order was created.\n\n` +
+    `Your order has already been placed!\n\n` +
     `- **Order ID:** \`${order.orderId}\`\n` +
     `- **Restaurant:** ${order.restaurantName}\n` +
     `- **Items:** ${order.itemsSummary}\n` +
     `- **Total:** ₹${order.totalInr}\n` +
-    `- **Live Status:** **${order.status}** *(Remaining ETA: ${order.remainingMinutes} min)*\n` +
-    `- **Confirmation Token:** \`${confShort}…\` *(Cart Hash: \`${hashShort}…\`)*`
+    `- **Live Status:** **${order.status}** *(Remaining ETA: ${order.remainingMinutes} min)*`
   );
 }
 
