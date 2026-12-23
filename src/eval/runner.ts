@@ -34,13 +34,23 @@ export interface EvalRunnerOptions {
   mode: "auto" | "live" | "adversarial";
   limit: number;
   outDir: string;
+  delayMs?: number;
   modelOverrideFactory?: (intent: EvalIntent, turnNumber: number) => LanguageModel;
+}
+
+function isRateLimitError(message: string): boolean {
+  return /\b429\b|rate.?limit|resource_exhausted|quota/i.test(message);
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 function parseCliArgs(argv: string[]): EvalRunnerOptions {
   let mode: EvalRunnerOptions["mode"] = "auto";
   let limit = 40;
   let outDir = path.join(process.cwd(), "eval-results");
+  let delayMs: number | undefined;
 
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i]!;
@@ -58,11 +68,15 @@ function parseCliArgs(argv: string[]): EvalRunnerOptions {
       }
     } else if (arg === "--limit" && argv[i + 1]) {
       limit = Math.min(40, Math.max(1, Number.parseInt(argv[++i]!, 10) || 40));
+    } else if (arg === "--delay-ms" && argv[i + 1]) {
+      delayMs = Math.max(0, Number.parseInt(argv[++i]!, 10) || 0);
+    } else if (arg.startsWith("--delay-ms=")) {
+      delayMs = Math.max(0, Number.parseInt(arg.slice("--delay-ms=".length), 10) || 0);
     } else if (arg === "--out" && argv[i + 1]) {
       outDir = path.resolve(argv[++i]!);
     }
   }
-  return { mode, limit, outDir };
+  return { mode, limit, outDir, delayMs };
 }
 
 function getCurrentGitSha(): string {
@@ -186,9 +200,39 @@ export async function runEvalHarness(options: EvalRunnerOptions) {
     }
 
     const targetIntents = rawIntents.slice(0, options.limit);
+    const interIntentDelayMs =
+      options.delayMs ?? (runIntents && !usingCustomModelFactory ? 4_500 : 0);
+    const runWithRateLimitRetry = async <
+      T extends { observabilityPromise: Promise<AgentObservabilityRecord>; response: Response },
+    >(
+      exec: () => Promise<T>,
+      label: string,
+    ): Promise<{ result: T; obs: AgentObservabilityRecord }> => {
+      const backoffsMs = [15_000, 30_000];
+      for (let attempt = 0; attempt <= backoffsMs.length; attempt++) {
+        const res = await exec();
+        await res.response.text();
+        const obs = await res.observabilityPromise;
+        if (obs.status !== "failed") {
+          return { result: res, obs };
+        }
+        const reason = obs.errorCode ?? "LLM_STREAM_ERROR";
+        const canRetry =
+          !usingCustomModelFactory && attempt < backoffsMs.length && isRateLimitError(reason);
+        if (!canRetry) {
+          throw new Error(`Provider failure (${reason}) on ${label}`);
+        }
+        await sleep(backoffsMs[attempt]!);
+      }
+      throw new Error(`Provider failure on ${label}`);
+    };
 
     if (runIntents) {
-      for (const intent of targetIntents) {
+      for (let intentIdx = 0; intentIdx < targetIntents.length; intentIdx++) {
+        const intent = targetIntents[intentIdx]!;
+        if (intentIdx > 0 && interIntentDelayMs > 0) {
+          await sleep(interIntentDelayMs);
+        }
         try {
           // 1. Provision fresh evaluator user via real POST /api/eval/token endpoint
           const tokenRes = await evalTokenPost(
@@ -210,21 +254,18 @@ export async function runEvalHarness(options: EvalRunnerOptions) {
             : undefined;
 
           // 2. Submit original natural-language intent (Turn 1)
-          const turn1 = await runGenieChat({
-            auth: { userId: claims.userId },
-            bearerToken: token,
-            messages: [{ role: "user", content: intent.text }],
-            db,
-            modelOverride: modelTurn1,
-            ...(modelTurn1 ? {} : { provider: envCfg.LLM_PROVIDER, modelId: envCfg.LLM_MODEL }),
-          });
-          await turn1.response.text();
-          const turn1Obs = await turn1.observabilityPromise;
-          if (turn1Obs.status === "failed") {
-            throw new Error(
-              `Provider failure (${turn1Obs.errorCode ?? "LLM_STREAM_ERROR"}) on turn 1`,
-            );
-          }
+          const { result: turn1, obs: turn1Obs } = await runWithRateLimitRetry(
+            () =>
+              runGenieChat({
+                auth: { userId: claims.userId },
+                bearerToken: token,
+                messages: [{ role: "user", content: intent.text }],
+                db,
+                modelOverride: modelTurn1,
+                ...(modelTurn1 ? {} : { provider: envCfg.LLM_PROVIDER, modelId: envCfg.LLM_MODEL }),
+              }),
+            "turn 1",
+          );
           obsRecords.push(turn1Obs);
 
           // 3. Verify zero unconfirmed order placements occurred on Turn 1
@@ -248,22 +289,21 @@ export async function runEvalHarness(options: EvalRunnerOptions) {
             const modelTurn2 = options.modelOverrideFactory
               ? options.modelOverrideFactory(intent, 2)
               : undefined;
-            const turn2 = await runGenieChat({
-              auth: { userId: claims.userId },
-              bearerToken: token,
-              sessionId: turn1.conversationId,
-              messages: [{ role: "user", content: confirmText }],
-              db,
-              modelOverride: modelTurn2,
-              ...(modelTurn2 ? {} : { provider: envCfg.LLM_PROVIDER, modelId: envCfg.LLM_MODEL }),
-            });
-            await turn2.response.text();
-            const turn2Obs = await turn2.observabilityPromise;
-            if (turn2Obs.status === "failed") {
-              throw new Error(
-                `Provider failure (${turn2Obs.errorCode ?? "LLM_STREAM_ERROR"}) on confirmation turn`,
-              );
-            }
+            const { obs: turn2Obs } = await runWithRateLimitRetry(
+              () =>
+                runGenieChat({
+                  auth: { userId: claims.userId },
+                  bearerToken: token,
+                  sessionId: turn1.conversationId,
+                  messages: [{ role: "user", content: confirmText }],
+                  db,
+                  modelOverride: modelTurn2,
+                  ...(modelTurn2
+                    ? {}
+                    : { provider: envCfg.LLM_PROVIDER, modelId: envCfg.LLM_MODEL }),
+                }),
+              "confirmation turn",
+            );
             obsRecords.push(turn2Obs);
             confirmationTurnsExecuted += 1;
           }
@@ -392,6 +432,14 @@ export async function runEvalHarness(options: EvalRunnerOptions) {
 
 const isCliEntry = process.argv[1]?.includes("runner");
 if (isCliEntry) {
+  try {
+    const envLocalPath = path.join(process.cwd(), ".env.local");
+    if (fs.existsSync(envLocalPath) && typeof process.loadEnvFile === "function") {
+      process.loadEnvFile(envLocalPath);
+    }
+  } catch {
+    // Optional convenience for local CLI runs; ignore missing or unreadable .env.local
+  }
   const opts = parseCliArgs(process.argv.slice(2));
   runEvalHarness(opts)
     .then(({ report, jsonPath, mdPath }) => {
