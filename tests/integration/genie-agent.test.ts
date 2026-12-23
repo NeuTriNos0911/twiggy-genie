@@ -705,4 +705,70 @@ describe("Phase 4: Genie AI Agent, Authenticated MCP Consumption & Confirmation 
     expect(failObs.status).toBe("failed");
     expect(failObs.errorCode).toBe("LLM_STREAM_ERROR");
   });
+
+  it("accepts AI SDK DefaultChatTransport trigger & messageId fields and still rejects spoofed userId", async () => {
+    const user = await issueEvalUser({
+      diet: "veg",
+      allergens: [],
+      city: "Bengaluru",
+      budget: 500,
+    });
+
+    const savedKey = process.env.GOOGLE_GENERATIVE_AI_API_KEY;
+    delete process.env.GOOGLE_GENERATIVE_AI_API_KEY;
+    try {
+      const validTransportReq = new NextRequest("http://localhost:3000/api/chat", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${user.token}`,
+        },
+        body: JSON.stringify({
+          id: "chat-1",
+          messages: [{ id: "m1", role: "user", parts: [{ type: "text", text: "hi" }] }],
+          trigger: "submit-message",
+          messageId: "m1",
+        }),
+      });
+      const validRes = await chatPost(validTransportReq);
+      // Passes Zod schema validation and reaches provider resolution (503 without API key)
+      expect(validRes.status).toBe(503);
+
+      const regenReq = new NextRequest("http://localhost:3000/api/chat", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${user.token}`,
+        },
+        body: JSON.stringify({
+          id: "chat-1",
+          messages: [{ id: "m1", role: "user", parts: [{ type: "text", text: "hi" }] }],
+          trigger: "regenerate-message",
+          messageId: "m1",
+        }),
+      });
+      const regenRes = await chatPost(regenReq);
+      expect(regenRes.status).toBe(503);
+
+      const spoofReq = new NextRequest("http://localhost:3000/api/chat", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${user.token}`,
+        },
+        body: JSON.stringify({
+          userId: "spoofed-user-id",
+          messages: [{ id: "m1", role: "user", parts: [{ type: "text", text: "hi" }] }],
+        }),
+      });
+      const spoofRes = await chatPost(spoofReq);
+      expect(spoofRes.status).toBe(400);
+      const spoofJson = (await spoofRes.json()) as { error: { code: string } };
+      expect(spoofJson.error.code).toBe("VALIDATION_ERROR");
+    } finally {
+      if (savedKey !== undefined) {
+        process.env.GOOGLE_GENERATIVE_AI_API_KEY = savedKey;
+      }
+    }
+  });
 });

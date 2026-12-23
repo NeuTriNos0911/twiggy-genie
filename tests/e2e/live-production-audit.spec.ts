@@ -161,12 +161,21 @@ test.describe("Live Production Website & MCP Audit", () => {
     await page.waitForURL("**/orders/**", { timeout: 15_000 });
     await expect(main.getByTestId("tracked-order-status")).toHaveText("PLACED");
 
-    // 8. Chat workspace desktop + mobile responsive drawers + meal-time + Your Usual + Voice controls
+    // 8. Chat workspace desktop + real browser Send message (DefaultChatTransport trigger/messageId) + mobile responsive drawers + meal-time + Your Usual + Voice controls
     await page.goto("/chat");
     await expect(main.getByTestId("meal-time-banner")).toBeVisible();
     await expect(main.getByTestId("your-usual-section")).toBeVisible({ timeout: 15_000 });
     await expect(main.getByTestId("voice-lang-select")).toBeVisible();
     await expect(main.getByRole("button", { name: "+ New" })).toBeVisible();
+
+    await main.getByLabel("Message Genie").fill("hi");
+    await main.getByRole("button", { name: "Send" }).click();
+    await expect(main.getByText("hi", { exact: true }).first()).toBeVisible({ timeout: 10_000 });
+    // Wait for real streamed Gemini assistant reply and ensure no VALIDATION_ERROR alert renders
+    await expect(main.getByText("Genie", { exact: true }).first()).toBeVisible({ timeout: 30_000 });
+    await expect(main).not.toContainText("VALIDATION_ERROR");
+    await expect(main).not.toContainText("Unrecognized key");
+    await expect(main.getByRole("alert")).toHaveCount(0);
 
     await page.setViewportSize({ width: 390, height: 844 });
     await page

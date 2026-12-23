@@ -14,6 +14,8 @@ const chatRequestSchema = z
   .object({
     sessionId: z.uuid().optional(),
     id: z.string().optional(),
+    trigger: z.enum(["submit-message", "regenerate-message"]).optional(),
+    messageId: z.string().optional(),
     message: z.string().trim().min(1).max(4000).optional(),
     messages: z.array(z.record(z.string(), z.unknown())).max(100).optional(),
   })

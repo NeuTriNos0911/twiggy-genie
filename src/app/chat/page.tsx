@@ -702,7 +702,7 @@ export default function ChatPage() {
                 <span>{error.message || "Chat request failed. Provider may be unavailable."}</span>
                 <button
                   type="button"
-                  onClick={() => regenerate()}
+                  onClick={() => regenerate({ body: sessionId ? { sessionId } : {} })}
                   className="rounded-lg bg-red-700 px-3 py-1 font-semibold text-white hover:bg-red-800"
                 >
                   Retry
@@ -749,7 +749,7 @@ export default function ChatPage() {
                 {messages.length > 0 && (
                   <button
                     type="button"
-                    onClick={() => regenerate()}
+                    onClick={() => regenerate({ body: sessionId ? { sessionId } : {} })}
                     className="rounded-xl border border-[#D6CBB8] bg-white px-3 py-2 text-xs font-semibold text-[#44403C] hover:bg-[#F5EFE3]"
                   >
                     Retry
