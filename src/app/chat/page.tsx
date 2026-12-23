@@ -16,6 +16,7 @@ import {
   OrderConfirmationCard,
   type OrderPreviewSnapshot,
 } from "@/components/OrderConfirmationCard";
+import { SafeChatMarkdown } from "@/components/SafeChatMarkdown";
 import {
   VoiceControls,
   stripMarkdownForSpeech,
@@ -610,15 +611,23 @@ export default function ChatPage() {
                 key={msg.id}
                 className={`flex flex-col gap-2 rounded-2xl px-4 py-3 text-sm ${
                   msg.role === "user"
-                    ? "ml-auto max-w-[85%] bg-[#1C1917] text-white"
-                    : "mr-auto max-w-[94%] border border-[#E6DCCB] bg-[#FCF9F2] text-[#1C1917]"
+                    ? "ml-auto max-w-[85%] bg-[#1C1917] text-white shadow-2xs"
+                    : "mr-auto max-w-[94%] border border-[#E6DCCB] bg-white text-[#1C1917] shadow-2xs"
                 }`}
               >
-                <div className="text-[10px] font-bold tracking-wider uppercase opacity-60">
-                  {msg.role === "user" ? "You" : "Genie"}
+                <div className="flex items-center gap-1.5 text-[10px] font-bold tracking-wider uppercase">
+                  {msg.role === "assistant" && (
+                    <span className="h-1.5 w-1.5 rounded-full bg-[#EA580C]" aria-hidden="true" />
+                  )}
+                  <span className={msg.role === "user" ? "text-white/70" : "text-[#C2410C]"}>
+                    {msg.role === "user" ? "You" : "Genie"}
+                  </span>
                 </div>
                 {msg.parts.map((part, idx) => {
                   if (part.type === "text") {
+                    if (msg.role === "assistant") {
+                      return <SafeChatMarkdown key={idx} content={part.text} />;
+                    }
                     return (
                       <div key={idx} className="leading-6 whitespace-pre-wrap">
                         {part.text}

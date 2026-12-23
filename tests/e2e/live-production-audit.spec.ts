@@ -253,6 +253,7 @@ test.describe("Live Production Website & MCP Audit", () => {
     await expect(main).not.toContainText("VALIDATION_ERROR");
     await expect(main).not.toContainText("Unrecognized key");
     await expect(main).not.toContainText("Turn Telemetry");
+    await expect(main).not.toContainText("**");
     await expect(main.getByRole("alert")).toHaveCount(0);
 
     // Off-topic domain-scope guardrail check: must refuse without code snippets
