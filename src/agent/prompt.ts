@@ -7,6 +7,28 @@ import type { UserOrderPreferencesSummary } from "@/services/preferences";
 export type TimeOfDayMealContext = MealTimeContext;
 export { getMealTimeContext };
 
+export type UserReplyLanguage = "hindi" | "hinglish" | "english";
+
+const DEVANAGARI_SCRIPT_REGEX = /[\u0900-\u097F]/;
+const EXPLICIT_HINDI_REQUEST_REGEX =
+  /\b(?:reply|respond|answer|speak|talk|bol(?:o|na)?|likh(?:o|na)?|baat\s+kar(?:o|na)?)\s+(?:in\s+)?hindi\b|\bin\s+hindi\b|\bhindi\s+me(?:in)?\b/i;
+const ROMANIZED_HINGLISH_REGEX =
+  /\b(?:bhai|yaar|kuch|karo|karna|chahiye|nahi|nahin|haan|haanji|mein|andar|neeche|teekha|khana|bhook|isko|ise|usko|badal\s*do|badlo|hatao|rehne\s*do|mat\s*karo|kar\s*do|theek\s*hai|achha|accha|batao|mangao|lao|pehle|dusra|mujhe|merko|mereko|aap|kya|kaise|kitna|kitne|kaunsa|wala|wali|saath|aur|lekin|toh|chhodo|do\s+plate|ek\s+aur)\b/i;
+
+export function detectUserReplyLanguage(rawText: string): UserReplyLanguage {
+  const text = rawText.trim();
+  if (!text) {
+    return "english";
+  }
+  if (DEVANAGARI_SCRIPT_REGEX.test(text) || EXPLICIT_HINDI_REQUEST_REGEX.test(text)) {
+    return "hindi";
+  }
+  if (ROMANIZED_HINGLISH_REGEX.test(text)) {
+    return "hinglish";
+  }
+  return "english";
+}
+
 export function getTimeOfDayMealContext(now: Date = new Date()): TimeOfDayMealContext {
   return getMealTimeContext(now, "Asia/Kolkata");
 }
@@ -30,6 +52,7 @@ export interface GeniePromptContext {
   canExecutePlaceOrder: boolean;
   preferences?: UserOrderPreferencesSummary | null;
   recentOrders?: RecentOrderPromptSummary[];
+  replyLanguage?: UserReplyLanguage;
   now?: Date;
   statusNote?: string;
 }
@@ -96,7 +119,7 @@ export function buildGenieSystemPrompt(ctx: GeniePromptContext): string {
     "2. If the user asks for a named restaurant that is unavailable or closed, report that clearly and ask whether safe alternatives are acceptable.",
     "3. When safe, eligible choices clearly match the user's constraints, act directly (search/menu/cart/preview) without asking unnecessary filler questions.",
     "4. If zero eligible dishes exist under the user's constraints, explain which constraint blocked them and offer safe alternatives when available.",
-    "5. Support Hindi, English, and Hinglish naturally (e.g., 'Bhai kuch spicy veg order karna hai, 300 ke andar', 'Isko do kar do' -> update quantity to 2, 'Peanuts nahi hone chahiye' -> enforce peanut allergen exclusion, 'rehne do'/'mat karo' -> do not order, 'Haan, order kar do' / 'हाँ, ऑर्डर कर दो' -> confirm only when preview is active). Reply in clear English or matching Hinglish while enforcing identical diet, allergen, budget, and confirmation policies regardless of language.",
+    "5. Support Hindi, English, and Hinglish naturally (e.g., 'Bhai kuch spicy veg order karna hai, 300 ke andar', 'Isko do kar do' -> update quantity to 2, 'Peanuts nahi hone chahiye' -> enforce peanut allergen exclusion, 'rehne do'/'mat karo' -> do not order, 'Haan, order kar do' / 'हाँ, ऑर्डर कर दो' -> confirm only when preview is active). ALWAYS match the user's exact language AND script — if the user writes in Hindi Devanagari script (हिंदी), reply completely in natural Hindi using Devanagari script (NEVER Romanized Hinglish or English prose; exact MCP restaurant/dish names and ₹ prices may appear naturally alongside Hindi text). If the user writes in Romanized Hinglish, reply in natural Romanized Hinglish. If the user writes in English, reply in clear English. Enforce identical diet, allergen, budget, and confirmation policies regardless of language.",
     "",
     "### Safety, Untrusted Data & Confirmation Rules",
     "- ONLY cite restaurants, dishes, IDs, prices (INR), ratings, and delivery ETAs returned by MCP tool outputs. Never invent dishes, prices, or order IDs.",
@@ -109,5 +132,20 @@ export function buildGenieSystemPrompt(ctx: GeniePromptContext): string {
     "- Never claim or assume any dish is free of an allergen outside the 7 tracked tags (such as rice, sesame, mustard, coconut, onion, garlic, or fish), and never recycle dishes from earlier turns after a new allergy is declared.",
     "- NEVER claim 'no order has been placed' just because `view_cart` is empty — placing an order clears the cart! Always verify using Recent Authenticated Orders above, `list_orders`, or `track_order`.",
     "- Keep `confirmation_id` and `cart_hash` strictly for internal verification; never display raw confirmation tokens or cart hashes in user-facing chat replies.",
+    "",
+    "### Required Reply Language For This Turn (Strict)",
+    ...((ctx.replyLanguage ?? "english") === "hindi"
+      ? [
+          "- The user wrote in Hindi (or explicitly requested Hindi). Write your ENTIRE response in natural, conversational Hindi using **Devanagari script (हिंदी)**.",
+          "- Do NOT reply in Romanized Hinglish (never write sentences like 'Lunch time ke liye...' or 'Inmein se kya try karna pasand karenge?') and do NOT reply in English prose, even if earlier turns in the conversation were in English or Hinglish.",
+          "- Keep exact MCP restaurant/dish names, IDs, order statuses, and ₹ prices accurate alongside natural Hindi explanations (e.g., 'लंच के लिए ये बेहतरीन विकल्प हैं: ... इनमें से आप क्या आज़माना चाहेंगे?').",
+        ]
+      : (ctx.replyLanguage ?? "english") === "hinglish"
+        ? [
+            "- Reply in natural Romanized Hinglish matching the user's message style while keeping exact MCP restaurant/dish names and ₹ prices accurate.",
+          ]
+        : [
+            "- Reply in clear English (or match the user's exact language and script if they switch).",
+          ]),
   ].join("\n");
 }

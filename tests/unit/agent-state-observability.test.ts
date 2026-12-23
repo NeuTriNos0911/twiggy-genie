@@ -2,9 +2,13 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { redactSensitiveString, redactSensitiveValue } from "@/agent/observability";
-import { buildGenieSystemPrompt, getTimeOfDayMealContext } from "@/agent/prompt";
+import {
+  buildGenieSystemPrompt,
+  detectUserReplyLanguage,
+  getTimeOfDayMealContext,
+} from "@/agent/prompt";
 import { AgentConfigError, estimateProviderCostUsd, resolveLanguageModel } from "@/agent/provider";
-import { assessDomainScope } from "@/agent/scope";
+import { assessDomainScope, getOffTopicRefusalText } from "@/agent/scope";
 import {
   classifyUserConfirmationIntent,
   conversationStatePayloadSchema,
@@ -408,5 +412,41 @@ describe("Phase 4 Genie state machine, confirmation gate, provider & redaction",
       const norm = normalizeAllergenList(extracted.statedAllergens);
       expect(norm.unsupported).toEqual([]);
     }
+  });
+
+  it("detects Hindi Devanagari vs Romanized Hinglish vs English and enforces Devanagari replies", () => {
+    expect(detectUserReplyLanguage("आप मुझे कुछ सजेस्ट करो इनमें से")).toBe("hindi");
+    expect(detectUserReplyLanguage("hindi mein batao")).toBe("hindi");
+    expect(detectUserReplyLanguage("Bhai kuch spicy veg order karna hai, 300 ke andar.")).toBe(
+      "hinglish",
+    );
+    expect(detectUserReplyLanguage("Find me something spicy under ₹300")).toBe("english");
+    expect(detectUserReplyLanguage("Yes, do it")).toBe("english");
+
+    expect(assessDomainScope("आप मुझे कुछ सजेस्ट करो इनमें से").inScope).toBe(true);
+    expect(getOffTopicRefusalText("hindi")).toMatch(/[\u0900-\u097F]/);
+
+    const hindiPrompt = buildGenieSystemPrompt({
+      profile: {
+        id: "u1",
+        name: "Asha",
+        email: "asha@example.com",
+        city: "Bengaluru",
+        diet: "veg",
+        allergens: [],
+        isEval: false,
+        budget: 400,
+        budgetPaise: 40000,
+        address: null,
+        createdAt: "2026-12-22T00:00:00.000Z",
+      },
+      state: "DISCOVERY",
+      statePayload: conversationStatePayloadSchema.parse({}),
+      canExecutePlaceOrder: false,
+      replyLanguage: "hindi",
+      now: new Date("2026-12-22T06:30:00.000Z"),
+    });
+    expect(hindiPrompt).toContain("Devanagari script (हिंदी)");
+    expect(hindiPrompt).toContain("Do NOT reply in Romanized Hinglish");
   });
 });

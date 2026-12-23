@@ -330,7 +330,7 @@ export default function ChatPage() {
     lastSpokenMessageIdRef.current = latestAssistant.id;
     window.speechSynthesis.cancel();
     const utterance = new SpeechSynthesisUtterance(cleaned);
-    utterance.lang = voiceLanguage;
+    utterance.lang = /[\u0900-\u097F]/.test(cleaned) ? "hi-IN" : voiceLanguage;
     utterance.onstart = () => setSpeaking(true);
     utterance.onend = () => setSpeaking(false);
     utterance.onerror = () => setSpeaking(false);

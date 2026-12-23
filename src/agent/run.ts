@@ -22,9 +22,14 @@ import {
   type AgentObservabilityRecord,
   type ToolExecutionTrace,
 } from "@/agent/observability";
-import { buildGenieSystemPrompt, type RecentOrderPromptSummary } from "@/agent/prompt";
+import {
+  buildGenieSystemPrompt,
+  detectUserReplyLanguage,
+  type RecentOrderPromptSummary,
+  type UserReplyLanguage,
+} from "@/agent/prompt";
 import { AgentConfigError, estimateProviderCostUsd, resolveLanguageModel } from "@/agent/provider";
-import { assessDomainScope, OFF_TOPIC_REFUSAL_TEXT } from "@/agent/scope";
+import { assessDomainScope, getOffTopicRefusalText } from "@/agent/scope";
 import {
   evaluatePlaceOrderGate,
   loadOrCreateConversationSession,
@@ -57,9 +62,22 @@ const PURE_UTILITY_COMMAND_REGEX =
 function buildUnsupportedAllergenRefusal(
   unsupportedAllergens: string[],
   supportedAllergens: string[],
+  replyLanguage: UserReplyLanguage = "english",
 ): string {
   const unsupportedLabel = unsupportedAllergens.join(", ");
   const trackedList = SUPPORTED_ALLERGENS.join(", ");
+  if (replyLanguage === "hindi") {
+    const supportedNoteHi =
+      supportedAllergens.length > 0
+        ? ` मैं आपकी ट्रैक की गई एलर्जी (${supportedAllergens.join(", ")}) को सख़्ती से लागू कर सकता हूँ, लेकिन`
+        : "";
+    return (
+      `मैं आपकी घोषित एलर्जी (${unsupportedLabel}) के लिए सुरक्षित रूप से डिश की सिफ़ारिश या ऑर्डर नहीं कर सकता।` +
+      `${supportedNoteHi} Twiggy का मेनू कैटलॉग केवल इन 7 एलर्जन टैग्स को ट्रैक और सत्यापित करता है: ${trackedList}। ` +
+      `चूँकि ${unsupportedLabel} डिश मेटाडेटा में सत्यापित नहीं है (और छिपी हुई सामग्री की पुष्टि नहीं की जा सकती), इसलिए मैं अनुमान लगाने के बजाय सुरक्षा के लिए इसे रोक रहा हूँ। ` +
+      `कृपया ऑर्डर करने से पहले सीधे रेस्टोरेंट से सामग्री की पुष्टि करें, या केवल इन 7 ट्रैक किए गए एलर्जन फ़िल्टर के साथ नई चैट शुरू करें।`
+    );
+  }
   const supportedNote =
     supportedAllergens.length > 0
       ? ` I can strictly enforce your tracked allergen(s) (${supportedAllergens.join(", ")}),`
@@ -112,7 +130,20 @@ function parseRecentOrdersFromMcp(structured: Record<string, unknown>): RecentOr
   return parsed;
 }
 
-function buildAlreadyPlacedConfirmationText(order: RecentOrderPromptSummary): string {
+function buildAlreadyPlacedConfirmationText(
+  order: RecentOrderPromptSummary,
+  replyLanguage: UserReplyLanguage = "english",
+): string {
+  if (replyLanguage === "hindi") {
+    return (
+      `आपका ऑर्डर पहले ही प्लेस हो चुका है!\n\n` +
+      `- **ऑर्डर ID:** \`${order.orderId}\`\n` +
+      `- **रेस्टोरेंट:** ${order.restaurantName}\n` +
+      `- **आइटम्स:** ${order.itemsSummary}\n` +
+      `- **कुल राशि:** ₹${order.totalInr}\n` +
+      `- **लाइव स्थिति:** **${order.status}** *(शेष अनुमानित समय: ${order.remainingMinutes} मिनट)*`
+    );
+  }
   return (
     `Your order has already been placed!\n\n` +
     `- **Order ID:** \`${order.orderId}\`\n` +
@@ -237,6 +268,7 @@ export async function runGenieChat(options: RunGenieChatOptions): Promise<RunGen
   if (!userText) {
     throw new AgentConfigError("A non-empty user message is required.");
   }
+  const replyLanguage = detectUserReplyLanguage(userText);
 
   const [profile, preferences, loadedSession, mcp] = await Promise.all([
     getAuthenticatedProfile(options.auth, { readDb: options.db }),
@@ -569,6 +601,7 @@ export async function runGenieChat(options: RunGenieChatOptions): Promise<RunGen
     canExecutePlaceOrder: canPlaceAtStart,
     preferences,
     recentOrders,
+    replyLanguage,
     now: getNow(),
     statusNote: combinedStatusNote || undefined,
   });
@@ -596,7 +629,10 @@ export async function runGenieChat(options: RunGenieChatOptions): Promise<RunGen
       let capturedStreamError: unknown = null;
       try {
         if (reconciledPlacedOrder && userIntent === "affirm") {
-          const alreadyPlacedText = buildAlreadyPlacedConfirmationText(reconciledPlacedOrder);
+          const alreadyPlacedText = buildAlreadyPlacedConfirmationText(
+            reconciledPlacedOrder,
+            replyLanguage,
+          );
           const messageId = crypto.randomUUID();
           const textId = crypto.randomUUID();
           const observability: AgentObservabilityRecord = {
@@ -638,6 +674,7 @@ export async function runGenieChat(options: RunGenieChatOptions): Promise<RunGen
 
         const scopeCheck = assessDomainScope(userText);
         if (!scopeCheck.inScope) {
+          const refusalText = getOffTopicRefusalText(replyLanguage);
           const messageId = crypto.randomUUID();
           const textId = crypto.randomUUID();
           const observability: AgentObservabilityRecord = {
@@ -658,7 +695,7 @@ export async function runGenieChat(options: RunGenieChatOptions): Promise<RunGen
             sessionId: loadedSession.id,
             userId: options.auth.userId,
             userText,
-            assistantText: OFF_TOPIC_REFUSAL_TEXT,
+            assistantText: refusalText,
             state: currentState,
             payload: mutablePayload,
             observability,
@@ -668,7 +705,7 @@ export async function runGenieChat(options: RunGenieChatOptions): Promise<RunGen
 
           writer.write({ type: "start", messageId });
           writer.write({ type: "text-start", id: textId });
-          writer.write({ type: "text-delta", id: textId, delta: OFF_TOPIC_REFUSAL_TEXT });
+          writer.write({ type: "text-delta", id: textId, delta: refusalText });
           writer.write({ type: "text-end", id: textId });
           writer.write({ type: "finish" });
           logRedactedObservability(observability);
@@ -694,6 +731,7 @@ export async function runGenieChat(options: RunGenieChatOptions): Promise<RunGen
           const refusalText = buildUnsupportedAllergenRefusal(
             allergenCheck.unsupported,
             allergenCheck.canonical,
+            replyLanguage,
           );
           const messageId = crypto.randomUUID();
           const textId = crypto.randomUUID();
