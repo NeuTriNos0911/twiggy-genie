@@ -116,6 +116,324 @@ const KNOWN_CUISINES = [
 const NEW_TOPIC_RESET_REGEX =
   /\b(actually|forget that|instead|something else|different dish|new search|chhodo|kuch alag)\b/i;
 
+const ALLERGEN_ALIAS_MAP: Record<string, string> = {
+  moongfali: "peanut",
+  mungfali: "peanut",
+  groundnut: "peanut",
+  groundnuts: "peanut",
+  badam: "tree_nut",
+  kaju: "tree_nut",
+  "tree nut": "tree_nut",
+  "tree nuts": "tree_nut",
+  "tree-nut": "tree_nut",
+  "tree-nuts": "tree_nut",
+  doodh: "dairy",
+  paneer: "dairy",
+  anda: "egg",
+  ande: "egg",
+  jhinga: "shellfish",
+  gehun: "gluten",
+  maida: "gluten",
+  chawal: "rice",
+  bhat: "rice",
+  til: "sesame",
+  sarson: "mustard",
+  nariyal: "coconut",
+  machli: "fish",
+};
+
+const KNOWN_EXCLUSION_ALLERGENS = [
+  "tree nuts",
+  "tree nut",
+  "tree-nuts",
+  "tree-nut",
+  "tree_nut",
+  "peanuts",
+  "peanut",
+  "groundnuts",
+  "groundnut",
+  "shellfish",
+  "soybeans",
+  "soybean",
+  "soyabeans",
+  "soyabean",
+  "mustard",
+  "coconut",
+  "sulfites",
+  "sulphites",
+  "sesame",
+  "celery",
+  "lupin",
+  "dairy",
+  "milk",
+  "lactose",
+  "gluten",
+  "wheat",
+  "shrimp",
+  "prawns",
+  "prawn",
+  "soya",
+  "soy",
+  "eggs",
+  "egg",
+  "nuts",
+  "nut",
+  "rice",
+  "fish",
+  ...Object.keys(ALLERGEN_ALIAS_MAP).filter((k) => !k.includes(" ") && !k.includes("-")),
+].sort((a, b) => b.length - a.length);
+
+const KNOWN_EXCLUSION_REGEX = new RegExp(
+  `\\b(${KNOWN_EXCLUSION_ALLERGENS.map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})\\b`,
+  "gi",
+);
+
+const DECLARATION_STOP_WORDS_REGEX =
+  /\b(?:so|please|pls|suggest|recommend|find|show|get|give|order|want|need|looking|search|under|below|above|within|in|from|at|for|with|but|however|that|which|i\s+(?:want|need|am|would|have)|can\s+you|could\s+you|what\s+can)\b/i;
+
+const FILLER_EDGE_WORDS = new Set([
+  "any",
+  "all",
+  "both",
+  "the",
+  "a",
+  "an",
+  "some",
+  "my",
+  "severe",
+  "mild",
+  "bad",
+  "strong",
+  "serious",
+  "known",
+  "stored",
+  "profile",
+  "food",
+  "foods",
+  "dish",
+  "dishes",
+  "item",
+  "items",
+  "product",
+  "products",
+  "ingredient",
+  "ingredients",
+  "stuff",
+  "things",
+  "really",
+  "very",
+  "severely",
+  "mildly",
+  "highly",
+  "extremely",
+  "bhai",
+  "yaar",
+  "mujhe",
+  "merko",
+  "mereko",
+  "hume",
+  "humko",
+  "also",
+  "too",
+  "only",
+  "just",
+  "even",
+  "se",
+  "ko",
+  "ka",
+  "ki",
+  "ke",
+]);
+
+const PURE_STOPWORDS = new Set([
+  "no",
+  "not",
+  "none",
+  "nothing",
+  "any",
+  "my",
+  "food",
+  "dietary",
+  "without",
+  "if",
+  "is",
+  "am",
+  "are",
+  "i",
+  "me",
+  "it",
+  "this",
+  "that",
+  "hai",
+  "hain",
+  "ko",
+  "se",
+]);
+
+const CANNOT_EAT_IGNORED_TERMS = new Set([
+  "spicy",
+  "spice",
+  "chili",
+  "chilli",
+  "hot",
+  "mild",
+  "sweet",
+  "oily",
+  "heavy",
+  "junk",
+  "meat",
+  "nonveg",
+  "non veg",
+  "non-veg",
+  "fast",
+  "much",
+  "more",
+  "anything",
+  "everything",
+  "outside",
+  "late",
+  "cold",
+]);
+
+const CLAUSE_COMMA_REGEX =
+  /,\s*(?:i\s+|we\s+|you\s+|they\s+|please\b|pls\b|no\s+|without\s+|avoid\s+|also\b|under\b|below\b|above\b|within\b|what\b|can\b|could\b|suggest\b|recommend\b|find\b|show\b|order\b|want\b|need\b)/i;
+
+function truncateDeclarationSegment(rawSegment: string): string {
+  const beforePunct = rawSegment.split(/[.;!?]/)[0] ?? rawSegment;
+  const commaClauseMatch = beforePunct.match(CLAUSE_COMMA_REGEX);
+  const beforeCommaClause =
+    commaClauseMatch && commaClauseMatch.index !== undefined
+      ? beforePunct.slice(0, commaClauseMatch.index)
+      : beforePunct;
+  const stopMatch = beforeCommaClause.match(DECLARATION_STOP_WORDS_REGEX);
+  const sliced =
+    stopMatch && stopMatch.index !== undefined
+      ? beforeCommaClause.slice(0, stopMatch.index)
+      : beforeCommaClause;
+  return sliced.trim();
+}
+
+function stripFillerWords(rawToken: string): string {
+  const words = rawToken.toLowerCase().trim().split(/\s+/).filter(Boolean);
+  let start = 0;
+  let end = words.length;
+  while (start < end && FILLER_EDGE_WORDS.has(words[start]!)) {
+    start += 1;
+  }
+  while (end > start && FILLER_EDGE_WORDS.has(words[end - 1]!)) {
+    end -= 1;
+  }
+  return words.slice(start, end).join(" ").trim();
+}
+
+function normalizeExtractedAllergenToken(raw: string): string {
+  const cleaned = raw.trim().toLowerCase().replace(/\s+/g, " ");
+  return ALLERGEN_ALIAS_MAP[cleaned] ?? cleaned;
+}
+
+/**
+ * Extracts both supported and unsupported allergens declared in natural language
+ * (English, Hindi, and Hinglish) while avoiding false positives on taste/spice terms.
+ */
+export function extractStatedAllergensFromText(userText: string): string[] {
+  const found: string[] = [];
+  const pushUnique = (token: string) => {
+    const normalized = normalizeExtractedAllergenToken(token);
+    if (!normalized || PURE_STOPWORDS.has(normalized)) {
+      return;
+    }
+    if (!found.includes(normalized)) {
+      found.push(normalized);
+    }
+  };
+
+  // Pass 1: Explicit allergy / intolerance / cannot-eat declarations (captures both tracked and untracked allergens like "rice")
+  const addDeclarationItems = (segment: string, isCannotEat: boolean) => {
+    const truncated = truncateDeclarationSegment(segment);
+    if (!truncated) return;
+    const parts = truncated.split(
+      /\s*(?:,|\/|&|\band\b|\bor\b|\baur\b|\bplus\b|\bas\s+well\s+as\b|\balso\b)\s*/i,
+    );
+    for (const part of parts) {
+      const stripped = stripFillerWords(part);
+      if (!stripped || PURE_STOPWORDS.has(stripped)) continue;
+      if (isCannotEat && CANNOT_EAT_IGNORED_TERMS.has(stripped)) continue;
+      // Ignore single-letter artifacts or runaway multi-word verb phrases (> 3 words)
+      const wordCount = stripped.split(/\s+/).length;
+      if (stripped.length < 2 || wordCount > 3) continue;
+      pushUnique(stripped);
+    }
+  };
+
+  const prefixDeclRegex =
+    /\b(allergic\s+to|allergy\s+to|intolerant\s+to|can't\s+eat|cannot\s+eat|cant\s+eat)\s+([a-z][a-z\s,&/-]{1,80})/gi;
+  for (const match of userText.matchAll(prefixDeclRegex)) {
+    const trigger = (match[1] ?? "").toLowerCase();
+    const isCannotEat = trigger.includes("eat");
+    if (match[2]) {
+      addDeclarationItems(match[2], isCannotEat);
+    }
+  }
+
+  const suffixDeclRegex = /\b([a-z][a-z\s,&/-]{1,60}?)\s+(?:allerg(?:y|ies)|intolerance)\b/gi;
+  for (const match of userText.matchAll(suffixDeclRegex)) {
+    let clause = (match[1] ?? "").trim();
+    if (!clause) continue;
+    // Strip leading intro phrases like "I have a severe" or "suffering from"
+    clause = clause.replace(
+      /^.*?\b(?:have|has|got|had|with|am|suffering\s+from|develop(?:ed)?)\s+/i,
+      "",
+    );
+    addDeclarationItems(clause, false);
+  }
+
+  const hinglishSuffixDeclRegex = /\b([a-z][a-z\s,&/-]{1,50}?)\s+se\s+allerg(?:y|ic)\b/gi;
+  for (const match of userText.matchAll(hinglishSuffixDeclRegex)) {
+    let clause = (match[1] ?? "").trim();
+    if (!clause) continue;
+    clause = clause.replace(/^.*?\b(?:mujhe|merko|mereko|hume|humko|am|have|got|with)\s+/i, "");
+    addDeclarationItems(clause, false);
+  }
+
+  // Pass 2: Explicit "-free" allergen labels (e.g., "gluten free", "dairy-free", "peanut-free")
+  const freeFormRegex =
+    /\b(gluten|dairy|lactose|milk|peanut|peanuts|tree[\s_-]?nuts?|nuts?|soy|soya|egg|eggs|shellfish|wheat|sesame|mustard|rice|chawal)[\s-]+free\b/gi;
+  for (const match of userText.matchAll(freeFormRegex)) {
+    if (match[1]) {
+      pushUnique(match[1]);
+    }
+  }
+
+  // Pass 3: General exclusion clauses (only matches known allergen lexicon using longest-first span matching)
+  const extractKnownExclusions = (segment: string) => {
+    const truncated = truncateDeclarationSegment(segment);
+    if (!truncated) return;
+    KNOWN_EXCLUSION_REGEX.lastIndex = 0;
+    for (const match of truncated.matchAll(KNOWN_EXCLUSION_REGEX)) {
+      if (match[1]) {
+        pushUnique(match[1]);
+      }
+    }
+  };
+
+  const exclusionPrefixRegex = /\b(?:no|without|avoid|bina)\s+([a-z][a-z\s,&/_-]{1,60})/gi;
+  for (const match of userText.matchAll(exclusionPrefixRegex)) {
+    if (match[1]) {
+      extractKnownExclusions(match[1]);
+    }
+  }
+
+  const exclusionSuffixRegex =
+    /\b([a-z][a-z\s,&/_-]{1,40}?)\s+(?:nahi|nahin|mat)\s+(?:hone\s+chahiye|chahiye|daalna|dalna|rakhna)\b/gi;
+  for (const match of userText.matchAll(exclusionSuffixRegex)) {
+    if (match[1]) {
+      extractKnownExclusions(match[1]);
+    }
+  }
+
+  return found;
+}
+
 export function updateConstraintsFromUserText(
   previous: ActiveConstraints,
   userText: string,
@@ -189,71 +507,10 @@ export function updateConstraintsFromUserText(
     next.spiceLevelMin = 3;
   }
 
-  const allergenAliasMap: Record<string, string> = {
-    moongfali: "peanut",
-    mungfali: "peanut",
-    badam: "tree_nut",
-    kaju: "tree_nut",
-    doodh: "dairy",
-    paneer: "dairy",
-    anda: "egg",
-    ande: "egg",
-    jhinga: "shellfish",
-    gehun: "gluten",
-    maida: "gluten",
-  };
-  const commonAllergenTokens = [
-    "peanut",
-    "peanuts",
-    "dairy",
-    "milk",
-    "gluten",
-    "wheat",
-    "soy",
-    "soya",
-    "egg",
-    "eggs",
-    "tree_nut",
-    "tree nut",
-    "tree nuts",
-    "nuts",
-    "shellfish",
-    "shrimp",
-    "prawns",
-    "sesame",
-    "mustard",
-    ...Object.keys(allergenAliasMap),
-  ];
-
-  const extractAllergensFromSegment = (segment: string) => {
-    const candidate = segment
-      .trim()
-      .toLowerCase()
-      .replace(/\b(?:please|dishes|food|items|bhai)\b/g, "")
-      .trim();
-    for (const token of commonAllergenTokens) {
-      const escaped = token.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-      if (new RegExp(`\\b${escaped}\\b`, "i").test(candidate)) {
-        const normalizedToken = allergenAliasMap[token] ?? token;
-        if (!next.statedAllergens.includes(normalizedToken)) {
-          next.statedAllergens.push(normalizedToken);
-        }
-      }
+  for (const allergen of extractStatedAllergensFromText(userText)) {
+    if (!next.statedAllergens.includes(allergen)) {
+      next.statedAllergens.push(allergen);
     }
-  };
-
-  const prefixAllergyMatch = userText.match(
-    /(?:allergic to|allergy to|no|without|avoid|bina)\s+([a-z][a-z\s_-]{1,30})(?:[.,;]|$)/i,
-  );
-  if (prefixAllergyMatch?.[1]) {
-    extractAllergensFromSegment(prefixAllergyMatch[1]);
-  }
-
-  const suffixAllergyMatch = userText.match(
-    /([a-z][a-z\s_-]{1,30}?)\s+(?:nahi|nahin|mat)\s+(?:hone\s+chahiye|chahiye|daalna|dalna|rakhna)\b/i,
-  );
-  if (suffixAllergyMatch?.[1]) {
-    extractAllergensFromSegment(suffixAllergyMatch[1]);
   }
 
   return next;

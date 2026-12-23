@@ -47,7 +47,30 @@ import {
   viewCartToolSchema,
 } from "@/mcp/schemas";
 import { getAuthenticatedProfile, type AuthenticatedContext } from "@/services/auth";
+import { normalizeAllergenList, SUPPORTED_ALLERGENS } from "@/services/guardrails";
 import { getUserOrderPreferences } from "@/services/preferences";
+
+const PURE_UTILITY_COMMAND_REGEX =
+  /^\s*(?:track|cancel|order\s+status|where\s+is\s+my\s+order|clear(?:\s+my)?\s+cart|empty(?:\s+my)?\s+cart|view(?:\s+my)?\s+cart|show(?:\s+my)?\s+cart)\b/i;
+
+function buildUnsupportedAllergenRefusal(
+  unsupportedAllergens: string[],
+  supportedAllergens: string[],
+): string {
+  const unsupportedLabel = unsupportedAllergens.join(", ");
+  const trackedList = SUPPORTED_ALLERGENS.join(", ");
+  const supportedNote =
+    supportedAllergens.length > 0
+      ? ` I can strictly enforce your tracked allergen(s) (${supportedAllergens.join(", ")}),`
+      : "";
+
+  return (
+    `I cannot safely recommend or order dishes for your declared allergy to **${unsupportedLabel}**.` +
+    `${supportedNote} Twiggy's menu catalogue only tracks and verifies these 7 allergen tags: ${trackedList}. ` +
+    `Because **${unsupportedLabel}** is not verified in dish metadata (and hidden ingredients or batters cannot be confirmed), I am failing safely rather than guessing or suggesting dishes that might contain it. ` +
+    `Please verify ingredients directly with the restaurant before ordering, or start a new chat if you want to search using only the 7 tracked allergen filters.`
+  );
+}
 
 export const DEFAULT_MAX_AGENT_STEPS = 8;
 export const DEFAULT_AGENT_MAX_RETRIES = 1;
@@ -289,9 +312,18 @@ export async function runGenieChat(options: RunGenieChatOptions): Promise<RunGen
             };
           }
 
+          const mergedPlaceAllergens = Array.from(
+            new Set([
+              ...mutablePayload.activeConstraints.statedAllergens,
+              ...(Array.isArray(args.stated_allergens)
+                ? args.stated_allergens.filter((x): x is string => typeof x === "string")
+                : []),
+            ]),
+          );
           const placeArgs: Record<string, unknown> = {
             ...args,
             confirmation_id: mutablePayload.pendingPreview!.confirmationId,
+            ...(mergedPlaceAllergens.length > 0 ? { stated_allergens: mergedPlaceAllergens } : {}),
             ...(gate.confirmHighValue ? { confirm_high_value: true } : {}),
             ...(gate.confirmDefaultBudgetExceeded ? { confirm_default_budget_exceeded: true } : {}),
           };
@@ -497,6 +529,63 @@ export async function runGenieChat(options: RunGenieChatOptions): Promise<RunGen
           writer.write({ type: "start", messageId });
           writer.write({ type: "text-start", id: textId });
           writer.write({ type: "text-delta", id: textId, delta: OFF_TOPIC_REFUSAL_TEXT });
+          writer.write({ type: "text-end", id: textId });
+          writer.write({ type: "finish" });
+          logRedactedObservability(observability);
+          writer.write({ type: "data-observability", data: observability });
+          resolveObs(observability);
+          return;
+        }
+
+        const allergenCheck = normalizeAllergenList([
+          ...profile.allergens,
+          ...mutablePayload.activeConstraints.statedAllergens,
+        ]);
+        if (allergenCheck.unsupported.length > 0 && !PURE_UTILITY_COMMAND_REGEX.test(userText)) {
+          if (
+            currentState === "AWAITING_CONFIRMATION" ||
+            currentState === "AWAITING_HIGH_VALUE_ACKNOWLEDGEMENT"
+          ) {
+            mutablePayload.pendingPreview = null;
+            currentState =
+              mutablePayload.cartRevision.totalQuantity > 0 ? "CART_READY" : "DISCOVERY";
+          }
+
+          const refusalText = buildUnsupportedAllergenRefusal(
+            allergenCheck.unsupported,
+            allergenCheck.canonical,
+          );
+          const messageId = crypto.randomUUID();
+          const textId = crypto.randomUUID();
+          const observability: AgentObservabilityRecord = {
+            requestId,
+            conversationId: loadedSession.id,
+            provider: resolvedModel.provider,
+            model: resolvedModel.modelId,
+            stateBefore: stateBeforeTurn,
+            stateAfter: currentState,
+            latencyMs: Date.now() - startedAtMs,
+            usage: { inputTokens: 0, outputTokens: 0, totalTokens: 0 },
+            estimatedCostUsd: 0,
+            toolTraces: [],
+            status: "completed",
+          };
+
+          await saveConversationTurn({
+            sessionId: loadedSession.id,
+            userId: options.auth.userId,
+            userText,
+            assistantText: refusalText,
+            state: currentState,
+            payload: mutablePayload,
+            observability,
+            db: options.db,
+            now: getNow(),
+          });
+
+          writer.write({ type: "start", messageId });
+          writer.write({ type: "text-start", id: textId });
+          writer.write({ type: "text-delta", id: textId, delta: refusalText });
           writer.write({ type: "text-end", id: textId });
           writer.write({ type: "finish" });
           logRedactedObservability(observability);

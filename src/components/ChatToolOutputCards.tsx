@@ -134,32 +134,36 @@ export function ChatRecommendationCards({
               </div>
               <span className="font-mono text-[10px] text-[#78716C]">{rest.restaurant_id}</span>
             </div>
-            {Array.isArray(rest.matching_dishes) && rest.matching_dishes.length > 0 && (
-              <div className="mt-2 space-y-1.5">
-                {rest.matching_dishes.slice(0, 2).map((dish) => (
-                  <div
-                    key={dish.dish_id}
-                    className="flex items-center justify-between gap-2 rounded-lg border border-[#E6DCCB] bg-white px-2.5 py-1.5"
-                  >
-                    <div className="min-w-0">
-                      <div className="truncate font-semibold text-[#292524]">{dish.name}</div>
-                      <div className="text-[10px] text-[#57534E]">
-                        {dish.jain_friendly ? "Jain" : dish.veg_type} · ₹{dish.price_inr}
-                        {dish.allergens.length > 0 ? ` · ${dish.allergens.join(", ")}` : ""}
+            {Array.isArray(rest.matching_dishes) &&
+              rest.matching_dishes.filter((d) => d.safe_for_user).length > 0 && (
+                <div className="mt-2 space-y-1.5">
+                  {rest.matching_dishes
+                    .filter((d) => d.safe_for_user)
+                    .slice(0, 2)
+                    .map((dish) => (
+                      <div
+                        key={dish.dish_id}
+                        className="flex items-center justify-between gap-2 rounded-lg border border-[#E6DCCB] bg-white px-2.5 py-1.5"
+                      >
+                        <div className="min-w-0">
+                          <div className="truncate font-semibold text-[#292524]">{dish.name}</div>
+                          <div className="text-[10px] text-[#57534E]">
+                            {dish.jain_friendly ? "Jain" : dish.veg_type} · ₹{dish.price_inr}
+                            {dish.allergens.length > 0 ? ` · ${dish.allergens.join(", ")}` : ""}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={!rest.is_open || !dish.safe_for_user}
+                          onClick={() => onAddDish(dish.dish_id)}
+                          className="shrink-0 rounded-md bg-[#EA580C] px-2 py-1 text-[11px] font-semibold text-white hover:bg-[#C2410C] disabled:opacity-40"
+                        >
+                          + Add
+                        </button>
                       </div>
-                    </div>
-                    <button
-                      type="button"
-                      disabled={!rest.is_open || !dish.safe_for_user}
-                      onClick={() => onAddDish(dish.dish_id)}
-                      className="shrink-0 rounded-md bg-[#EA580C] px-2 py-1 text-[11px] font-semibold text-white hover:bg-[#C2410C] disabled:opacity-40"
-                    >
-                      + Add
-                    </button>
-                  </div>
-                ))}
-              </div>
-            )}
+                    ))}
+                </div>
+              )}
           </div>
         ))}
       </div>

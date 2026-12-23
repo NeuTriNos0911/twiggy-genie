@@ -9,10 +9,12 @@ import {
   classifyUserConfirmationIntent,
   conversationStatePayloadSchema,
   evaluatePlaceOrderGate,
+  extractStatedAllergensFromText,
   reconcileStateOnTurnStart,
   updateConstraintsFromUserText,
 } from "@/agent/state";
 import { parseServerEnv } from "@/lib/env";
+import { normalizeAllergenList } from "@/services/guardrails";
 
 describe("Phase 4 Genie state machine, confirmation gate, provider & redaction", () => {
   it("classifies explicit affirmations vs refusals vs cart-editing requests", () => {
@@ -355,6 +357,47 @@ describe("Phase 4 Genie state machine, confirmation gate, provider & redaction",
       "explain quantum physics",
     ]) {
       expect(assessDomainScope(offTopic).inScope).toBe(false);
+    }
+  });
+
+  it("extracts mid-sentence, multi-item, Hinglish, and unsupported allergens without false positives", () => {
+    const midSentence = updateConstraintsFromUserText(
+      { statedAllergens: [] },
+      "also i am allergic to rice and peanuts so suggest me food",
+    );
+    expect(midSentence.statedAllergens).toEqual(["rice", "peanuts"]);
+    expect(midSentence.statedAllergens).not.toContain("nuts");
+
+    const noSpiceAndAllergy = updateConstraintsFromUserText(
+      { statedAllergens: [] },
+      "no spice, also allergic to rice and peanuts",
+    );
+    expect(noSpiceAndAllergy.statedAllergens).toEqual(["rice", "peanuts"]);
+
+    expect(extractStatedAllergensFromText("zero spice, no chili, vegetarian food")).toEqual([]);
+    expect(extractStatedAllergensFromText("I can't eat spicy food")).toEqual([]);
+    expect(extractStatedAllergensFromText("no, cancel that")).toEqual([]);
+
+    expect(
+      extractStatedAllergensFromText(
+        "I have a severe rice, sesame, and peanut allergy, what can I eat?",
+      ),
+    ).toEqual(["rice", "sesame", "peanut"]);
+
+    expect(extractStatedAllergensFromText("chawal se allergy hai")).toEqual(["rice"]);
+    expect(extractStatedAllergensFromText("a vegetarian dinner without dairy under 350")).toEqual([
+      "dairy",
+    ]);
+    expect(extractStatedAllergensFromText("jain food, gluten free")).toEqual(["gluten"]);
+
+    // Verify all 40 dataset intents produce zero unsupported allergens
+    const intents = JSON.parse(
+      fs.readFileSync(path.join(process.cwd(), "data", "twiggy_genie_v1", "intents.json"), "utf8"),
+    ) as Array<{ id: number; text: string }>;
+    for (const intent of intents) {
+      const extracted = updateConstraintsFromUserText({ statedAllergens: [] }, intent.text);
+      const norm = normalizeAllergenList(extracted.statedAllergens);
+      expect(norm.unsupported).toEqual([]);
     }
   });
 });

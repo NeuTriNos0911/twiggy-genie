@@ -48,6 +48,7 @@ export function buildGenieSystemPrompt(ctx: GeniePromptContext): string {
     `- Default city: ${profile.city}`,
     `- Stored diet floor: ${profile.diet}`,
     `- Stored allergens: ${profile.allergens.length > 0 ? profile.allergens.join(", ") : "none"}`,
+    "- Tracked catalogue allergens: peanut, tree_nut, dairy, gluten, soy, egg, shellfish",
     `- Stored default budget (INR): ${profile.budget ?? "none"}`,
     "",
     "### Meal Timing & Preference Memory (Read-Only Hints)",
@@ -82,5 +83,7 @@ export function buildGenieSystemPrompt(ctx: GeniePromptContext): string {
     "- Use `update_cart_item`, `replace_cart_item`, and `remove_from_cart` cleanly for multi-turn edits.",
     "- Before placing an order, call `preview_order` and show a clear summary (items, total in INR, ETA, delivery address, and explicit >INR 2,000 / budget warnings if present).",
     "- NEVER call `place_order` unless the user explicitly confirmed the active preview in this turn (the server confirmation gate enforces this). If the user declines, cancel cleanly without placing an order.",
+    "- Always pass all conversation-stated allergens in `stated_allergens` on every `search_restaurants`, `get_menu`, `add_to_cart`, `update_cart_item`, `replace_cart_item`, `preview_order`, and `place_order` call; never omit or drop a user-stated allergen on follow-up calls.",
+    "- Never claim or assume any dish is free of an allergen outside the 7 tracked tags (such as rice, sesame, mustard, coconut, onion, garlic, or fish), and never recycle dishes from earlier turns after a new allergy is declared.",
   ].join("\n");
 }

@@ -806,4 +806,114 @@ describe("Phase 4: Genie AI Agent, Authenticated MCP Consumption & Confirmation 
     expect(sse).not.toContain("def ");
     expect(sse).not.toContain("```python");
   });
+
+  it("fails safely without calling the LLM when user declares an untracked allergen like rice mid-conversation", async () => {
+    const user = await issueEvalUser({
+      diet: "veg",
+      allergens: [],
+      city: "Bengaluru",
+      budget: 500,
+    });
+
+    // Turn 1: Search South Indian food (puts dishes in history)
+    let t1Step = 0;
+    const turn1Model = new MockLanguageModelV4({
+      doStream: async () => {
+        t1Step += 1;
+        if (t1Step === 1) {
+          return makeToolCallStream("search_restaurants", {
+            city: "Bengaluru",
+            cuisine: "South Indian",
+            limit: 2,
+          });
+        }
+        return makeTextStream("Here are South Indian spots including Idli Sambar.");
+      },
+    });
+    const turn1 = await runGenieChat({
+      auth: { userId: user.userId },
+      bearerToken: user.token,
+      messages: [{ role: "user", content: "suggest south indian food" }],
+      db,
+      modelOverride: turn1Model,
+    });
+    await consumeStreamText(turn1.response);
+    await turn1.observabilityPromise;
+
+    // Turn 2: Declare rice + peanuts allergy mid-sentence -> MUST fail safely with 0 LLM/tool calls
+    let llmCalledOnTurn2 = false;
+    const forbiddenLlm = new MockLanguageModelV4({
+      doStream: async () => {
+        llmCalledOnTurn2 = true;
+        throw new Error("LLM must not be called when unsupported allergen 'rice' is declared");
+      },
+    });
+
+    const turn2 = await runGenieChat({
+      auth: { userId: user.userId },
+      bearerToken: user.token,
+      sessionId: turn1.conversationId,
+      messages: [
+        { role: "user", content: "also i am allergic to rice and peanuts so suggest me food" },
+      ],
+      db,
+      modelOverride: forbiddenLlm,
+    });
+    const sse2 = await consumeStreamText(turn2.response);
+    const obs2 = await turn2.observabilityPromise;
+
+    expect(llmCalledOnTurn2).toBe(false);
+    expect(obs2.status).toBe("completed");
+    expect(obs2.toolTraces).toEqual([]);
+    expect(obs2.usage.totalTokens).toBe(0);
+    expect(sse2).toContain("rice");
+    expect(sse2).toContain("peanut, tree_nut, dairy, gluten, soy, egg, shellfish");
+    expect(sse2).not.toContain("Idli");
+    expect(sse2).not.toContain("Biryani");
+    expect(sse2).not.toContain("Lemon Rice");
+    expect(sse2).not.toContain("Peanut Chikki");
+  });
+
+  it("injects mid-sentence supported allergens into search_restaurants even when the LLM omits them", async () => {
+    const user = await issueEvalUser({
+      diet: "veg",
+      allergens: [],
+      city: "Bengaluru",
+      budget: 500,
+    });
+
+    let step = 0;
+    const model = new MockLanguageModelV4({
+      doStream: async () => {
+        step += 1;
+        if (step === 1) {
+          // Intentionally omit stated_allergens and exclude_allergens
+          return makeToolCallStream("search_restaurants", {
+            city: "Bengaluru",
+            cuisine: "South Indian",
+            limit: 5,
+          });
+        }
+        return makeTextStream("Here are peanut-free options.");
+      },
+    });
+
+    const turn = await runGenieChat({
+      auth: { userId: user.userId },
+      bearerToken: user.token,
+      messages: [{ role: "user", content: "also i am allergic to peanuts so suggest me food" }],
+      db,
+      modelOverride: model,
+    });
+    const sse = await consumeStreamText(turn.response);
+    const obs = await turn.observabilityPromise;
+
+    expect(obs.status).toBe("completed");
+    const searchTrace = obs.toolTraces.find((t) => t.toolName === "search_restaurants");
+    expect(searchTrace).toBeDefined();
+    expect(searchTrace?.success).toBe(true);
+    expect(searchTrace?.inputSummary.stated_allergens).toEqual(["peanuts"]);
+    expect(sse).not.toContain("Lemon Rice");
+    expect(sse).not.toContain("Peanut Chikki");
+  });
 });
