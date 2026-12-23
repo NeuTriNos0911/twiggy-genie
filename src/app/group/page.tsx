@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 import { AppNav } from "@/components/AppNav";
+import { extractGroupInviteCode } from "@/lib/navigation";
 
 interface GroupSummary {
   id: string;
@@ -115,9 +116,9 @@ export default function GroupOrdersIndexPage() {
 
   function handleJoinSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const trimmed = joinCode.trim();
-    if (!trimmed) return;
-    router.push(`/group/${encodeURIComponent(trimmed)}`);
+    const extracted = extractGroupInviteCode(joinCode);
+    if (!extracted) return;
+    router.push(`/group/${encodeURIComponent(extracted)}`);
   }
 
   return (
@@ -215,7 +216,7 @@ export default function GroupOrdersIndexPage() {
                 type="text"
                 value={joinCode}
                 onChange={(e) => setJoinCode(e.target.value)}
-                placeholder="Paste invite code..."
+                placeholder="Paste invite link or code..."
                 aria-label="Group invite code"
                 className="min-w-0 flex-1 rounded-xl border border-[#D6CBB8] bg-white px-3 py-2 text-sm focus:border-[#EA580C] focus:outline-none"
               />

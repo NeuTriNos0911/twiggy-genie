@@ -103,7 +103,9 @@ function GroupOrderDetailContent() {
   const [group, setGroup] = useState<GroupDetail | null>(null);
   const [menu, setMenu] = useState<MenuDish[]>([]);
   const [needsJoin, setNeedsJoin] = useState(false);
+  const [joinClosedReason, setJoinClosedReason] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [preview, setPreview] = useState<GroupPreview | null>(null);
   const [highValueChecked, setHighValueChecked] = useState(false);
   const [budgetChecked, setBudgetChecked] = useState(false);
@@ -111,10 +113,12 @@ function GroupOrderDetailContent() {
   const [feedback, setFeedback] = useState<{ type: "ok" | "err"; text: string } | null>(null);
   const [copied, setCopied] = useState(false);
 
+  const loginRedirectUrl = `/login?next=${encodeURIComponent(`/group/${code}`)}`;
+
   const loadGroup = useCallback(async () => {
     const res = await fetch(`/api/groups/${encodeURIComponent(code)}`);
     if (res.status === 401) {
-      router.push("/login");
+      router.push(loginRedirectUrl);
       return;
     }
     if (res.status === 403) {
@@ -130,6 +134,7 @@ function GroupOrderDetailContent() {
     }
     const json = (await res.json()) as { group: GroupDetail };
     setNeedsJoin(false);
+    setJoinClosedReason(null);
     setGroup(json.group);
     setLoading(false);
 
@@ -140,7 +145,7 @@ function GroupOrderDetailContent() {
       const mJson = (await menuRes.json()) as { dishes: MenuDish[] };
       setMenu(mJson.dishes);
     }
-  }, [code, router]);
+  }, [code, loginRedirectUrl, router]);
 
   useEffect(() => {
     let active = true;
@@ -148,7 +153,7 @@ function GroupOrderDetailContent() {
       .then(async (res) => {
         if (!active) return;
         if (res.status === 401) {
-          router.push("/login");
+          router.push(loginRedirectUrl);
           return;
         }
         if (res.status === 403) {
@@ -165,6 +170,7 @@ function GroupOrderDetailContent() {
         const json = (await res.json()) as { group: GroupDetail };
         if (!active) return;
         setNeedsJoin(false);
+        setJoinClosedReason(null);
         setGroup(json.group);
 
         const menuRes = await fetch(
@@ -184,7 +190,50 @@ function GroupOrderDetailContent() {
     return () => {
       active = false;
     };
-  }, [code, router]);
+  }, [code, loginRedirectUrl, router]);
+
+  const groupStatus = group?.status;
+  const groupExpired = group?.isExpired ?? false;
+  const hasMenu = menu.length > 0;
+
+  useEffect(() => {
+    if (groupStatus !== "OPEN" || groupExpired || busy || preview !== null) {
+      return;
+    }
+    const interval = setInterval(() => {
+      if (typeof document !== "undefined" && document.visibilityState !== "visible") {
+        return;
+      }
+      void fetch(`/api/groups/${encodeURIComponent(code)}`)
+        .then(async (res) => {
+          if (!res.ok) return;
+          const json = (await res.json()) as { group: GroupDetail };
+          setGroup(json.group);
+          if (!hasMenu) {
+            const menuRes = await fetch(
+              `/api/restaurants/${encodeURIComponent(json.group.restaurant.id)}/menu`,
+            );
+            if (menuRes.ok) {
+              const mJson = (await menuRes.json()) as { dishes: MenuDish[] };
+              setMenu(mJson.dishes);
+            }
+          }
+        })
+        .catch(() => {
+          // Ignore transient background poll errors
+        });
+    }, 5000);
+    return () => clearInterval(interval);
+  }, [busy, code, groupExpired, groupStatus, hasMenu, preview]);
+
+  async function handleRefresh() {
+    setRefreshing(true);
+    try {
+      await loadGroup();
+    } finally {
+      setRefreshing(false);
+    }
+  }
 
   async function handleJoin() {
     setBusy(true);
@@ -193,9 +242,15 @@ function GroupOrderDetailContent() {
       const res = await fetch(`/api/groups/${encodeURIComponent(code)}/join`, { method: "POST" });
       const json = (await res.json()) as { group?: GroupDetail; error?: { message?: string } };
       if (!res.ok) {
-        setFeedback({ type: "err", text: json.error?.message ?? "Could not join group order." });
+        const message = json.error?.message ?? "Could not join group order.";
+        if (res.status === 409 || res.status === 410) {
+          setJoinClosedReason(message);
+        } else {
+          setFeedback({ type: "err", text: message });
+        }
         return;
       }
+      setJoinClosedReason(null);
       setNeedsJoin(false);
       await loadGroup();
     } finally {
@@ -402,23 +457,44 @@ function GroupOrderDetailContent() {
             Loading group order...
           </div>
         ) : needsJoin ? (
-          <div className="flex flex-col items-start gap-4 rounded-2xl border border-[#E6DCCB] bg-[#FFFDF9] p-6">
-            <h1 className="text-xl font-bold text-[#1C1917]">
-              You&apos;re invited to a group order
-            </h1>
-            <p className="text-sm text-[#57534E]">
-              Join to add your own items. Your stored dietary and allergen rules will be enforced on
-              every dish you add.
-            </p>
-            <button
-              type="button"
-              disabled={busy}
-              onClick={handleJoin}
-              className="rounded-xl bg-[#EA580C] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#C2410C] disabled:opacity-50"
-            >
-              {busy ? "Joining..." : "Join Group Order"}
-            </button>
-          </div>
+          joinClosedReason ? (
+            <div className="flex flex-col items-start gap-4 rounded-2xl border border-amber-200 bg-[#FFFDF9] p-6">
+              <span className="rounded-full bg-amber-100 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-amber-900">
+                Invite Closed
+              </span>
+              <h1 className="text-xl font-bold text-[#1C1917]">
+                This group invite is no longer open
+              </h1>
+              <p className="text-sm text-[#57534E]">
+                {joinClosedReason} Ask the host to create a fresh open group order and share the
+                link before placing it.
+              </p>
+              <Link
+                href="/group"
+                className="rounded-xl bg-[#EA580C] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#C2410C]"
+              >
+                Start a New Group Order
+              </Link>
+            </div>
+          ) : (
+            <div className="flex flex-col items-start gap-4 rounded-2xl border border-[#E6DCCB] bg-[#FFFDF9] p-6">
+              <h1 className="text-xl font-bold text-[#1C1917]">
+                You&apos;re invited to a group order
+              </h1>
+              <p className="text-sm text-[#57534E]">
+                Join to add your own items. Your stored dietary and allergen rules will be enforced
+                on every dish you add.
+              </p>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={handleJoin}
+                className="rounded-xl bg-[#EA580C] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#C2410C] disabled:opacity-50"
+              >
+                {busy ? "Joining..." : "Join Group Order"}
+              </button>
+            </div>
+          )
         ) : !group ? (
           <div className="rounded-2xl border border-red-200 bg-red-50 p-6 text-sm text-red-800">
             Group order could not be loaded.
@@ -434,14 +510,39 @@ function GroupOrderDetailContent() {
                       {group.restaurant.name} · {group.restaurant.city} ({group.restaurant.cuisine})
                       · Expires {new Date(group.expiresAt).toLocaleString()}
                     </p>
+                    {group.status === "OPEN" && !group.isExpired && (
+                      <p className="mt-1 text-[11px] text-[#78716C]">
+                        Share this invite link with friends before previewing and placing — once
+                        placed, the link closes.
+                      </p>
+                    )}
                   </div>
-                  <button
-                    type="button"
-                    onClick={handleCopyInviteLink}
-                    className="rounded-xl border border-[#D6CBB8] bg-white px-3 py-1.5 text-xs font-semibold text-[#1C1917] hover:bg-[#F5EFE3]"
-                  >
-                    {copied ? "Copied!" : "Copy Invite Link"}
-                  </button>
+                  {group.status === "OPEN" && !group.isExpired ? (
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={refreshing}
+                        onClick={handleRefresh}
+                        className="rounded-xl border border-[#D6CBB8] bg-white px-3 py-1.5 text-xs font-semibold text-[#57534E] hover:bg-[#F5EFE3] disabled:opacity-50"
+                      >
+                        {refreshing ? "Refreshing..." : "Refresh"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleCopyInviteLink}
+                        className="rounded-xl border border-[#D6CBB8] bg-white px-3 py-1.5 text-xs font-semibold text-[#1C1917] hover:bg-[#F5EFE3]"
+                      >
+                        {copied ? "Copied!" : "Copy Invite Link"}
+                      </button>
+                    </div>
+                  ) : (
+                    <span
+                      data-testid="group-invite-closed-pill"
+                      className="rounded-full bg-[#F5EFE3] px-3 py-1 font-mono text-[11px] font-semibold text-[#78716C]"
+                    >
+                      Invite closed ({group.status})
+                    </span>
+                  )}
                 </div>
 
                 {group.placedOrderId && (

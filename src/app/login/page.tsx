@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState, type FormEvent } from "react";
 import { AppNav } from "@/components/AppNav";
 import { GoogleSignInButton } from "@/components/GoogleSignInButton";
+import { sanitizeNextPath } from "@/lib/navigation";
 
 const OAUTH_ERROR_MESSAGES: Record<string, string> = {
   google_sso_not_configured:
@@ -18,6 +19,10 @@ const OAUTH_ERROR_MESSAGES: Record<string, string> = {
 function LoginContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const nextPath = sanitizeNextPath(searchParams.get("next"));
+  const signupHref =
+    nextPath !== "/chat" ? `/signup?next=${encodeURIComponent(nextPath)}` : "/signup";
+  const isGroupInvite = nextPath.startsWith("/group/");
   const oauthErrorCode = searchParams.get("error");
   const oauthErrorMessage = oauthErrorCode
     ? (OAUTH_ERROR_MESSAGES[oauthErrorCode] ?? "Authentication failed. Please try again.")
@@ -44,7 +49,7 @@ function LoginContent() {
         setError(data.error?.message ?? "Invalid email or password.");
         return;
       }
-      router.push("/chat");
+      router.push(nextPath);
       router.refresh();
     } catch {
       setError("Network error while signing in.");
@@ -69,8 +74,14 @@ function LoginContent() {
           </p>
         </div>
 
+        {isGroupInvite && (
+          <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs font-medium text-amber-900">
+            Sign in to open your invited group order.
+          </div>
+        )}
+
         <div className="flex flex-col gap-4 rounded-2xl border border-[#E6DCCB] bg-[#FFFDF9] p-6 shadow-xs">
-          <GoogleSignInButton nextPath="/chat" />
+          <GoogleSignInButton nextPath={nextPath} />
 
           <div className="flex items-center gap-3 text-xs text-[#78716C]">
             <span className="h-px flex-1 bg-[#E6DCCB]" />
@@ -126,7 +137,7 @@ function LoginContent() {
 
         <p className="text-center text-sm text-[#57534E]">
           New to Twiggy Genie?{" "}
-          <Link href="/signup" className="font-semibold text-[#EA580C] underline">
+          <Link href={signupHref} className="font-semibold text-[#EA580C] underline">
             Create an account
           </Link>
         </p>

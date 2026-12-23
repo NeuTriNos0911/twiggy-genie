@@ -1,6 +1,9 @@
 import crypto from "node:crypto";
 import { createRemoteJWKSet, jwtVerify } from "jose";
 import { requireAuthSecret } from "@/lib/env";
+import { sanitizeNextPath } from "@/lib/navigation";
+
+export { sanitizeNextPath };
 
 export const GOOGLE_OAUTH_COOKIE_NAME = "twiggy_google_oauth";
 const GOOGLE_AUTH_ENDPOINT = "https://accounts.google.com/o/oauth2/v2/auth";
@@ -36,13 +39,6 @@ export function getGoogleOAuthConfig(): GoogleOAuthConfig | null {
 
 export function isGoogleSsoConfigured(): boolean {
   return getGoogleOAuthConfig() !== null;
-}
-
-export function sanitizeNextPath(rawNext: string | null | undefined): string {
-  if (!rawNext || !rawNext.startsWith("/") || rawNext.startsWith("//") || rawNext.includes("\\")) {
-    return "/chat";
-  }
-  return rawNext;
 }
 
 export function generateOAuthState(): string {

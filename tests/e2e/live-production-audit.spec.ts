@@ -7,9 +7,11 @@ test.describe("Live Production Website & MCP Audit", () => {
   test.skip(!LIVE_ENABLED, "Set PLAYWRIGHT_LIVE_AUDIT=1 to run live website audit");
 
   test("clicks through every page, button, auth, profile, discover, cart, order, SSE, group & chat control in incognito", async ({
+    browser,
+    baseURL,
     page,
   }) => {
-    test.setTimeout(120_000);
+    test.setTimeout(180_000);
 
     const pageErrors: string[] = [];
     const server500s: string[] = [];
@@ -139,7 +141,7 @@ test.describe("Live Production Website & MCP Audit", () => {
     await page.goto("/orders");
     await expect(main.getByText("CANCELLED").first()).toBeVisible({ timeout: 10_000 });
 
-    // 7. Group order create -> add dish -> preview -> confirm & place -> trackable order
+    // 7. Two-user group order flow: host creates OPEN group -> unauth friend opens invite link -> ?next= preserved across /login -> /signup -> join -> host approves -> friend adds dish -> host previews & places -> invite closes
     await page.goto("/group");
     await expect(main.getByRole("heading", { name: "Group Orders", exact: true })).toBeVisible();
     const createGroupBtn = main.getByRole("button", { name: "Create Group Link" });
@@ -147,19 +149,94 @@ test.describe("Live Production Website & MCP Audit", () => {
     await createGroupBtn.click();
     await page.waitForURL("**/group/**", { timeout: 15_000 });
     await expect(main.getByRole("button", { name: "Copy Invite Link" })).toBeVisible();
+    const groupUrl = page.url();
+    const groupPath = new URL(groupUrl).pathname;
 
-    const groupAddBtn = main.getByRole("button", { name: "+ Add" }).first();
-    await expect(groupAddBtn).toBeVisible({ timeout: 15_000 });
-    await groupAddBtn.click();
-    await expect(main.getByRole("button", { name: "Preview Group Order" })).toBeVisible({
-      timeout: 10_000,
+    // Second isolated browser context simulating a friend with a different email
+    const friendContext = await browser.newContext({ baseURL });
+    const friendPage = await friendContext.newPage();
+    friendPage.on("pageerror", (err) => pageErrors.push(`friend: ${err.message}`));
+    friendPage.on("response", (res) => {
+      if (res.status() >= 500) {
+        server500s.push(`friend ${res.status()} ${res.url()}`);
+      }
     });
-    await main.getByRole("button", { name: "Preview Group Order" }).click();
-    const groupConfirmCard = main.getByTestId("group-confirmation-card");
-    await expect(groupConfirmCard).toBeVisible({ timeout: 15_000 });
-    await groupConfirmCard.getByRole("button", { name: /Confirm/ }).click();
-    await page.waitForURL("**/orders/**", { timeout: 15_000 });
-    await expect(main.getByTestId("tracked-order-status")).toHaveText("PLACED");
+    const friendMain = friendPage.locator("main:visible");
+    const friendEmail = `live-friend-${Date.now()}@example.com`;
+    try {
+      await friendPage.goto(groupUrl);
+      await friendPage.waitForURL(
+        (url) => url.pathname === "/login" && url.searchParams.get("next") === groupPath,
+        { timeout: 15_000 },
+      );
+      await expect(friendMain.getByText(/invited group order/i)).toBeVisible();
+      await friendMain.getByRole("link", { name: "Create an account" }).click();
+      await friendPage.waitForURL(
+        (url) => url.pathname === "/signup" && url.searchParams.get("next") === groupPath,
+        { timeout: 15_000 },
+      );
+      await friendMain.getByLabel("Name").fill("Group Friend");
+      await friendMain.getByLabel("Email").fill(friendEmail);
+      await friendMain.getByLabel(/Password/).fill(password);
+      await friendMain.getByRole("button", { name: "Create account" }).click();
+      await friendPage.waitForURL((url) => url.pathname === groupPath, { timeout: 15_000 });
+
+      await expect(friendMain.getByRole("button", { name: "Join Group Order" })).toBeVisible({
+        timeout: 15_000,
+      });
+      await friendMain.getByRole("button", { name: "Join Group Order" }).click();
+      await expect(friendMain.getByText(/Waiting for host approval/i)).toBeVisible({
+        timeout: 15_000,
+      });
+
+      // Host refreshes and approves friend
+      await main.getByRole("button", { name: "Refresh" }).click();
+      const approveBtn = main.getByRole("button", { name: "Approve" }).first();
+      await expect(approveBtn).toBeVisible({ timeout: 15_000 });
+      await approveBtn.click();
+      await expect(main.getByText(/Participant marked APPROVED/i)).toBeVisible({
+        timeout: 15_000,
+      });
+
+      // Friend refreshes and adds a dish
+      await friendMain.getByRole("button", { name: "Refresh" }).click();
+      const friendAddBtn = friendMain.getByRole("button", { name: "+ Add" }).first();
+      await expect(friendAddBtn).toBeVisible({ timeout: 15_000 });
+      await friendAddBtn.click();
+      await expect(friendMain.getByText(/Updated your share with dish/i)).toBeVisible({
+        timeout: 15_000,
+      });
+
+      // Host refreshes, previews, confirms & places the shared order
+      await main.getByRole("button", { name: "Refresh" }).click();
+      await expect(main.getByRole("button", { name: "Preview Group Order" })).toBeVisible({
+        timeout: 15_000,
+      });
+      await main.getByRole("button", { name: "Preview Group Order" }).click();
+      const groupConfirmCard = main.getByTestId("group-confirmation-card");
+      await expect(groupConfirmCard).toBeVisible({ timeout: 15_000 });
+      await groupConfirmCard.getByRole("button", { name: /Confirm/ }).click();
+      await page.waitForURL("**/orders/**", { timeout: 15_000 });
+      await expect(main.getByTestId("tracked-order-status")).toHaveText("PLACED");
+
+      // Once PLACED, Copy Invite Link must be hidden on the host's group page
+      await page.goto(groupUrl);
+      await expect(main.getByTestId("group-invite-closed-pill")).toContainText("PLACED", {
+        timeout: 15_000,
+      });
+      await expect(main.getByRole("button", { name: "Copy Invite Link" })).toHaveCount(0);
+
+      // Pasting full invite URL into /group Join input navigates straight to the group page
+      await friendPage.goto("/group");
+      await friendMain.getByLabel("Group invite code").fill(groupUrl);
+      await friendMain.getByRole("button", { name: "Open", exact: true }).click();
+      await friendPage.waitForURL((url) => url.pathname === groupPath, { timeout: 15_000 });
+      await expect(friendMain.getByTestId("group-invite-closed-pill")).toContainText("PLACED", {
+        timeout: 15_000,
+      });
+    } finally {
+      await friendContext.close();
+    }
 
     // 8. Chat workspace desktop + real browser Send message (DefaultChatTransport trigger/messageId) + mobile responsive drawers + meal-time + Your Usual + Voice controls
     await page.goto("/chat");

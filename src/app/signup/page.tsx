@@ -1,16 +1,21 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useState, type FormEvent } from "react";
 import { AppNav } from "@/components/AppNav";
 import { GoogleSignInButton } from "@/components/GoogleSignInButton";
+import { sanitizeNextPath } from "@/lib/navigation";
 
 const CITIES = ["Bengaluru", "Mumbai", "Delhi", "Hyderabad", "Chennai", "Pune"] as const;
 const DIETS = ["veg", "jain", "eggetarian", "nonveg"] as const;
 
-export default function SignupPage() {
+function SignupContent() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const nextPath = sanitizeNextPath(searchParams.get("next"));
+  const loginHref = nextPath !== "/chat" ? `/login?next=${encodeURIComponent(nextPath)}` : "/login";
+  const isGroupInvite = nextPath.startsWith("/group/");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -53,7 +58,7 @@ export default function SignupPage() {
         setError(data.error?.message ?? "Failed to register account.");
         return;
       }
-      router.push("/chat");
+      router.push(nextPath);
       router.refresh();
     } catch {
       setError("Network error while creating account.");
@@ -79,8 +84,14 @@ export default function SignupPage() {
           </p>
         </div>
 
+        {isGroupInvite && (
+          <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs font-medium text-amber-900">
+            Create an account to join your invited group order.
+          </div>
+        )}
+
         <div className="flex flex-col gap-4 rounded-2xl border border-[#E6DCCB] bg-[#FFFDF9] p-6 shadow-xs">
-          <GoogleSignInButton nextPath="/chat" />
+          <GoogleSignInButton nextPath={nextPath} />
           <div className="flex items-center gap-3 text-xs text-[#78716C]">
             <span className="h-px flex-1 bg-[#E6DCCB]" />
             <span>or register with email</span>
@@ -210,11 +221,25 @@ export default function SignupPage() {
 
         <p className="text-center text-sm text-[#57534E]">
           Already registered?{" "}
-          <Link href="/login" className="font-semibold text-[#EA580C] underline">
+          <Link href={loginHref} className="font-semibold text-[#EA580C] underline">
             Sign in
           </Link>
         </p>
       </main>
     </div>
+  );
+}
+
+export default function SignupPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-screen bg-[#FCF9F2]">
+          <div className="h-16 border-b border-[#E6DCCB] bg-[#FFFDF9]" />
+        </div>
+      }
+    >
+      <SignupContent />
+    </Suspense>
   );
 }
