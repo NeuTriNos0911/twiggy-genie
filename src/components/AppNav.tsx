@@ -19,7 +19,7 @@ const NAV_LINKS = [
 
 export function TwiggyBrandLogo() {
   return (
-    <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-[#EA580C] text-white shadow-xs">
+    <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-[#E8520E] text-white shadow-xs">
       <svg
         viewBox="0 0 24 24"
         fill="none"
@@ -49,15 +49,17 @@ export function AppNav({ authenticated = true, rightSlot }: AppNavProps) {
   }
 
   return (
-    <header className="sticky top-0 z-30 border-b border-[#E6DCCB] bg-[#FFFDF9]/95 backdrop-blur-xs">
+    <header className="sticky top-0 z-30 border-b border-[#E7DEC9] bg-[#FAF6EE]/90 backdrop-blur-md">
       <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-3 sm:px-6">
         <div className="flex items-center gap-6">
           <Link
             href="/"
-            className="flex items-center gap-2.5 rounded-lg focus:outline-2 focus:outline-offset-2 focus:outline-[#EA580C]"
+            className="flex items-center gap-2.5 rounded-lg focus:outline-2 focus:outline-offset-2 focus:outline-[#E8520E]"
           >
             <TwiggyBrandLogo />
-            <span className="text-base font-bold tracking-tight text-[#1C1917]">Twiggy Genie</span>
+            <span className="font-display text-lg font-semibold tracking-tight text-[#191614]">
+              Twiggy Genie
+            </span>
           </Link>
 
           <nav aria-label="Main navigation" className="hidden items-center gap-1 md:flex">
@@ -67,10 +69,10 @@ export function AppNav({ authenticated = true, rightSlot }: AppNavProps) {
                 <Link
                   key={item.href}
                   href={item.href}
-                  className={`rounded-lg px-3 py-1.5 text-sm font-medium transition focus:outline-2 focus:outline-offset-2 focus:outline-[#EA580C] ${
+                  className={`rounded-full px-3.5 py-1.5 text-sm font-medium transition focus:outline-2 focus:outline-offset-2 focus:outline-[#E8520E] ${
                     active
-                      ? "bg-[#EA580C] text-white"
-                      : "text-[#44403C] hover:bg-[#F5EFE3] hover:text-[#1C1917]"
+                      ? "bg-[#191614] text-white"
+                      : "text-[#4A433D] hover:bg-[#F4EDE0] hover:text-[#191614]"
                   }`}
                 >
                   {item.label}
@@ -86,7 +88,7 @@ export function AppNav({ authenticated = true, rightSlot }: AppNavProps) {
             <button
               type="button"
               onClick={handleSignOut}
-              className="hidden rounded-lg border border-[#D6CBB8] bg-white px-3 py-1.5 text-xs font-semibold text-[#292524] transition hover:bg-[#F5EFE3] focus:outline-2 focus:outline-offset-2 focus:outline-[#EA580C] md:inline-flex"
+              className="hidden rounded-full border border-[#D8CCB5] bg-white px-4 py-1.5 text-xs font-semibold text-[#191614] transition hover:bg-[#F4EDE0] focus:outline-2 focus:outline-offset-2 focus:outline-[#E8520E] md:inline-flex"
             >
               Sign out
             </button>
@@ -94,13 +96,13 @@ export function AppNav({ authenticated = true, rightSlot }: AppNavProps) {
             <div className="hidden items-center gap-2 md:flex">
               <Link
                 href="/login"
-                className="rounded-lg border border-[#D6CBB8] bg-white px-3 py-1.5 text-xs font-semibold text-[#292524] hover:bg-[#F5EFE3]"
+                className="rounded-full border border-[#D8CCB5] bg-white px-4 py-1.5 text-xs font-semibold text-[#191614] transition hover:bg-[#F4EDE0]"
               >
                 Sign in
               </Link>
               <Link
                 href="/signup"
-                className="rounded-lg bg-[#EA580C] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#C2410C]"
+                className="rounded-full bg-[#E8520E] px-4 py-1.5 text-xs font-semibold text-white transition hover:bg-[#C74108]"
               >
                 Sign up
               </Link>
@@ -112,7 +114,7 @@ export function AppNav({ authenticated = true, rightSlot }: AppNavProps) {
             aria-label="Toggle navigation menu"
             aria-expanded={menuOpen}
             onClick={() => setMenuOpen((prev) => !prev)}
-            className="inline-flex items-center rounded-lg border border-[#D6CBB8] bg-white p-2 text-[#1C1917] md:hidden"
+            className="inline-flex items-center rounded-full border border-[#D8CCB5] bg-white p-2 text-[#191614] md:hidden"
           >
             <svg
               viewBox="0 0 24 24"
@@ -130,7 +132,7 @@ export function AppNav({ authenticated = true, rightSlot }: AppNavProps) {
       {menuOpen && (
         <nav
           aria-label="Mobile navigation"
-          className="flex flex-col gap-1 border-t border-[#E6DCCB] bg-[#FFFDF9] px-4 py-3 md:hidden"
+          className="flex flex-col gap-1 border-t border-[#E7DEC9] bg-[#FAF6EE] px-4 py-3 md:hidden"
         >
           {NAV_LINKS.map((item) => {
             const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
@@ -139,8 +141,8 @@ export function AppNav({ authenticated = true, rightSlot }: AppNavProps) {
                 key={item.href}
                 href={item.href}
                 onClick={() => setMenuOpen(false)}
-                className={`rounded-lg px-3 py-2 text-sm font-medium ${
-                  active ? "bg-[#EA580C] text-white" : "text-[#292524] hover:bg-[#F5EFE3]"
+                className={`rounded-full px-3.5 py-2 text-sm font-medium ${
+                  active ? "bg-[#191614] text-white" : "text-[#4A433D] hover:bg-[#F4EDE0]"
                 }`}
               >
                 {item.label}
@@ -151,7 +153,7 @@ export function AppNav({ authenticated = true, rightSlot }: AppNavProps) {
             <button
               type="button"
               onClick={handleSignOut}
-              className="mt-1 rounded-lg border border-[#D6CBB8] px-3 py-2 text-left text-sm font-medium text-[#292524]"
+              className="mt-1 rounded-full border border-[#D8CCB5] bg-white px-3.5 py-2 text-left text-sm font-medium text-[#191614]"
             >
               Sign out
             </button>
@@ -159,13 +161,13 @@ export function AppNav({ authenticated = true, rightSlot }: AppNavProps) {
             <div className="mt-1 flex gap-2">
               <Link
                 href="/login"
-                className="flex-1 rounded-lg border border-[#D6CBB8] px-3 py-2 text-center text-sm font-medium"
+                className="flex-1 rounded-full border border-[#D8CCB5] bg-white px-3.5 py-2 text-center text-sm font-medium text-[#191614]"
               >
                 Sign in
               </Link>
               <Link
                 href="/signup"
-                className="flex-1 rounded-lg bg-[#EA580C] px-3 py-2 text-center text-sm font-medium text-white"
+                className="flex-1 rounded-full bg-[#E8520E] px-3.5 py-2 text-center text-sm font-medium text-white"
               >
                 Sign up
               </Link>

@@ -109,44 +109,46 @@ export default function ProfilePage() {
   }
 
   return (
-    <div className="flex min-h-full flex-col bg-[#FCF9F2]">
+    <div className="flex min-h-full flex-col bg-[#FAF6EE]">
       <AppNav authenticated />
       <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-6 px-4 py-10 sm:px-6">
-        <div className="border-b border-[#E6DCCB] pb-4">
-          <h1 className="text-2xl font-bold text-[#1C1917]">Profile &amp; Delivery Settings</h1>
-          <p className="mt-1 text-sm text-[#57534E]">
+        <div className="border-b border-[#E7DEC9] pb-4">
+          <h1 className="font-display text-3xl font-semibold tracking-tight text-[#191614]">
+            Profile &amp; Delivery Settings
+          </h1>
+          <p className="mt-1 text-sm text-[#5A534C]">
             Dietary restrictions, allergens, budget, and delivery location are strictly enforced
             across Genie, REST APIs, and /mcp.
           </p>
         </div>
 
         {loading ? (
-          <div className="rounded-2xl border border-[#E6DCCB] bg-[#FFFDF9] p-8 text-sm text-[#78716C]">
+          <div className="rounded-3xl border border-[#E7DEC9] bg-white p-8 text-sm text-[#5A534C]">
             Loading profile...
           </div>
         ) : (
           <form
             onSubmit={handleSave}
-            className="flex flex-col gap-4 rounded-2xl border border-[#E6DCCB] bg-[#FFFDF9] p-6 shadow-xs"
+            className="flex flex-col gap-4 rounded-3xl border border-[#E7DEC9] bg-white p-6 shadow-xs sm:p-8"
           >
-            <label className="flex flex-col gap-1.5 text-sm font-semibold text-[#292524]">
+            <label className="flex flex-col gap-1.5 text-sm font-semibold text-[#191614]">
               Name
               <input
                 type="text"
                 required
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                className="rounded-xl border border-[#D6CBB8] bg-white px-3.5 py-2 text-sm font-normal focus:border-[#EA580C] focus:outline-none"
+                className="rounded-xl border border-[#D8CCB5] bg-white px-3.5 py-2 text-sm font-normal focus:border-[#E8520E] focus:outline-none"
               />
             </label>
 
             <div className="grid gap-4 sm:grid-cols-2">
-              <label className="flex flex-col gap-1.5 text-sm font-semibold text-[#292524]">
+              <label className="flex flex-col gap-1.5 text-sm font-semibold text-[#191614]">
                 City
                 <select
                   value={city}
                   onChange={(e) => setCity(e.target.value)}
-                  className="rounded-xl border border-[#D6CBB8] bg-white px-3.5 py-2 text-sm font-normal focus:border-[#EA580C] focus:outline-none"
+                  className="rounded-xl border border-[#D8CCB5] bg-white px-3.5 py-2 text-sm font-normal focus:border-[#E8520E] focus:outline-none"
                 >
                   {CITIES.map((c) => (
                     <option key={c} value={c}>
@@ -155,12 +157,12 @@ export default function ProfilePage() {
                   ))}
                 </select>
               </label>
-              <label className="flex flex-col gap-1.5 text-sm font-semibold text-[#292524]">
+              <label className="flex flex-col gap-1.5 text-sm font-semibold text-[#191614]">
                 Dietary Preference
                 <select
                   value={diet}
                   onChange={(e) => setDiet(e.target.value)}
-                  className="rounded-xl border border-[#D6CBB8] bg-white px-3.5 py-2 text-sm font-normal focus:border-[#EA580C] focus:outline-none"
+                  className="rounded-xl border border-[#D8CCB5] bg-white px-3.5 py-2 text-sm font-normal focus:border-[#E8520E] focus:outline-none"
                 >
                   {DIETS.map((d) => (
                     <option key={d} value={d}>
@@ -171,57 +173,57 @@ export default function ProfilePage() {
               </label>
             </div>
 
-            <label className="flex flex-col gap-1.5 text-sm font-semibold text-[#292524]">
+            <label className="flex flex-col gap-1.5 text-sm font-semibold text-[#191614]">
               Delivery Address
               <input
                 type="text"
                 required
                 value={address}
                 onChange={(e) => setAddress(e.target.value)}
-                className="rounded-xl border border-[#D6CBB8] bg-white px-3.5 py-2 text-sm font-normal focus:border-[#EA580C] focus:outline-none"
+                className="rounded-xl border border-[#D8CCB5] bg-white px-3.5 py-2 text-sm font-normal focus:border-[#E8520E] focus:outline-none"
               />
             </label>
 
             <div className="grid gap-4 sm:grid-cols-2">
-              <label className="flex flex-col gap-1.5 text-sm font-semibold text-[#292524]">
+              <label className="flex flex-col gap-1.5 text-sm font-semibold text-[#191614]">
                 Latitude (optional)
                 <input
                   type="text"
                   value={lat}
                   onChange={(e) => setLat(e.target.value)}
-                  className="rounded-xl border border-[#D6CBB8] bg-white px-3.5 py-2 font-mono text-xs font-normal focus:border-[#EA580C] focus:outline-none"
+                  className="rounded-xl border border-[#D8CCB5] bg-white px-3.5 py-2 font-mono text-xs font-normal focus:border-[#E8520E] focus:outline-none"
                 />
               </label>
-              <label className="flex flex-col gap-1.5 text-sm font-semibold text-[#292524]">
+              <label className="flex flex-col gap-1.5 text-sm font-semibold text-[#191614]">
                 Longitude (optional)
                 <input
                   type="text"
                   value={lng}
                   onChange={(e) => setLng(e.target.value)}
-                  className="rounded-xl border border-[#D6CBB8] bg-white px-3.5 py-2 font-mono text-xs font-normal focus:border-[#EA580C] focus:outline-none"
+                  className="rounded-xl border border-[#D8CCB5] bg-white px-3.5 py-2 font-mono text-xs font-normal focus:border-[#E8520E] focus:outline-none"
                 />
               </label>
             </div>
 
             <div className="grid gap-4 sm:grid-cols-2">
-              <label className="flex flex-col gap-1.5 text-sm font-semibold text-[#292524]">
+              <label className="flex flex-col gap-1.5 text-sm font-semibold text-[#191614]">
                 Allergens (comma separated)
                 <input
                   type="text"
                   value={allergensText}
                   onChange={(e) => setAllergensText(e.target.value)}
                   placeholder="peanut, dairy"
-                  className="rounded-xl border border-[#D6CBB8] bg-white px-3.5 py-2 text-sm font-normal focus:border-[#EA580C] focus:outline-none"
+                  className="rounded-xl border border-[#D8CCB5] bg-white px-3.5 py-2 text-sm font-normal focus:border-[#E8520E] focus:outline-none"
                 />
               </label>
-              <label className="flex flex-col gap-1.5 text-sm font-semibold text-[#292524]">
+              <label className="flex flex-col gap-1.5 text-sm font-semibold text-[#191614]">
                 Default Budget (INR)
                 <input
                   type="number"
                   min={1}
                   value={budget}
                   onChange={(e) => setBudget(e.target.value)}
-                  className="rounded-xl border border-[#D6CBB8] bg-white px-3.5 py-2 text-sm font-normal focus:border-[#EA580C] focus:outline-none"
+                  className="rounded-xl border border-[#D8CCB5] bg-white px-3.5 py-2 text-sm font-normal focus:border-[#E8520E] focus:outline-none"
                 />
               </label>
             </div>
@@ -229,7 +231,7 @@ export default function ProfilePage() {
             {message && (
               <p
                 role="status"
-                className="rounded-xl border border-emerald-200 bg-[#ECFDF5] px-3.5 py-2.5 text-xs font-medium text-[#15803D]"
+                className="rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-medium text-[#157347]"
               >
                 {message}
               </p>
@@ -246,7 +248,7 @@ export default function ProfilePage() {
             <button
               type="submit"
               disabled={saving}
-              className="self-start rounded-xl bg-[#EA580C] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#C2410C] disabled:opacity-50"
+              className="self-start rounded-full bg-[#E8520E] px-6 py-2.5 text-sm font-semibold text-white transition hover:bg-[#C74108] disabled:opacity-50"
             >
               {saving ? "Saving..." : "Save Profile"}
             </button>

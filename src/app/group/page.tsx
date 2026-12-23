@@ -179,12 +179,14 @@ export default function GroupOrdersIndexPage() {
   }
 
   return (
-    <div className="flex min-h-full flex-col bg-[#FCF9F2]">
+    <div className="flex min-h-full flex-col bg-[#FAF6EE]">
       <AppNav authenticated />
       <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-6 px-4 py-8 sm:px-6">
         <div className="flex flex-col gap-1">
-          <h1 className="text-2xl font-bold text-[#1C1917]">Group Orders</h1>
-          <p className="text-sm text-[#57534E]">
+          <h1 className="font-display text-3xl font-semibold tracking-tight text-[#191614]">
+            Group Orders
+          </h1>
+          <p className="text-sm text-[#5A534C]">
             Step 1: Select any open restaurant across cities. Step 2: Share the expiring link so
             friends can add dishes under their own dietary and allergen guardrails. Only the host
             can confirm and place the order.
@@ -203,9 +205,11 @@ export default function GroupOrdersIndexPage() {
         <div className="grid gap-6 lg:grid-cols-[1fr_1fr]">
           <form
             onSubmit={handleCreate}
-            className="flex flex-col gap-4 rounded-2xl border border-[#E6DCCB] bg-[#FFFDF9] p-5 shadow-xs"
+            className="flex flex-col gap-4 rounded-3xl border border-[#E7DEC9] bg-white p-6 shadow-xs"
           >
-            <h2 className="text-base font-bold text-[#1C1917]">Start a Group Order</h2>
+            <h2 className="font-display text-xl font-semibold text-[#191614]">
+              Start a Group Order
+            </h2>
             <label className="flex flex-col gap-1 text-xs font-semibold text-[#44403C]">
               Group Title
               <input
@@ -310,14 +314,16 @@ export default function GroupOrdersIndexPage() {
             <button
               type="submit"
               disabled={creating || loadingRestaurants || filteredRestaurants.length === 0}
-              className="rounded-xl bg-[#EA580C] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#C2410C] disabled:opacity-50"
+              className="rounded-full bg-[#E8520E] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#C74108] disabled:opacity-50"
             >
               {creating ? "Creating..." : "Create Group Link"}
             </button>
           </form>
 
-          <div className="flex flex-col gap-4 rounded-2xl border border-[#E6DCCB] bg-[#FFFDF9] p-5 shadow-xs">
-            <h2 className="text-base font-bold text-[#1C1917]">Join with Invite Code</h2>
+          <div className="flex flex-col gap-4 rounded-3xl border border-[#E7DEC9] bg-white p-6 shadow-xs">
+            <h2 className="font-display text-xl font-semibold text-[#191614]">
+              Join with Invite Code
+            </h2>
             <form onSubmit={handleJoinSubmit} className="flex gap-2">
               <input
                 type="text"

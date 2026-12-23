@@ -1,29 +1,35 @@
 @import "tailwindcss";
 
 :root {
-  --background: #fcf9f2;
-  --foreground: #1c1917;
-  --surface: #fffdf9;
-  --surface-muted: #f5efe3;
-  --border-warm: #e6dccb;
-  --brand-orange: #ea580c;
-  --brand-orange-hover: #c2410c;
-  --brand-green: #15803d;
+  --canvas: #faf6ee;
+  --surface: #ffffff;
+  --surface-warm: #f4ede0;
+  --ink: #191614;
+  --ink-muted: #5a534c;
+  --ember: #e8520e;
+  --ember-hover: #c74108;
+  --leaf: #157347;
+  --hairline: #e7dec9;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-background: var(--canvas);
+  --color-foreground: var(--ink);
+  --font-display: var(--font-display);
+  --font-sans: var(--font-sans);
+  --font-mono: var(--font-mono);
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
+  background: var(--canvas);
+  color: var(--ink);
   font-family:
-    var(--font-geist-sans),
+    var(--font-sans),
     system-ui,
     -apple-system,
     sans-serif;
+}
+
+.font-display {
+  font-family: var(--font-display), Georgia, Cambria, "Times New Roman", serif;
 }

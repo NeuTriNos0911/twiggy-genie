@@ -92,6 +92,10 @@ export default function ChatPage() {
     const rafId = window.requestAnimationFrame(() => {
       const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "Asia/Kolkata";
       setMealContext(getMealTimeContext(new Date(), tz));
+      const initialPrompt = new URLSearchParams(window.location.search).get("prompt");
+      if (initialPrompt && initialPrompt.trim()) {
+        setInput(initialPrompt.trim());
+      }
     });
     return () => {
       window.cancelAnimationFrame(rafId);
@@ -464,7 +468,7 @@ export default function ChatPage() {
   );
 
   return (
-    <div className="flex min-h-full flex-col bg-[#FCF9F2]">
+    <div className="flex min-h-full flex-col bg-[#FAF6EE]">
       <AppNav
         authenticated
         rightSlot={
@@ -472,14 +476,14 @@ export default function ChatPage() {
             <button
               type="button"
               onClick={() => setMobileHistoryOpen(true)}
-              className="rounded-lg border border-[#D6CBB8] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#1C1917] xl:hidden"
+              className="rounded-full border border-[#D8CCB5] bg-white px-3 py-1.5 text-xs font-semibold text-[#191614] xl:hidden"
             >
               History
             </button>
             <button
               type="button"
               onClick={() => setMobileCartOpen(true)}
-              className="rounded-lg bg-[#EA580C] px-2.5 py-1.5 text-xs font-semibold text-white lg:hidden"
+              className="rounded-full bg-[#E8520E] px-3 py-1.5 text-xs font-semibold text-white lg:hidden"
             >
               Cart ({cart?.totalQuantity ?? 0})
             </button>
@@ -490,27 +494,29 @@ export default function ChatPage() {
       <main className="mx-auto grid w-full max-w-7xl flex-1 gap-5 px-4 py-6 sm:px-6 lg:grid-cols-[1fr_340px] xl:grid-cols-[240px_1fr_340px]">
         <aside
           aria-label="Conversation history"
-          className="hidden rounded-2xl border border-[#E6DCCB] bg-[#FFFDF9] p-4 xl:block"
+          className="hidden rounded-3xl border border-[#E7DEC9] bg-white p-4 xl:block"
         >
           {historyRailContent}
         </aside>
 
         <section
           aria-label="Genie chat workspace"
-          className="flex flex-col overflow-hidden rounded-2xl border border-[#E6DCCB] bg-[#FFFDF9] shadow-xs"
+          className="flex flex-col overflow-hidden rounded-3xl border border-[#E7DEC9] bg-white shadow-xs"
         >
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E6DCCB] bg-[#F5EFE3]/60 px-4 py-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E7DEC9] bg-[#F4EDE0]/60 px-4 py-3">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="text-sm font-bold text-[#1C1917]">Genie Assistant</span>
+              <span className="font-display text-base font-semibold text-[#191614]">
+                Genie Assistant
+              </span>
               <span
                 data-testid="conversation-state"
-                className="rounded-full border border-emerald-200 bg-[#ECFDF5] px-2.5 py-0.5 font-mono text-[11px] font-semibold text-[#15803D]"
+                className="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-[#157347]"
               >
                 {conversationState}
               </span>
             </div>
             {profile && (
-              <span className="font-mono text-[11px] text-[#57534E]">
+              <span className="font-mono text-[11px] text-[#5A534C]">
                 {profile.city} · {profile.diet}
                 {profile.allergens.length > 0 ? ` · no ${profile.allergens.join(",")}` : ""}
               </span>
@@ -520,29 +526,29 @@ export default function ChatPage() {
           {mealContext && (
             <div
               data-testid="meal-time-banner"
-              className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E6DCCB] bg-[#FFF8EE] px-4 py-1.5 text-[11px] text-[#57534E]"
+              className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E7DEC9] bg-[#FAF6EE] px-4 py-1.5 text-[11px] text-[#5A534C]"
             >
               <span>
-                <strong className="text-[#C2410C]">{mealContext.label}</strong> ·{" "}
+                <strong className="text-[#C74108]">{mealContext.label}</strong> ·{" "}
                 {mealContext.suggestionHint}
               </span>
-              <span className="font-mono text-[10px] text-[#78716C]">Local time</span>
+              <span className="font-mono text-[10px] text-[#5A534C]/80">Local time</span>
             </div>
           )}
 
           {activeOrder && (
             <div
               data-testid="chat-live-order-banner"
-              className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E6DCCB] bg-[#F5EFE3]/80 px-4 py-2 text-xs"
+              className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E7DEC9] bg-[#F4EDE0]/70 px-4 py-2 text-xs"
             >
-              <span className="font-medium text-[#1C1917]">
+              <span className="font-medium text-[#191614]">
                 Live Order · <strong>{activeOrder.restaurant.name}</strong> ·{" "}
-                <span className="font-mono font-bold text-[#15803D]">{activeOrder.status}</span> ·
+                <span className="font-mono font-bold text-[#157347]">{activeOrder.status}</span> ·
                 ETA {activeOrder.remainingMinutes ?? activeOrder.etaMinutes}m
               </span>
               <Link
                 href={`/orders/${activeOrder.orderId}`}
-                className="font-semibold text-[#EA580C] hover:underline"
+                className="font-semibold text-[#E8520E] hover:underline"
               >
                 Track Live →
               </Link>
@@ -554,12 +560,12 @@ export default function ChatPage() {
             style={{ minHeight: "440px" }}
           >
             {messages.length === 0 && (
-              <div className="space-y-4 rounded-2xl border border-dashed border-[#D6CBB8] bg-[#FCF9F2] p-5">
+              <div className="space-y-4 rounded-3xl border border-dashed border-[#D8CCB5] bg-[#FAF6EE] p-5">
                 <div>
-                  <h1 className="text-base font-bold text-[#1C1917]">
+                  <h1 className="font-display text-2xl font-semibold text-[#191614]">
                     What are you craving today?
                   </h1>
-                  <p className="mt-1 text-xs text-[#57534E]">
+                  <p className="mt-1 text-xs leading-5 text-[#5A534C]">
                     Genie searches restaurants via /mcp, checks your dietary and allergen limits,
                     edits quantities cleanly, and always asks before placing an order.
                   </p>
@@ -570,7 +576,7 @@ export default function ChatPage() {
                       key={prompt}
                       type="button"
                       onClick={() => submitPrompt(prompt)}
-                      className="rounded-xl border border-[#E6DCCB] bg-white px-3 py-2 text-left text-xs font-medium text-[#292524] transition hover:border-[#EA580C] hover:bg-orange-50/40"
+                      className="rounded-2xl border border-[#E7DEC9] bg-white px-3.5 py-2.5 text-left text-xs font-medium text-[#191614] transition hover:border-[#E8520E] hover:bg-orange-50/40"
                     >
                       “{prompt}”
                     </button>

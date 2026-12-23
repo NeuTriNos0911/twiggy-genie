@@ -539,15 +539,15 @@ function GroupOrderDetailContent() {
     (!preview.requiresDefaultBudgetConfirmation || budgetChecked);
 
   return (
-    <div className="flex min-h-full flex-col bg-[#FCF9F2]">
+    <div className="flex min-h-full flex-col bg-[#FAF6EE]">
       <AppNav authenticated />
       <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 px-4 py-8 sm:px-6">
         <div className="flex items-center justify-between gap-2">
-          <Link href="/group" className="text-xs font-semibold text-[#57534E] hover:underline">
+          <Link href="/group" className="text-xs font-semibold text-[#5A534C] hover:underline">
             ← All Group Orders
           </Link>
           {group && (
-            <span className="rounded-full bg-[#F5EFE3] px-2.5 py-0.5 font-mono text-[11px] font-semibold text-[#15803D]">
+            <span className="rounded-full bg-[#F4EDE0] px-3 py-0.5 font-mono text-[11px] font-semibold text-[#157347]">
               {group.status} · v{group.version}
             </span>
           )}
@@ -616,11 +616,13 @@ function GroupOrderDetailContent() {
         ) : (
           <div className="grid gap-6 lg:grid-cols-[1fr_360px]">
             <div className="flex flex-col gap-5">
-              <section className="rounded-2xl border border-[#E6DCCB] bg-[#FFFDF9] p-5 shadow-xs">
+              <section className="rounded-3xl border border-[#E7DEC9] bg-white p-6 shadow-xs">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
-                    <h1 className="text-2xl font-bold text-[#1C1917]">{group.title}</h1>
-                    <p className="text-xs text-[#57534E]">
+                    <h1 className="font-display text-3xl font-semibold tracking-tight text-[#191614]">
+                      {group.title}
+                    </h1>
+                    <p className="text-xs text-[#5A534C]">
                       {group.restaurant.name} · {group.restaurant.city} ({group.restaurant.cuisine})
                       · Expires {new Date(group.expiresAt).toLocaleString()}
                     </p>

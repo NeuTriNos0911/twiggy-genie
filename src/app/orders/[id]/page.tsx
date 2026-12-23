@@ -167,32 +167,34 @@ function TrackOrderContent() {
   }
 
   return (
-    <div className="flex min-h-full flex-col bg-[#FCF9F2]">
+    <div className="flex min-h-full flex-col bg-[#FAF6EE]">
       <AppNav authenticated />
       <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-6 px-4 py-10 sm:px-6">
         <div className="flex items-center justify-between gap-2">
-          <Link href="/orders" className="text-xs font-semibold text-[#57534E] hover:underline">
+          <Link href="/orders" className="text-xs font-semibold text-[#5A534C] hover:underline">
             ← Back to Orders
           </Link>
-          <span className="rounded-full bg-[#F5EFE3] px-2.5 py-0.5 font-mono text-[11px] text-[#57534E]">
+          <span className="rounded-full bg-[#F4EDE0] px-3 py-0.5 font-mono text-[11px] text-[#5A534C]">
             Live sync: {streamMode}
           </span>
         </div>
 
         {loading ? (
-          <div className="rounded-2xl border border-[#E6DCCB] bg-[#FFFDF9] p-8 text-sm text-[#78716C]">
+          <div className="rounded-3xl border border-[#E7DEC9] bg-white p-8 text-sm text-[#5A534C]">
             Loading order telemetry...
           </div>
         ) : !order ? (
-          <div className="rounded-2xl border border-red-200 bg-red-50 p-6 text-sm text-red-800">
+          <div className="rounded-3xl border border-red-200 bg-red-50 p-6 text-sm text-red-800">
             {error ?? "Order not found."}
           </div>
         ) : (
-          <div className="space-y-6 rounded-2xl border border-[#E6DCCB] bg-[#FFFDF9] p-6 shadow-xs">
-            <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#E6DCCB] pb-4">
+          <div className="space-y-6 rounded-3xl border border-[#E7DEC9] bg-white p-6 shadow-xs sm:p-8">
+            <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#E7DEC9] pb-4">
               <div>
-                <h1 className="text-2xl font-bold text-[#1C1917]">{order.restaurant.name}</h1>
-                <p className="mt-0.5 font-mono text-xs text-[#78716C]">
+                <h1 className="font-display text-3xl font-semibold text-[#191614]">
+                  {order.restaurant.name}
+                </h1>
+                <p className="mt-0.5 font-mono text-xs text-[#5A534C]">
                   Order {order.orderId} · {order.restaurant.city}
                 </p>
               </div>
@@ -203,13 +205,13 @@ function TrackOrderContent() {
                     order.status === "CANCELLED"
                       ? "bg-red-100 text-red-800"
                       : order.status === "DELIVERED"
-                        ? "bg-[#ECFDF5] text-[#15803D]"
-                        : "bg-orange-100 text-[#C2410C]"
+                        ? "bg-[#157347] text-white"
+                        : "bg-orange-100 text-[#C74108]"
                   }`}
                 >
                   {order.status}
                 </span>
-                <div className="mt-1 text-xs text-[#57534E]">
+                <div className="mt-1 text-xs text-[#5A534C]">
                   Remaining ETA: {order.remainingMinutes} min
                 </div>
               </div>
@@ -274,7 +276,7 @@ function TrackOrderContent() {
               <button
                 type="button"
                 onClick={fetchSnapshot}
-                className="rounded-xl border border-[#D6CBB8] bg-white px-4 py-2 text-xs font-semibold text-[#1C1917] hover:bg-[#F5EFE3]"
+                className="rounded-full border border-[#D8CCB5] bg-white px-5 py-2 text-xs font-semibold text-[#191614] hover:bg-[#F4EDE0]"
               >
                 Refresh Status
               </button>
@@ -283,7 +285,7 @@ function TrackOrderContent() {
                   type="button"
                   disabled={cancelling}
                   onClick={handleCancel}
-                  className="rounded-xl bg-red-600 px-4 py-2 text-xs font-semibold text-white hover:bg-red-700 disabled:opacity-50"
+                  className="rounded-full bg-red-600 px-5 py-2 text-xs font-semibold text-white hover:bg-red-700 disabled:opacity-50"
                 >
                   {cancelling ? "Cancelling..." : "Cancel Order"}
                 </button>
@@ -300,10 +302,10 @@ export default function TrackOrderPage() {
   return (
     <Suspense
       fallback={
-        <div className="min-h-screen bg-[#FCF9F2] text-[#1C1917]">
-          <div className="h-16 border-b border-[#E6DCCB] bg-[#FCF9F2]/95" />
+        <div className="min-h-screen bg-[#FAF6EE] text-[#191614]">
+          <div className="h-16 border-b border-[#E7DEC9] bg-[#FAF6EE]" />
           <main className="mx-auto max-w-4xl px-4 py-8">
-            <div className="rounded-2xl border border-[#E6DCCB] bg-white p-8 text-sm text-[#57534E]">
+            <div className="rounded-3xl border border-[#E7DEC9] bg-white p-8 text-sm text-[#5A534C]">
               Loading live order timeline…
             </div>
           </main>
