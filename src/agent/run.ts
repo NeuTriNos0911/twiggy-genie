@@ -50,7 +50,7 @@ import { getUserOrderPreferences } from "@/services/preferences";
 
 export const DEFAULT_MAX_AGENT_STEPS = 8;
 export const DEFAULT_AGENT_MAX_RETRIES = 1;
-export const DEFAULT_AGENT_TIMEOUT_MS = 30_000;
+export const DEFAULT_AGENT_TIMEOUT_MS = 90_000;
 
 const CART_MUTATION_TOOLS = new Set([
   "add_to_cart",
