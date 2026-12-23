@@ -197,4 +197,40 @@ describe("Phase 5: M6 Adversarial /mcp Suite & Reproducible Eval Harness", () =>
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
   });
+
+  it("marks inline 429 stream errors as failed RATE_LIMIT instead of completed empty responses", async () => {
+    const { runGenieChat } = await import("@/agent/run");
+    const { createEvalUserToken } = await import("@/services/auth");
+    const { verifyAccessToken } = await import("@/lib/jwt");
+    const { token } = await createEvalUserToken(
+      { diet: "veg", allergens: [], city: "Bengaluru", budget: 500 },
+      { db },
+    );
+    const claims = await verifyAccessToken(token);
+
+    const rateLimitedModel = new MockLanguageModelV4({
+      doStream: async () => ({
+        stream: simulateReadableStream({
+          chunks: [
+            {
+              type: "error",
+              error: new Error("AI_APICallError: 429 RESOURCE_EXHAUSTED quota exceeded"),
+            },
+          ],
+        }),
+      }),
+    });
+
+    const turn = await runGenieChat({
+      auth: { userId: claims.userId },
+      bearerToken: token,
+      messages: [{ role: "user", content: "Find Chinese food" }],
+      db,
+      modelOverride: rateLimitedModel,
+    });
+    await turn.response.text();
+    const obs = await turn.observabilityPromise;
+    expect(obs.status).toBe("failed");
+    expect(obs.errorCode).toBe("RATE_LIMIT");
+  });
 });

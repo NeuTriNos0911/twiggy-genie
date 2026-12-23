@@ -461,6 +461,7 @@ export async function runGenieChat(options: RunGenieChatOptions): Promise<RunGen
         },
       });
 
+      let capturedStreamError: unknown = null;
       try {
         const result = streamText({
           model: resolvedModel.model,
@@ -486,6 +487,7 @@ export async function runGenieChat(options: RunGenieChatOptions): Promise<RunGen
           timeout: options.timeoutMs ?? DEFAULT_AGENT_TIMEOUT_MS,
           abortSignal: options.abortSignal,
           onError({ error }) {
+            capturedStreamError = error;
             const safeMsg =
               error instanceof Error
                 ? redactSensitiveString(error.message)
@@ -497,6 +499,32 @@ export async function runGenieChat(options: RunGenieChatOptions): Promise<RunGen
         writer.merge(result.toUIMessageStream());
 
         const [assistantText, totalUsage] = await Promise.all([result.text, result.totalUsage]);
+        if (capturedStreamError !== null) {
+          const errMsg =
+            capturedStreamError instanceof Error
+              ? capturedStreamError.message
+              : String(capturedStreamError);
+          const errorCode = /\b429\b|rate.?limit|resource_exhausted|quota/i.test(errMsg)
+            ? "RATE_LIMIT"
+            : "LLM_STREAM_ERROR";
+          const failedObs: AgentObservabilityRecord = {
+            requestId,
+            conversationId: loadedSession.id,
+            provider: resolvedModel.provider,
+            model: resolvedModel.modelId,
+            stateBefore: stateBeforeTurn,
+            stateAfter: currentState,
+            latencyMs: Date.now() - startedAtMs,
+            usage: { inputTokens: 0, outputTokens: 0, totalTokens: 0 },
+            estimatedCostUsd: null,
+            toolTraces,
+            status: "failed",
+            errorCode,
+          };
+          logRedactedObservability(failedObs);
+          resolveObs(failedObs);
+          return;
+        }
         const inputTokens = totalUsage.inputTokens ?? 0;
         const outputTokens = totalUsage.outputTokens ?? 0;
         const totalTokens = totalUsage.totalTokens ?? inputTokens + outputTokens;
@@ -543,6 +571,13 @@ export async function runGenieChat(options: RunGenieChatOptions): Promise<RunGen
         });
         resolveObs(observability);
       } catch (err) {
+        const errMsg = err instanceof Error ? err.message : String(err);
+        const errorCode =
+          err instanceof AgentConfigError
+            ? err.code
+            : /\b429\b|rate.?limit|resource_exhausted|quota/i.test(errMsg)
+              ? "RATE_LIMIT"
+              : "LLM_STREAM_ERROR";
         const failedObs: AgentObservabilityRecord = {
           requestId,
           conversationId: loadedSession.id,
@@ -555,7 +590,7 @@ export async function runGenieChat(options: RunGenieChatOptions): Promise<RunGen
           estimatedCostUsd: null,
           toolTraces,
           status: "failed",
-          errorCode: err instanceof AgentConfigError ? err.code : "LLM_STREAM_ERROR",
+          errorCode,
         };
         logRedactedObservability(failedObs);
         resolveObs(failedObs);

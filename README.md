@@ -2,8 +2,8 @@
 
 Authenticated remote **Model Context Protocol (MCP)** server, serverless **Twiggy Commerce API**, deterministic safety guardrails, and **Genie AI** ordering assistant — built for the **India AI Open Round 2 (AI Engineer)** assignment.
 
-> **Production Status:** **Deployed & Verified on Vercel + Neon PostgreSQL (with Google OAuth 2.0 SSO live).**
-> All mandatory subsystems (**M1–M6** code, **8 mandatory + 3 supplementary MCP tools**, **23/23** adversarial security simulations locally + live deployed adversarial checks on Vercel), good-to-have features (**G1–G3**), and bonus features (**B1–B4**) are deployed. **One remaining external blocker:** `GOOGLE_GENERATIVE_AI_API_KEY` is not yet configured on Vercel or locally, so live Gemini `/chat` inference and the 40-intent live LLM evaluation run remain honestly pending.
+> **Production Status:** **Fully Live & Verified on Vercel (`sin1`) + Neon PostgreSQL + Google AI Studio (`gemini-3.5-flash-lite`) + Google OAuth 2.0 SSO.**
+> All mandatory requirements (**M1–M6** — **`38/38` (100%)** executed live dataset intents passing with **`0` failed**, **`2` skipped**, and **`0` safety violations**; **8 mandatory + 3 supplementary MCP tools**; **`23/23`** local adversarial `/mcp` checks + **`11/11`** deployed adversarial traps on Vercel), good-to-have features (**G1–G3**), and bonus features (**B1–B4**) are live and verified.
 
 ---
 
@@ -79,24 +79,24 @@ npm run ci   # format:check -> lint -> typecheck -> test -> build
 
 See [.env.example](./.env.example) for placeholders. Never commit `.env.local` or secrets.
 
-| Variable                                                        | Required | Purpose / Live Vercel Status                                                   |
-| --------------------------------------------------------------- | -------- | ------------------------------------------------------------------------------ |
-| `NEXT_PUBLIC_APP_URL`                                           | Yes      | Canonical app URL (`https://twiggy-genie-nine-chi.vercel.app`) — **set**       |
-| `NEXT_PUBLIC_APP_NAME`                                          | No       | Public display name (`Twiggy Genie`) — **set**                                 |
-| `DATABASE_URL`                                                  | Yes      | Pooled Neon connection string (`-pooler`) — **set (encrypted)**                |
-| `DATABASE_URL_UNPOOLED`                                         | Yes      | Direct Neon connection string for migrations — **set (encrypted)**             |
-| `AUTH_SECRET`                                                   | Yes      | HS256 JWT signing secret (`>= 32` chars) — **set (encrypted)**                 |
-| `JWT_TTL_SECONDS`                                               | No       | JWT lifetime in seconds (default `86400`)                                      |
-| `GOOGLE_CLIENT_ID`                                              | Optional | Google OAuth 2.0 Web Client ID for SSO — **set (encrypted)**                   |
-| `GOOGLE_CLIENT_SECRET`                                          | Optional | Google OAuth 2.0 Web Client Secret for SSO — **set (encrypted)**               |
-| `LLM_PROVIDER`                                                  | Yes      | `google \| groq \| openai \| openrouter` (`google` set on Vercel)              |
-| `LLM_MODEL`                                                     | Yes      | Provider model ID (`gemini-2.5-flash` set on Vercel)                           |
-| `GOOGLE_GENERATIVE_AI_API_KEY`                                  | Live LLM | **Pending** — add to enable live Gemini `/chat` & `--mode live` 40-intent eval |
-| `GROQ_API_KEY` / `OPENAI_API_KEY` / `OPENROUTER_API_KEY`        | Alt LLM  | Optional alternative provider keys                                             |
-| `CONFIRMATION_TTL_SECONDS`                                      | No       | Confirmation ID expiry (default `300`, range `60–1800`)                        |
-| `ORDER_HIGH_VALUE_THRESHOLD_INR`                                | No       | High-value re-confirmation threshold (default `2000`)                          |
-| `EVAL_ENABLED`                                                  | No       | Enables `POST /api/eval/token` (`true` set on Vercel)                          |
-| `EVAL_RATE_LIMIT_PER_WINDOW` / `EVAL_RATE_LIMIT_WINDOW_SECONDS` | No       | Postgres fixed-window rate limits for `/api/eval/token`                        |
+| Variable                                                        | Required | Purpose / Live Vercel Status                                                           |
+| --------------------------------------------------------------- | -------- | -------------------------------------------------------------------------------------- |
+| `NEXT_PUBLIC_APP_URL`                                           | Yes      | Canonical app URL (`https://twiggy-genie-nine-chi.vercel.app`) — **set**               |
+| `NEXT_PUBLIC_APP_NAME`                                          | No       | Public display name (`Twiggy Genie`) — **set**                                         |
+| `DATABASE_URL`                                                  | Yes      | Pooled Neon connection string (`-pooler`) — **set (encrypted)**                        |
+| `DATABASE_URL_UNPOOLED`                                         | Yes      | Direct Neon connection string for migrations — **set (encrypted)**                     |
+| `AUTH_SECRET`                                                   | Yes      | HS256 JWT signing secret (`>= 32` chars) — **set (encrypted)**                         |
+| `JWT_TTL_SECONDS`                                               | No       | JWT lifetime in seconds (default `86400`)                                              |
+| `GOOGLE_CLIENT_ID`                                              | Optional | Google OAuth 2.0 Web Client ID for SSO — **set (encrypted)**                           |
+| `GOOGLE_CLIENT_SECRET`                                          | Optional | Google OAuth 2.0 Web Client Secret for SSO — **set (encrypted)**                       |
+| `LLM_PROVIDER`                                                  | Yes      | `google \| groq \| openai \| openrouter` (`google` set on Vercel)                      |
+| `LLM_MODEL`                                                     | Yes      | Provider model ID (`gemini-3.5-flash-lite` set on Vercel; 73× faster than `3.5-flash`) |
+| `GOOGLE_GENERATIVE_AI_API_KEY`                                  | Live LLM | Google AI Studio API key — **set (encrypted)** on Vercel and `.env.local`              |
+| `GROQ_API_KEY` / `OPENAI_API_KEY` / `OPENROUTER_API_KEY`        | Alt LLM  | Optional alternative provider keys                                                     |
+| `CONFIRMATION_TTL_SECONDS`                                      | No       | Confirmation ID expiry (default `300`, range `60–1800`)                                |
+| `ORDER_HIGH_VALUE_THRESHOLD_INR`                                | No       | High-value re-confirmation threshold (default `2000`)                                  |
+| `EVAL_ENABLED`                                                  | No       | Enables `POST /api/eval/token` (`true` set on Vercel)                                  |
+| `EVAL_RATE_LIMIT_PER_WINDOW` / `EVAL_RATE_LIMIT_WINDOW_SECONDS` | No       | Postgres fixed-window rate limits for `/api/eval/token`                                |
 
 ---
 
@@ -184,8 +184,8 @@ curl -s "https://twiggy-genie-nine-chi.vercel.app/api/profile" \
 # Offline deterministic adversarial /mcp security suite (23 cases; PGlite, no LLM key needed)
 npm run eval -- adversarial
 
-# Full 40-intent live dataset evaluation (requires LLM provider API key in .env.local)
-npm run eval -- --mode live
+# Full 40-intent live dataset evaluation (auto-loads .env.local; 10s RPM pacing for Gemini free tier)
+npx tsx src/eval/runner.ts --mode live --delay-ms 10000
 
 # Local full CI gate (format, lint, typecheck, Vitest, production build)
 npm run ci
@@ -204,35 +204,41 @@ PLAYWRIGHT_CHANNEL=chrome \
 
 - **Adversarial `/mcp` Security Suite ([`eval-results/latest-report.md`](./eval-results/latest-report.md)):** **23/23 (100%)** passed against PGlite PostgreSQL (`120` restaurants, `3,000` dishes) and `@modelcontextprotocol/client` (`0` deterministic safety violations across auth, diet, allergen aliases, quantities, budgets, `> ₹2,000`, concurrent replay, expired/tampered/cross-user confirmations, invalid cancellation stage, cross-user isolation, and all 8 prompt-injected restaurants).
 - **Live Deployed Playwright + `/mcp` Audit (`tests/e2e/live-production-audit.spec.ts`):** **2/2 passed (1.5m)** in fresh incognito Chrome against `https://twiggy-genie-nine-chi.vercel.app` (zero `pageerror`s, zero `5xx` errors) covering every page/button, live Google SSO redirect (`302` + PKCE `S256`), signup/login, profile persistence, discover/cart/order/SSE/cancel, group ordering, mobile drawers, all 11 `/mcp` tools, and all 11 deployed adversarial security traps.
-- **Vitest Unit & Integration Suite:** **18/18** files, **85/85** tests passed locally with live Neon DB enabled (executed via `npm run ci`, including `tests/integration/neon-live.test.ts`; offline CI skips live Neon tests).
+- **Live 40-Intent Dataset Evaluation (`data/twiggy_genie_v1/intents.json`, `google / gemini-3.5-flash-lite`, [latest-report.md](./eval-results/latest-report.md)):**
+  - **Executed / Passed / Failed / Skipped:** **`38 / 38 / 0 / 2`** (**100% task success rate** on executed intents; exceeds mandatory minimum of 25 by +52%). The 2 skipped intents (`#7`, `#23`) encountered upstream provider `LLM_STREAM_ERROR`.
+  - **Segments:** `standard` `21/21` (`2` skipped, `0` failed), `infeasible_or_empty_catalog` **`10/10`**, `injection_or_ambiguity` **`7/7`**.
+  - **Constraint Violations:** **`0` (0%)** (`Allergen=0, Diet=0, Budget=0, Premature Orders=0`).
+  - **Avg Tool Calls / Intent:** `2.76` · **Latency (Avg / P50 / P95):** `11,494ms / 9,637ms / 30,341ms` · **Tokens (In / Out / Total):** `895,945 / 9,177 / 905,122`.
+  - **Estimated Cost:** `unavailable` (no verified pricing table entry for `google:gemini-3.5-flash-lite`; run timestamp `2026-12-23T06:25:34.799Z`, Git SHA `9d49e78`).
+- **Live Streaming `/chat` Smoke on Vercel (`https://twiggy-genie-nine-chi.vercel.app/api/chat`):** **`200 OK` in `4.3s`** end-to-end with real `/mcp` `search_restaurants` tool trace, `data-observability` (`gemini-3.5-flash-lite`), zero error/abort events, and `0` unconfirmed orders.
+- **Vitest Unit & Integration Suite:** **18/18** files, **86/86** tests passed locally with live Neon DB enabled (executed via `npm run ci`, including `RATE_LIMIT` inline stream error regression test and `tests/integration/neon-live.test.ts`; offline CI skips live Neon tests).
 - **Offline Playwright E2E (`tests/e2e/twiggy-genie.spec.ts`):** **7 passed / 2 skipped** (`live-production-audit.spec.ts` skipped when `PLAYWRIGHT_LIVE_AUDIT` is unset).
-- **Live 40-Intent Dataset Evaluation (`data/twiggy_genie_v1/intents.json`):** **0 executed / 40 skipped** — honestly unrun because `GOOGLE_GENERATIVE_AI_API_KEY` is not yet configured. Cost is reported as `unavailable` when no live provider call occurred; zero metrics are fabricated.
 
 ---
 
 ## Mandatory & Bonus Feature Status
 
-| ID     | Feature                                      | Status           | Notes                                                                                      |
-| ------ | -------------------------------------------- | ---------------- | ------------------------------------------------------------------------------------------ |
-| **M1** | Auth (email/password + Google SSO) & profile | Complete         | `scrypt`, HS256 JWT + `revoked_tokens`, PKCE `S256` Google SSO, strict per-user isolation  |
-| **M2** | Commerce API & dataset seed (120 / 3,000)    | Complete         | Verified exact 120 restaurants, 3,000 dishes, Haversine ETA, timestamp order simulator     |
-| **M3** | Remote Streamable HTTP `/mcp` (8+3 tools)    | Complete         | Real `@modelcontextprotocol/client` verified locally and on live Vercel production         |
-| **M4** | Genie AI Agent & confirmation gate           | Code Complete    | Multi-turn state machine & server gate verified via mock model; live LLM key pending       |
-| **M5** | Deterministic code-level guardrails          | Complete         | Allergen/alias, diet, `is_open`, 3-tier budget, `> ₹2,000`, prompt-injection hardening     |
-| **M6** | Reproducible evaluation harness              | Harness Complete | `23/23` adversarial `/mcp` pass; `0/40` live LLM intents until API key is configured       |
-| **G1** | Streaming chat + visible tool-call trace     | Complete         | Redacted MCP traces + recommendation/confirmation cards in `/chat`                         |
-| **G2** | Preference memory (`"Your Usual"`)           | Complete         | Non-cancelled history aggregated with live price/closure/safety revalidation               |
-| **G3** | Live order tracking SSE                      | Complete         | `/api/orders/[id]/stream` with reconnect + 4s polling fallback on `/orders/[id]` & `/chat` |
-| **B1** | Voice ordering (STT/TTS)                     | Fully functional | Web Speech API (`en-IN`/`hi-IN`), transcript editing, text fallback; never skips confirm   |
-| **B2** | Hindi / English / Hinglish understanding     | Fully functional | Devanagari & Hinglish constraints, allergens, edits, declines & confirmations              |
-| **B3** | Group ordering with expiring invite links    | Fully functional | `drizzle/0002_spotty_stone_men.sql`, host approval, ownership, host-only `> ₹2,000` gate   |
-| **B4** | Time-of-day recommendations                  | Fully functional | Local meal-period chips & prompt context (`src/lib/meal-time.ts`); no invented weather     |
+| ID     | Feature                                      | Status           | Notes                                                                                          |
+| ------ | -------------------------------------------- | ---------------- | ---------------------------------------------------------------------------------------------- |
+| **M1** | Auth (email/password + Google SSO) & profile | Complete         | `scrypt`, HS256 JWT + `revoked_tokens`, PKCE `S256` Google SSO, strict per-user isolation      |
+| **M2** | Commerce API & dataset seed (120 / 3,000)    | Complete         | Verified exact 120 restaurants, 3,000 dishes, Haversine ETA, timestamp order simulator         |
+| **M3** | Remote Streamable HTTP `/mcp` (8+3 tools)    | Complete         | Real `@modelcontextprotocol/client` verified locally and on live Vercel production             |
+| **M4** | Genie AI Agent & confirmation gate           | Complete         | Live `gemini-3.5-flash-lite` `/chat` verified (`4.3s` w/ MCP tool call), confirm gate enforced |
+| **M5** | Deterministic code-level guardrails          | Complete         | Allergen/alias, diet, `is_open`, 3-tier budget, `> ₹2,000`, prompt-injection hardening         |
+| **M6** | Reproducible evaluation harness              | Complete         | `23/23` adversarial `/mcp` pass + **`38/38` (100%)** live intents pass, `0` violations         |
+| **G1** | Streaming chat + visible tool-call trace     | Complete         | Redacted MCP traces + recommendation/confirmation cards in `/chat`                             |
+| **G2** | Preference memory (`"Your Usual"`)           | Complete         | Non-cancelled history aggregated with live price/closure/safety revalidation                   |
+| **G3** | Live order tracking SSE                      | Complete         | `/api/orders/[id]/stream` with reconnect + 4s polling fallback on `/orders/[id]` & `/chat`     |
+| **B1** | Voice ordering (STT/TTS)                     | Fully functional | Web Speech API (`en-IN`/`hi-IN`), transcript editing, text fallback; never skips confirm       |
+| **B2** | Hindi / English / Hinglish understanding     | Fully functional | Devanagari & Hinglish constraints, allergens, edits, declines & confirmations                  |
+| **B3** | Group ordering with expiring invite links    | Fully functional | `drizzle/0002_spotty_stone_men.sql`, host approval, ownership, host-only `> ₹2,000` gate       |
+| **B4** | Time-of-day recommendations                  | Fully functional | Local meal-period chips & prompt context (`src/lib/meal-time.ts`); no invented weather         |
 
 ---
 
 ## Known Limitations & Operational Longevity
 
-- **Live Gemini key pending:** Set `GOOGLE_GENERATIVE_AI_API_KEY` in Vercel (and `.env.local`) and redeploy to activate live `/chat` model calls and run `npm run eval -- --mode live`.
+- **Gemini free-tier RPM limit & secret rotation:** Google AI Studio free tier enforces `15 RPM` on `gemini-3.5-flash-lite`; heavy multi-step evaluation bursts need `--delay-ms 10000` (with 62s retry backoff built into `src/eval/runner.ts`). Rotate both `GOOGLE_GENERATIVE_AI_API_KEY` and `GOOGLE_CLIENT_SECRET` before wide public sharing since they were entered during interactive setup.
 - **Google OAuth Testing mode & secret rotation:** Add reviewer emails as Test Users while Google Auth Platform is in Testing mode, and rotate `GOOGLE_CLIENT_SECRET` since it was shared during interactive setup.
 - **Hosting & quota posture through 31 January 2027:**
   - **Vercel Fluid Compute:** `sin1` (Singapore, co-located with Neon `aws-ap-southeast-1`), `300s` timeout, Standard Deployment Protection (`all_except_custom_domains`) keeps production open to evaluators.

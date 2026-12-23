@@ -201,14 +201,14 @@ export async function runEvalHarness(options: EvalRunnerOptions) {
 
     const targetIntents = rawIntents.slice(0, options.limit);
     const interIntentDelayMs =
-      options.delayMs ?? (runIntents && !usingCustomModelFactory ? 4_500 : 0);
+      options.delayMs ?? (runIntents && !usingCustomModelFactory ? 10_000 : 0);
     const runWithRateLimitRetry = async <
       T extends { observabilityPromise: Promise<AgentObservabilityRecord>; response: Response },
     >(
       exec: () => Promise<T>,
       label: string,
     ): Promise<{ result: T; obs: AgentObservabilityRecord }> => {
-      const backoffsMs = [15_000, 30_000];
+      const backoffsMs = [62_000, 65_000];
       for (let attempt = 0; attempt <= backoffsMs.length; attempt++) {
         const res = await exec();
         await res.response.text();

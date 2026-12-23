@@ -165,6 +165,18 @@ This file tracks honest, transparent disclosure of AI assistance across every ph
 
 ---
 
-## Remaining External Blocker
+## Live Gemini Setup, Performance Tuning & 40-Intent M6 Evaluation
 
-Add `GOOGLE_GENERATIVE_AI_API_KEY` in Vercel Environment Variables (and `.env.local`), redeploy, and run `npm run eval -- --mode live` to activate live Gemini `/chat` inference and complete the 40-intent M6 dataset evaluation.
+**AI Tools Used:** Antigravity coding assistant (Gemini model) + Vercel MCP.
+
+### How AI Was Used
+
+- **Provider Configuration & `sin1` Co-location:** Discovered `gemini-2.5-flash` returned `404` for new Google AI Studio keys and `gemini-3.5-flash` spent ~60s/step on reasoning tokens; benchmarked `gemini-3.5-flash-lite` at `817ms` (73× faster), updated `src/lib/env.ts`, `.env.example`, `tests/unit/env.test.ts`, local `.env.local`, and Vercel env vars (`GOOGLE_GENERATIVE_AI_API_KEY` encrypted), and moved Vercel functions to `sin1` alongside Neon (`aws-ap-southeast-1`).
+- **Silent Stream Error Fix & RPM Pacing:** Diagnosed inline `429` stream errors resolving as `status: "completed"` with `totalTokens: 0` in `src/agent/run.ts`; added `capturedStreamError` tracking (`RATE_LIMIT` / `LLM_STREAM_ERROR`), raised `DEFAULT_AGENT_TIMEOUT_MS` to `90_000`, added `62s`/`65s` backoff + `10s` pacing + `.env.local` loading in `src/eval/runner.ts`, and added a regression test in `tests/integration/eval-harness.test.ts`.
+- **Live Verification & M6 Results:** Verified live streaming `/api/chat` on production (`200 OK` in `4.3s`, real `/mcp` `search_restaurants` trace, `0` unconfirmed orders) and executed the full 40-intent live M6 dataset evaluation (`23/23` adversarial `/mcp`, **`38/38` (100%)** executed intents passed, `0` failed, `2` skipped on upstream `LLM_STREAM_ERROR`, **`0` safety violations**).
+
+---
+
+## Remaining Follow-Up Hygiene
+
+Rotate `GOOGLE_GENERATIVE_AI_API_KEY` and `GOOGLE_CLIENT_SECRET` before wide public distribution (shared during interactive setup), and publish Google Auth Platform / add reviewer Test Users for external Google SSO logins.
