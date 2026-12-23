@@ -235,9 +235,9 @@ PLAYWRIGHT_CHANNEL=chrome \
 - **Live Gemini key pending:** Set `GOOGLE_GENERATIVE_AI_API_KEY` in Vercel (and `.env.local`) and redeploy to activate live `/chat` model calls and run `npm run eval -- --mode live`.
 - **Google OAuth Testing mode & secret rotation:** Add reviewer emails as Test Users while Google Auth Platform is in Testing mode, and rotate `GOOGLE_CLIENT_SECRET` since it was shared during interactive setup.
 - **Hosting & quota posture through 31 January 2027:**
-  - **Vercel Fluid Compute:** `iad1`, `300s` timeout, Standard Deployment Protection (`all_except_custom_domains`) keeps production open to evaluators.
+  - **Vercel Fluid Compute:** `sin1` (Singapore, co-located with Neon `aws-ap-southeast-1`), `300s` timeout, Standard Deployment Protection (`all_except_custom_domains`) keeps production open to evaluators.
   - **Neon `free_v3`:** `aws-ap-southeast-1`, Postgres 18, `0.25–2 CU` autoscaling with scale-to-zero and `1 GiB` branch cap; monthly compute/transfer counters reset on the 1st of each month (well ahead of 31 January 2027).
-  - **Cross-region latency:** `iad1` ↔ `ap-southeast-1` adds per-query network RTT; co-locating to `sin1` is recommended for lower latency.
+  - **Cold-start latency:** Functions and Neon are co-located in Singapore (`sin1` ↔ `aws-ap-southeast-1`, warm DB reads ~164ms); cold starts after Neon scale-to-zero add ~0.5–1.5s on the first idle request.
 - **Simulated commerce & dataset caveats:** No live payment gateway or real-time traffic; dataset allergen tags cannot verify kitchen cross-contamination; `spice_level` spans `0–5` (430 dishes have `0`).
 
 ---

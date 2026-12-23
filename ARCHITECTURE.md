@@ -328,13 +328,13 @@ stateDiagram-v2
 ## 10. Serverless Deployment Design & Quota Longevity (Through 31 January 2027)
 
 - **Hosting (Vercel):**
-  - Single Next.js 16 deployment (`prj_veyHAYlJUEdN8ppRkAfauBVt6Fx8`) on team `twiggy` (`twiggy6`) with **Fluid Compute** enabled (`functionDefaultTimeout: 300s`, `functionDefaultRegions: ["iad1"]`, Node.js `26.x`).
+  - Single Next.js 16 deployment (`prj_veyHAYlJUEdN8ppRkAfauBVt6Fx8`) on team `twiggy` (`twiggy6`) with **Fluid Compute** enabled (`functionDefaultTimeout: 300s`, `functionDefaultRegions: ["sin1"]` co-located with Neon `aws-ap-southeast-1`, Node.js `26.x`).
   - Canonical production URL: `https://twiggy-genie-nine-chi.vercel.app` (MCP at `/mcp`, eval token at `/api/eval/token`).
   - **Deployment Protection:** `passwordProtection: false`, `trustedIps: false`, `ssoProtection: enabled` scoped to `"all_except_custom_domains"` — production domain requests from evaluators and external MCP clients pass straight through without Vercel SSO login screens (verified unauthenticated `200` on `/api/health`, `200` on `POST /api/eval/token`, `401` app-level challenge on unauth `/mcp`).
 - **Database (Neon PostgreSQL `free_v3`):**
   - Project `damp-violet-24813142` (`aws-ap-southeast-1`, Postgres 18), autoscaling `0.25–2 CU`, scale-to-zero enabled (`suspend_timeout_seconds: 0`), `1 GiB` branch storage cap (dataset uses a tiny fraction of `1 GiB`).
   - Current consumption period (`2026-12-22` to `2027-01-01`) resets monthly on the 1st, so compute-hour and data-transfer quotas refresh cleanly before 31 January 2027.
-  - Trade-off: `iad1` ↔ `ap-southeast-1` cross-region RTT adds noticeable per-query latency compared to co-located `sin1`; cold starts after scale-to-zero add ~0.5–1.5s on the first request.
+  - Co-located `sin1` ↔ `aws-ap-southeast-1` eliminates cross-region RTT (warm DB queries measured at ~164ms from India via `bom1::sin1`); cold starts after scale-to-zero still add ~0.5–1.5s on the first idle request.
 - **LLM Provider Quotas & Expiration Risk:**
   - `LLM_PROVIDER=google` and `LLM_MODEL=gemini-2.5-flash` are configured on Vercel, while `GOOGLE_GENERATIVE_AI_API_KEY` must be supplied by the project owner. Free-tier Gemini API keys carry RPM/RPD caps; monitor usage before heavy evaluation bursts.
 - **Google OAuth 2.0 SSO:**
