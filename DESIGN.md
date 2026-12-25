@@ -1,6 +1,6 @@
 # Twiggy Genie UI direction
 
-Status: chat, cart and shared confirmation refinement implemented locally on 26 December 2026. The broader discovery, account and tracking visual pass remains future work. This file records the implemented direction.
+Status: chat, cart and shared confirmation refinement implemented and deployed on 26 December 2026. The broader discovery, account and tracking visual pass remains future work. This file records the implemented direction.
 
 ## Product and journey
 

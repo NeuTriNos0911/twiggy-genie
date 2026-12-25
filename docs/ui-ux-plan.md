@@ -1,6 +1,6 @@
 # UI/UX skill selection and implementation brief
 
-Prepared 26 December 2026. The skill-selection phase is complete. The first chat/cart UI pass is implemented locally; the deployed site retains the previous release until a separate publication step.
+Prepared 26 December 2026. The skill-selection phase is complete. The owner-approved chat/cart UI pass is deployed. Release and production verification evidence is recorded in [SUBMISSION.md](../SUBMISSION.md).
 
 ## Selected skill
 
@@ -94,4 +94,4 @@ review; publishing is a later release step.
 - The Chrome browser suite passed 11 tests; the 2 production-only audits stayed disabled for this local UI pass. Regressions cover drawer focus/Escape/backdrop behaviour, draft retention, composition-safe Enter and multiline input, rejected cart edits, the sign-in return path, high-value confirmation, retry, voice and SSE reconnection.
 - Before/after Chrome captures were inspected at 1440, 768, 390 and 320px using mocked commerce data. Additional captures cover cart review, provider failure, an active order and a long Hindi/English dish name. All four viewport checks reported no horizontal overflow and a reachable Send button with a 44px target.
 - The static UI audit reported one review-level finding for the cart's quantity and removal controls. These remain direct actions because editing and removing a cart item are core tasks. No fix-level findings were reported in the five audited workspace components.
-- This pass is local. Safari/WebKit and physical-device keyboard behaviour remain unverified; WebKit is not installed in the current test environment. The published release evidence remains in `SUBMISSION.md`.
+- After owner approval, the UI was pushed and deployed. Refreshed live production audits passed 2/2, live safety checks passed 8/8, and the deployed-assets UI suite passed 11/11 with mocked API responses. Safari/WebKit and physical-device keyboard behaviour remain unverified; WebKit is not installed in the current test environment. Release evidence is in `SUBMISSION.md`.

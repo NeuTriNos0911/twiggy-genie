@@ -4,13 +4,13 @@ Updated 26 December 2026. Live evaluation, migration, release push, deployment a
 
 ## Local verification
 
-Final source verification passed after the catalogue-policy regression:
+Final source verification passed after the approved UI refinement:
 
 | Check                               | Result                                                                               |
 | ----------------------------------- | ------------------------------------------------------------------------------------ |
 | `npm run ci`                        | Passed: formatting, lint, type checking, tests and production build                  |
 | Vitest                              | 134 passed, 2 live Neon tests intentionally skipped; 21 files passed, 1 file skipped |
-| `npm run test:e2e` (Chrome)         | 8 passed (isolated browser suite); production audit runs separately                  |
+| `npm run test:e2e` (Chrome)         | 11 passed (isolated browser suite); production audit runs separately                 |
 | Deterministic MCP adversarial suite | 23/23 passed; live agent results are listed separately below                         |
 | Existing-cart upgrade regression    | Passed: additive migration retains cart identity and supplies safe defaults          |
 
@@ -44,6 +44,19 @@ Allergen exclusions remain in checkout until explicitly changed on the profile p
 - GitHub `main` triggers Vercel automatically, so migration was deliberately applied before the release push. No deployment should run against the old schema.
 
 ## Release verification
+
+### UI release (26 December 2026)
+
+The owner approved the UI and authorized push, deployment and production checks. UI release [0b6f81d](https://github.com/NeuTriNos0911/twiggy-genie/commit/0b6f81d0b662ef923a941b877a8bce8acc594191) was pushed to `main` with author and committer `neutrinos`, linked to the GitHub account `NeuTriNos0911`.
+
+- Vercel reported a successful [deployment](https://vercel.com/twiggy6/twiggy-genie/5JjckTZwgyQwZjfYDXAdcEZp9B16) to the [production app](https://twiggy-genie-nine-chi.vercel.app).
+- [UI release CI](https://github.com/NeuTriNos0911/twiggy-genie/actions/runs/51843902825) **passed**, including formatting, lint, type checks, 134 isolated tests, production build and 11 browser tests. The 2 opt-in live database tests and 2 production-only audits stayed disabled in ordinary CI.
+- **Live production audits: 2/2 passed.** Signup/login, profile editing, discovery, cart edits, explicit order review/placement, cancellation, tracking/SSE, group orders, live chat, voice settings and mobile drawers were exercised. The MCP audit exercised all 12 tools and 11 adversarial scenarios.
+- **Deployed UI regressions: 11/11 passed.** These loaded production UI assets with mocked API responses, covering drawer focus/Escape/backdrop dismissal, draft retention, composition-safe multiline input, rejected edits, sign-in continuation, high-value confirmation, retry, voice and SSE reconnection. These tests are distinct from the live-backend audits above.
+- **Additional live safety checks: 8/8 passed.** Persisted allergies and total budgets were enforced across chat and REST; a live agent preview worked; an informational confirmation question placed no order. The fresh evaluator accounts created for these eight checks were deleted and cleanup verified.
+- Sanitized evidence, tied to the UI source SHA: [UI release production results](./eval-results/ui-release-2026-12-26/production-regressions.json). Safari/WebKit, physical-phone keyboard behaviour and a full screen-reader audit remain unverified.
+
+### Earlier safety release
 
 The owner authorized live evaluation, push, migration, deployment and production checks on 25 December 2026. Release [f10beb8](https://github.com/NeuTriNos0911/twiggy-genie/commit/f10beb808f1f2a57aa37f5923d957833d7680842) was pushed to `main` with both author and committer `neutrinos`, using the existing GitHub contribution email for `NeuTriNos0911`. The repository is public.
 
