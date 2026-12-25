@@ -1,23 +1,23 @@
 # UI/UX skill selection and implementation brief
 
-Prepared 26 December 2026. The skill-selection phase is complete. The first chat/cart UI pass is deployed; its release evidence is recorded in [SUBMISSION.md](../SUBMISSION.md). The owner subsequently requested and approved a simpler ChatGPT/Claude-style conversation layout, and authorized its release as `neutrinos`. That second revision supersedes the first chat layout in [DESIGN.md](../DESIGN.md); its deployment and production checks are pending.
+Prepared 26 December 2026. The skill-selection phase is complete. The owner requested and approved a simpler ChatGPT/Claude-style conversation layout, and authorized its release as `neutrinos`. That revision is now pushed, deployed and verified in production. It supersedes the first chat layout in [DESIGN.md](../DESIGN.md); current and historical release evidence is recorded in [SUBMISSION.md](../SUBMISSION.md).
 
 ## Current conversation-first revision
 
-The owner's populated-chat screenshot showed competing history cards, header banners, a permanent cart/orders column and an oversized composer. The new local layout removes those competing panels and gives the conversation one centered column. It uses a collapsible sidebar, single-line history entries, plain assistant replies, quiet user bubbles, an on-demand cart on every viewport, and a compact auto-growing composer. A single active-order strip retains live tracking. Voice settings use a small popover; final dictation remains editable in the input. Commerce guards and explicit order confirmation continue through the existing services.
+The owner's populated-chat screenshot showed competing history cards, header banners, a permanent cart/orders column and an oversized composer. The new layout removes those competing panels and gives the conversation one centered column. It uses a collapsible sidebar, single-line history entries, plain assistant replies, quiet user bubbles, an on-demand cart on every viewport, and a compact auto-growing composer. A single active-order strip retains live tracking. Voice settings use a small popover; final dictation remains editable in the input. Commerce guards and explicit order confirmation continue through the existing services.
 
 The references are the familiar sidebar and conversation structure, using Twiggy's own implementation and identity. Official reference documentation reviewed: [ChatGPT history navigation](https://help.openai.com/en/articles/10056348-finding-your-chats-projects-and-files-in-chatgpt), [Claude sidebar and appearance](https://support.claude.com/en/articles/8887527-customizing-your-appearance-settings), and [Claude's new look](https://support.claude.com/en/articles/18694317-get-started-with-the-new-look-in-claude).
 
 The installed UI UX Pro Max query `AI chatbot` matched AI/Chatbot Platform and supported a minimal conversational direction. The broader `conversational chat workspace` query had no match; the sidebar/information-density retries did not provide applicable layout rules. The concrete sidebar and disclosure choices follow the owner's references and inspected product UI guidance, rather than an irrelevant generated palette or glass treatment.
 
-### Local review evidence
+### Local and release evidence
 
 - Chrome before/after captures use mocked API responses, 16 mixed-language history titles, six realistic messages and an active order. Captures at 1920, 1440, 768, 390 and 320px show no document horizontal overflow and a reachable Send button. Empty desktop/phone, mobile sidebar, voice settings, cart and order review were inspected separately.
 - The composer form area at rest measured 133px after the revision, down from 212px before it, at all five captured widths. It still expands for multiline drafts.
 - The Chrome browser suite passed 12 tests; two production-only audits were skipped. A new regression first failed against the previous layout because its cart was permanently mounted, then passed with the cart on demand, sidebar collapse and retained draft. Existing cart edits, high-value confirmation, typing, retry, voice and SSE checks passed with the new selectors.
 - `npm run ci` passed on the revision: formatting, lint, type checking, 134 isolated tests and the production build. The two opt-in live database tests stayed disabled. The local preview was restarted with this build, and `/api/health` and `/chat` returned HTTP 200.
 - The scoped static UI audit inspected six files and reported no findings. Safari/WebKit, a physical phone keyboard and a full screen-reader audit remain unverified.
-- This revision has not been pushed, deployed or tested against production. The earlier production results below describe the first release only.
+- After owner approval, source commit `c98ac22` was pushed with both author and committer `neutrinos`, linked to `NeuTriNos0911`, and deployed successfully. GitHub CI passed. The production audits passed 2/2, the deployed-assets UI suite passed 12/12 with mocked API responses, and additional live allergy/budget/confirmation checks passed 8/8 with cleanup verified for their fresh evaluator users. Hosted visual checks at the same five widths reported no document horizontal overflow and the same 133px resting composer form. [Sanitized release evidence](../eval-results/conversation-ui-release-2026-12-26/production-regressions.json) identifies the source SHA and distinguishes live backend checks from mocked UI checks. The earlier production results below describe the first release only.
 
 ## Selected skill
 

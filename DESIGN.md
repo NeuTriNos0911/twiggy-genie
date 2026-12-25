@@ -1,6 +1,6 @@
 # Twiggy Genie UI direction
 
-Status: the owner approved the conversation-first chat revision and authorized release. It supersedes the three-column chat layout deployed on 26 December 2026. Deployment and production verification are pending for this revision; release evidence belongs in SUBMISSION.md. The broader discovery, account and tracking visual pass remains future work.
+Status: the owner-approved conversation-first chat revision is pushed and deployed. It supersedes the earlier three-column chat layout. GitHub CI, two live production audits, 12 deployed-assets UI tests and eight additional safety checks passed; release evidence is in [SUBMISSION.md](./SUBMISSION.md). The broader discovery, account and tracking visual pass remains future work.
 
 ## Product and journey
 

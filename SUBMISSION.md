@@ -4,13 +4,13 @@ Updated 26 December 2026. Live evaluation, migration, release push, deployment a
 
 ## Local verification
 
-Final source verification passed after the approved UI refinement:
+Final source verification passed after the approved conversation-first UI revision:
 
 | Check                               | Result                                                                               |
 | ----------------------------------- | ------------------------------------------------------------------------------------ |
 | `npm run ci`                        | Passed: formatting, lint, type checking, tests and production build                  |
 | Vitest                              | 134 passed, 2 live Neon tests intentionally skipped; 21 files passed, 1 file skipped |
-| `npm run test:e2e` (Chrome)         | 11 passed (isolated browser suite); production audit runs separately                 |
+| `npm run test:e2e` (Chrome)         | 12 passed (isolated browser suite); production audit runs separately                 |
 | Deterministic MCP adversarial suite | 23/23 passed; live agent results are listed separately below                         |
 | Existing-cart upgrade regression    | Passed: additive migration retains cart identity and supplies safe defaults          |
 
@@ -44,6 +44,18 @@ Allergen exclusions remain in checkout until explicitly changed on the profile p
 - GitHub `main` triggers Vercel automatically, so migration was deliberately applied before the release push. No deployment should run against the old schema.
 
 ## Release verification
+
+### Conversation-first UI release (26 December 2026)
+
+The owner approved the simpler conversation layout and authorized push, deployment and production checks. Source release [c98ac22](https://github.com/NeuTriNos0911/twiggy-genie/commit/c98ac227a0017da9410c217826268e20f89ff215) was pushed to `main` with author and committer `neutrinos`; GitHub links both to `NeuTriNos0911`. No service, schema or dependency changes are part of this UI release, and migration 0003 was not reapplied.
+
+- Vercel reported a successful [deployment](https://vercel.com/twiggy6/twiggy-genie/6u1pxf48SPx8nvTK4AyPgY4W2cst) to the [production app](https://twiggy-genie-nine-chi.vercel.app).
+- [Release CI](https://github.com/NeuTriNos0911/twiggy-genie/actions/runs/51862088088) **passed**, including formatting, lint, type checks, 134 isolated tests, production build and 12 browser tests. Two opt-in live database tests and two production-only audits remain disabled in ordinary CI.
+- **Live production audits: 2/2 passed.** Auth, profile editing, discovery, cart editing, explicit review/placement, cancellation, tracking/SSE, groups, live chat, voice settings and mobile drawers were exercised. The MCP audit covered all 12 tools and 11 adversarial scenarios. Google OAuth redirect/PKCE was checked; a complete Google account login remains unverified.
+- **Deployed UI regressions: 12/12 passed.** These used production UI assets with mocked API responses, including the new on-demand desktop cart and collapsible sidebar, draft retention, modal focus/Escape/backdrop, composing and multiline input, rejected cart edits, high-value confirmation, retry, voice and SSE reconnection.
+- **Additional live safety checks: 8/8 passed.** Chat-declared allergies and total caps persisted into REST checks; quantity updates and preview requests could not raise the cap; a live agent produced an order preview; an informational confirmation question placed no order. Fresh evaluator users created by these eight checks were deleted and cleanup verified.
+- Hosted Chrome captures with mocked data were inspected at 1920, 1440, 768, 390 and 320px. No document horizontal overflow was observed; Send remained reachable, and the resting composer form measured 133px. Safari/WebKit, physical-phone keyboard behaviour and a full screen-reader audit remain unverified.
+- [Sanitized release results](./eval-results/conversation-ui-release-2026-12-26/production-regressions.json) tie these checks to source SHA `c98ac227a0017da9410c217826268e20f89ff215`. The 40-intent live evaluation was not repeated for this UI-only release; the original reports above remain unchanged.
 
 ### UI release (26 December 2026)
 
