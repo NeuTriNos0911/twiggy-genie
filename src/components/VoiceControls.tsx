@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
 interface SpeechRecognitionAlternativeLike {
   transcript: string;
@@ -95,6 +95,8 @@ export function VoiceControls({
   const [interimTranscript, setInterimTranscript] = useState("");
   const [finalTranscript, setFinalTranscript] = useState("");
   const [voiceError, setVoiceError] = useState<string | null>(null);
+  const [optionsOpen, setOptionsOpen] = useState(false);
+  const optionsId = useId();
 
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
   const onTranscriptRef = useRef(onTranscript);
@@ -133,7 +135,7 @@ export function VoiceControls({
     const Ctor = getSpeechRecognitionCtor();
     if (!Ctor) {
       setSttSupported(false);
-      setVoiceError("Voice input is unavailable in this browser — type your order below.");
+      setVoiceError("Voice is unavailable in this browser. Type your request.");
       return;
     }
 
@@ -216,68 +218,88 @@ export function VoiceControls({
   const shownTranscript = interimTranscript || finalTranscript;
 
   return (
-    <div className="flex flex-col gap-2 border-t border-[#E6DCCB] bg-[#FCF9F2] px-4 py-2.5">
+    <div className="flex flex-col gap-2 rounded-b-2xl border-t border-[#E7DEC9] bg-[#FAF6EE] px-3 py-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-2">
+        {sttSupported === false ? (
+          <span
+            data-testid="voice-unsupported-notice"
+            className="rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1 text-[13px] font-medium text-amber-900"
+          >
+            Voice is unavailable in this browser. Type your request.
+          </span>
+        ) : (
+          <button
+            type="button"
+            data-testid="voice-toggle-btn"
+            aria-pressed={listening}
+            disabled={disabled || sttSupported === null}
+            onClick={listening ? stopListening : startListening}
+            className={`inline-flex min-h-11 items-center gap-1.5 rounded-lg px-2.5 py-2 text-sm font-semibold transition disabled:opacity-50 ${
+              listening
+                ? "bg-red-600 text-white hover:bg-red-700"
+                : "border border-[#D6CBB8] bg-white text-[#1C1917] hover:bg-[#F5EFE3]"
+            }`}
+          >
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              className="h-3.5 w-3.5"
+              aria-hidden="true"
+            >
+              <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" />
+              <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
+              <line x1="12" x2="12" y1="19" y2="22" />
+            </svg>
+            {listening ? "Stop Voice" : "Start Voice"}
+          </button>
+        )}
+        {speaking && (
+          <button
+            type="button"
+            onClick={onStopSpeaking}
+            className="min-h-11 rounded-lg border border-[#D6CBB8] bg-white px-2 py-2 text-sm font-semibold text-[#1C1917] hover:bg-[#F5EFE3]"
+          >
+            Stop Audio
+          </button>
+        )}
+        <button
+          type="button"
+          aria-expanded={optionsOpen}
+          aria-controls={optionsId}
+          onClick={() => setOptionsOpen((open) => !open)}
+          className="min-h-11 px-2 text-sm font-medium text-[#5A534C] underline-offset-4 hover:underline"
+        >
+          Voice options
+        </button>
+      </div>
+      {optionsOpen && (
+        <div
+          id={optionsId}
+          className="flex flex-wrap items-center gap-3 border-t border-[#E7DEC9] pt-3"
+        >
           <select
             aria-label="Voice language"
             data-testid="voice-lang-select"
             value={language}
             onChange={(e) => onLanguageChange(e.target.value as VoiceLanguage)}
             disabled={listening || disabled}
-            className="rounded-lg border border-[#D6CBB8] bg-white px-2 py-1 text-xs font-medium text-[#1C1917] focus:border-[#EA580C] focus:outline-none disabled:opacity-50"
+            className="focus:border-action min-h-11 max-w-full rounded-lg border border-[#8A7F6D] bg-white px-2 py-1 text-base font-medium text-[#1C1917] disabled:opacity-50"
           >
             <option value="en-IN">English (India)</option>
             <option value="hi-IN">Hindi / Hinglish</option>
           </select>
 
-          {sttSupported === false ? (
-            <span
-              data-testid="voice-unsupported-notice"
-              className="rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1 text-[11px] font-medium text-amber-900"
-            >
-              Voice input is unavailable in this browser — type your order below.
-            </span>
-          ) : (
-            <button
-              type="button"
-              data-testid="voice-toggle-btn"
-              aria-pressed={listening}
-              disabled={disabled || sttSupported === null}
-              onClick={listening ? stopListening : startListening}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold transition disabled:opacity-50 ${
-                listening
-                  ? "bg-red-600 text-white hover:bg-red-700"
-                  : "border border-[#D6CBB8] bg-white text-[#1C1917] hover:bg-[#F5EFE3]"
-              }`}
-            >
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                className="h-3.5 w-3.5"
-                aria-hidden="true"
-              >
-                <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" />
-                <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
-                <line x1="12" x2="12" y1="19" y2="22" />
-              </svg>
-              {listening ? "Stop Voice" : "Start Voice"}
-            </button>
-          )}
-        </div>
-
-        <div className="flex items-center gap-2">
           {ttsSupported && (
             <button
               type="button"
               data-testid="tts-toggle-btn"
               aria-pressed={autoSpeak}
               onClick={() => onAutoSpeakChange(!autoSpeak)}
-              className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition ${
+              className={`min-h-11 rounded-lg px-2.5 py-2 text-sm font-semibold transition ${
                 autoSpeak
                   ? "bg-[#15803D] text-white hover:bg-green-800"
                   : "border border-[#D6CBB8] bg-white text-[#44403C] hover:bg-[#F5EFE3]"
@@ -286,29 +308,15 @@ export function VoiceControls({
               {autoSpeak ? "Speak Replies: On" : "Speak Replies: Off"}
             </button>
           )}
-          {speaking && (
-            <button
-              type="button"
-              onClick={onStopSpeaking}
-              className="rounded-lg border border-[#D6CBB8] bg-white px-2 py-1 text-[11px] font-semibold text-[#1C1917] hover:bg-[#F5EFE3]"
-            >
-              Stop Audio
-            </button>
-          )}
         </div>
-      </div>
-
-      <p className="text-[10px] text-[#78716C]">
-        Voice populates the message box for review — it never skips confirmation or high-value
-        checks.
-      </p>
+      )}
 
       {(listening || shownTranscript) && (
         <div
           data-testid="voice-transcript-banner"
-          className="rounded-lg border border-orange-200 bg-orange-50 px-3 py-1.5 text-xs text-[#1C1917]"
+          className="rounded-lg border border-orange-200 bg-orange-50 px-3 py-1.5 text-sm text-[#1C1917]"
         >
-          <span className="mr-1.5 font-mono text-[10px] font-bold text-[#EA580C] uppercase">
+          <span className="mr-1.5 font-mono text-[13px] font-bold text-[#EA580C] uppercase">
             {listening ? (interimTranscript ? "Listening" : "Listening…") : "Transcript"}
           </span>
           <span>{shownTranscript || "Speak your order request clearly..."}</span>
@@ -318,7 +326,7 @@ export function VoiceControls({
       {voiceError && (
         <div
           data-testid="voice-error-notice"
-          className="rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs text-red-800"
+          className="rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-sm text-red-800"
         >
           {voiceError}
         </div>

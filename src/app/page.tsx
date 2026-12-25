@@ -91,18 +91,18 @@ export default function Home() {
         <section className="mx-auto grid w-full max-w-7xl items-center gap-10 px-6 pt-12 pb-16 sm:px-8 lg:grid-cols-[1.02fr_0.98fr] lg:gap-14 lg:pt-16 lg:pb-24">
           <div className="flex flex-col gap-6">
             <h1 className="font-display text-4xl leading-[1.06] font-semibold tracking-tight text-[#191614] sm:text-5xl lg:text-[3.6rem]">
-              Tell Genie what you&apos;re craving. We check every ingredient.
+              Tell Genie what you&apos;re craving.
             </h1>
 
             <p className="max-w-xl text-base leading-7 text-[#5A534C] sm:text-lg">
-              Order from 120 kitchens across six Indian cities in plain English or Hinglish. Your
-              diet, allergens, and budget are enforced in code before anything hits your cart.
+              Order from 120 kitchens across six Indian cities in plain English or Hinglish. Find
+              meals that fit your diet and budget, then review every order before placing it.
             </p>
 
             <div className="flex flex-wrap items-center gap-3 pt-1">
               <Link
                 href="/chat"
-                className="inline-flex items-center justify-center rounded-full bg-[#E8520E] px-7 py-3 text-sm font-semibold text-white shadow-xs transition hover:bg-[#C74108] focus:outline-2 focus:outline-offset-2 focus:outline-[#E8520E]"
+                className="bg-action inline-flex items-center justify-center rounded-full px-7 py-3 text-sm font-semibold text-white shadow-xs transition hover:bg-[#C74108] focus:outline-2 focus:outline-offset-2 focus:outline-[#E8520E]"
               >
                 Order with Genie
               </Link>

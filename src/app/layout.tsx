@@ -19,7 +19,7 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Twiggy Genie — Food Ordering That Checks Every Ingredient",
+  title: "Twiggy Genie — Meals That Fit Your Cravings",
   description:
     "Order from 120 restaurants across 6 Indian cities with conversational AI and code-enforced diet, allergen, and budget guardrails.",
 };

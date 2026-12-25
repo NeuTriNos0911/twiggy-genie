@@ -130,16 +130,15 @@ export function ChatRecommendationCards({
         {restaurants.map((rest) => (
           <div
             key={rest.restaurant_id}
-            className="rounded-xl border border-[#E6DCCB] bg-[#FFFDF9] p-3 text-xs"
+            className="rounded-xl border border-[#E6DCCB] bg-[#FFFDF9] p-3 text-sm"
           >
             <div className="flex items-start justify-between gap-2">
               <div>
                 <div className="font-bold text-[#1C1917]">{rest.name}</div>
-                <div className="text-[11px] text-[#57534E]">
+                <div className="text-[13px] text-[#57534E]">
                   {rest.cuisine} · ★ {rest.rating} · {rest.estimated_eta_minutes}m
                 </div>
               </div>
-              <span className="font-mono text-[10px] text-[#78716C]">{rest.restaurant_id}</span>
             </div>
             {Array.isArray(rest.matching_dishes) &&
               rest.matching_dishes.filter((d) => d.safe_for_user).length > 0 && (
@@ -153,8 +152,10 @@ export function ChatRecommendationCards({
                         className="flex items-center justify-between gap-2 rounded-lg border border-[#E6DCCB] bg-white px-2.5 py-1.5"
                       >
                         <div className="min-w-0">
-                          <div className="truncate font-semibold text-[#292524]">{dish.name}</div>
-                          <div className="text-[10px] text-[#57534E]">
+                          <div className="font-semibold break-words text-[#292524]">
+                            {dish.name}
+                          </div>
+                          <div className="text-[13px] text-[#57534E]">
                             {dish.jain_friendly ? "Jain" : dish.veg_type} · ₹{dish.price_inr}
                             {dish.allergens.length > 0 ? ` · ${dish.allergens.join(", ")}` : ""}
                           </div>
@@ -163,7 +164,7 @@ export function ChatRecommendationCards({
                           type="button"
                           disabled={!rest.is_open || !dish.safe_for_user}
                           onClick={() => onAddDish(dish.dish_id)}
-                          className="shrink-0 rounded-md bg-[#EA580C] px-2 py-1 text-[11px] font-semibold text-white hover:bg-[#C2410C] disabled:opacity-40"
+                          className="bg-action hover:bg-action-hover min-h-11 shrink-0 rounded-md px-2 py-1 text-[13px] font-semibold text-white disabled:opacity-40"
                         >
                           + Add
                         </button>
@@ -185,11 +186,11 @@ export function ChatRecommendationCards({
         {dishes.map((dish) => (
           <div
             key={dish.dish_id}
-            className="flex items-center justify-between gap-2 rounded-xl border border-[#E6DCCB] bg-[#FFFDF9] px-3 py-2 text-xs"
+            className="flex items-center justify-between gap-2 rounded-xl border border-[#E6DCCB] bg-[#FFFDF9] px-3 py-2 text-sm"
           >
             <div className="min-w-0">
-              <div className="truncate font-semibold text-[#1C1917]">{dish.name}</div>
-              <div className="text-[10px] text-[#57534E]">
+              <div className="font-semibold break-words text-[#1C1917]">{dish.name}</div>
+              <div className="text-[13px] text-[#57534E]">
                 {dish.jain_friendly ? "Jain" : dish.veg_type} · Spice {dish.spice_level}/5 · ₹
                 {dish.price_inr}
               </div>
@@ -197,7 +198,7 @@ export function ChatRecommendationCards({
             <button
               type="button"
               onClick={() => onAddDish(dish.dish_id)}
-              className="shrink-0 rounded-lg bg-[#EA580C] px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-[#C2410C]"
+              className="bg-action hover:bg-action-hover min-h-11 shrink-0 rounded-lg px-2.5 py-1 text-[13px] font-semibold text-white"
             >
               + Add
             </button>

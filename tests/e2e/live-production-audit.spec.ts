@@ -109,7 +109,7 @@ test.describe("Live Production Website & MCP Audit", () => {
     await expect(firstAddBtn).toBeVisible({ timeout: 15_000 });
     await firstAddBtn.click();
     await expect(main.getByTestId("live-cart-panel")).toBeVisible();
-    await expect(main.getByRole("button", { name: "Review & Confirm Order" })).toBeVisible({
+    await expect(main.getByRole("button", { name: "Review order" })).toBeVisible({
       timeout: 15_000,
     });
 
@@ -117,17 +117,21 @@ test.describe("Live Production Website & MCP Audit", () => {
       .getByRole("button", { name: /^Increase quantity of / })
       .first()
       .click();
-    await expect(main.getByText(/Subtotal \(2 items\)/)).toBeVisible({ timeout: 10_000 });
+    await expect(main.getByText("Subtotal · 2 items", { exact: true })).toBeVisible({
+      timeout: 10_000,
+    });
     await main
       .getByRole("button", { name: /^Decrease quantity of / })
       .first()
       .click();
-    await expect(main.getByText(/Subtotal \(1 items\)/)).toBeVisible({ timeout: 10_000 });
+    await expect(main.getByText("Subtotal · 1 item", { exact: true })).toBeVisible({
+      timeout: 10_000,
+    });
 
-    await main.getByRole("button", { name: "Review & Confirm Order" }).click();
+    await main.getByRole("button", { name: "Review order" }).click();
     const confirmCard = main.getByTestId("order-confirmation-card");
     await expect(confirmCard).toBeVisible({ timeout: 15_000 });
-    await confirmCard.getByRole("button", { name: /Confirm/ }).click();
+    await confirmCard.getByRole("button", { name: /^Place order/ }).click();
     await page.waitForURL("**/orders/**", { timeout: 15_000 });
     await expect(main.getByTestId("tracked-order-status")).toHaveText("PLACED");
 
@@ -249,14 +253,21 @@ test.describe("Live Production Website & MCP Audit", () => {
     await page.goto("/chat");
     await expect(main.getByTestId("meal-time-banner")).toBeVisible();
     await expect(main.getByTestId("your-usual-section")).toBeVisible({ timeout: 15_000 });
+    await main.getByRole("button", { name: "Voice options" }).click();
     await expect(main.getByTestId("voice-lang-select")).toBeVisible();
+    await main.getByRole("button", { name: "Voice options" }).click();
     await expect(main.getByRole("button", { name: "+ New" })).toBeVisible();
 
     await main.getByLabel("Message Genie").fill("hi");
     await main.getByRole("button", { name: "Send" }).click();
     await expect(main.getByText("hi", { exact: true }).first()).toBeVisible({ timeout: 10_000 });
     // Wait for real streamed Gemini assistant reply and ensure no VALIDATION_ERROR alert renders
-    await expect(main.getByText("Genie", { exact: true }).first()).toBeVisible({ timeout: 30_000 });
+    await expect(
+      main.getByRole("log", { name: "Conversation" }).getByText("Genie", { exact: true }),
+    ).toBeVisible({ timeout: 30_000 });
+    await expect(main.getByRole("button", { name: "Send", exact: true })).toBeVisible({
+      timeout: 90_000,
+    });
     await expect(main).not.toContainText("VALIDATION_ERROR");
     await expect(main).not.toContainText("Unrecognized key");
     await expect(main).not.toContainText("Turn Telemetry");

@@ -104,55 +104,57 @@ export function OrderConfirmationCard({
       role="region"
       aria-label="Order Confirmation Snapshot"
       data-testid="order-confirmation-card"
-      className="flex flex-col gap-3 rounded-2xl border-2 border-[#EA580C]/40 bg-[#FFFDF9] p-4 shadow-sm"
+      className="flex flex-col gap-4 rounded-2xl border border-[#E7DEC9] bg-white p-5"
     >
       <div className="flex items-start justify-between gap-2">
-        <div>
-          <span className="inline-block rounded-full bg-orange-100 px-2.5 py-0.5 text-[11px] font-semibold text-[#C2410C]">
-            Explicit Confirmation Required
-          </span>
-          <h3 className="mt-1 text-base font-bold text-[#1C1917]">
-            {preview.restaurant.name} · {preview.restaurant.city}
+        <div className="min-w-0">
+          <p className="text-sm font-medium text-[#157347]">Review your order</p>
+          <h3 className="font-display mt-1 text-2xl font-semibold text-[#1C1917]">
+            {preview.restaurant.name}
           </h3>
         </div>
-        <span className="font-mono text-xs text-[#57534E]">ETA {preview.etaMinutes} min</span>
+        <span className="shrink-0 text-sm text-[#5A534C]">ETA {preview.etaMinutes} min</span>
       </div>
 
-      <div className="rounded-xl bg-[#F5EFE3] px-3 py-2 text-xs text-[#44403C]">
+      <div className="rounded-xl bg-[#FAF6EE] p-3 text-sm leading-6 text-[#5A534C]">
         <div>
           <span className="font-semibold">Deliver to:</span> {preview.deliveryAddress}
         </div>
-        <div className="mt-0.5 font-mono text-[11px] text-[#78716C]">
-          Confirmation ID: {preview.confirmationId.slice(0, 8)}… · Expires{" "}
-          {new Date(preview.expiresAt).toLocaleTimeString()}
-        </div>
+        <p className="mt-1 text-[13px]">
+          Review valid until{" "}
+          {new Date(preview.expiresAt).toLocaleTimeString([], {
+            hour: "2-digit",
+            minute: "2-digit",
+          })}
+        </p>
       </div>
 
-      <ul className="divide-y divide-[#E6DCCB] text-xs">
+      <ul className="divide-y divide-[#E7DEC9] text-sm">
         {preview.items.map((item) => (
-          <li key={item.dishId} className="flex items-center justify-between py-1.5">
-            <span className="text-[#1C1917]">
+          <li key={item.dishId} className="flex items-start justify-between gap-3 py-3">
+            <span className="min-w-0 break-words text-[#191614]">
               {item.quantity}x {item.name}{" "}
-              <span className="font-mono text-[10px] text-[#78716C]">({item.dishId})</span>
             </span>
-            <span className="font-mono font-semibold text-[#1C1917]">₹{item.lineTotalInr}</span>
+            <span className="shrink-0 font-semibold text-[#191614] tabular-nums">
+              ₹{item.lineTotalInr}
+            </span>
           </li>
         ))}
       </ul>
 
-      <div className="flex items-center justify-between border-t border-[#E6DCCB] pt-2 text-sm font-bold text-[#1C1917]">
-        <span>Total Payable</span>
+      <div className="flex items-center justify-between border-t border-[#E6DCCB] pt-4 text-xl font-semibold text-[#1C1917]">
+        <span>Total to pay</span>
         <span>₹{preview.totalInr}</span>
       </div>
 
       {preview.warning && (
-        <div className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+        <div className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-3 text-sm text-amber-900">
           {preview.warning}
         </div>
       )}
 
       {needsBudget && (
-        <label className="flex cursor-pointer items-start gap-2 rounded-xl border border-amber-300 bg-amber-50 p-2.5 text-xs text-amber-950">
+        <label className="flex cursor-pointer items-start gap-2 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
           <input
             type="checkbox"
             checked={budgetAcked}
@@ -169,7 +171,7 @@ export function OrderConfirmationCard({
       {needsHighValue && (
         <label
           data-testid="high-value-checkbox"
-          className="flex cursor-pointer items-start gap-2 rounded-xl border border-orange-300 bg-orange-50 p-2.5 text-xs font-medium text-orange-950"
+          className="flex cursor-pointer items-start gap-2 rounded-xl border border-orange-300 bg-orange-50 p-3 text-sm font-medium text-orange-950"
         >
           <input
             type="checkbox"
@@ -184,10 +186,13 @@ export function OrderConfirmationCard({
         </label>
       )}
 
-      <p className="text-[11px] leading-4 text-[#78716C]">{preview.crossContaminationDisclaimer}</p>
+      <p className="text-[13px] leading-5 text-[#5A534C]">{preview.crossContaminationDisclaimer}</p>
 
       {error && (
-        <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800">
+        <div
+          role="alert"
+          className="rounded-xl border border-red-200 bg-red-50 px-3 py-3 text-sm text-red-800"
+        >
           {error}
         </div>
       )}
@@ -197,21 +202,17 @@ export function OrderConfirmationCard({
           type="button"
           disabled={!canConfirm || submitting}
           onClick={handleConfirmAndPlace}
-          className="flex-1 rounded-xl bg-[#15803D] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#166534] disabled:cursor-not-allowed disabled:opacity-50"
+          className="button-confirm w-full"
         >
-          {submitting
-            ? "Placing order..."
-            : needsHighValue
-              ? `Confirm High-Value Order (₹${preview.totalInr})`
-              : `Confirm & Place Order (₹${preview.totalInr})`}
+          {submitting ? "Placing order..." : `Place order · ₹${preview.totalInr}`}
         </button>
         <button
           type="button"
           disabled={submitting}
           onClick={onCancel}
-          className="rounded-xl border border-[#D6CBB8] bg-white px-3 py-2 text-xs font-semibold text-[#292524] hover:bg-[#F5EFE3]"
+          className="button-secondary w-full"
         >
-          Cancel
+          Back to cart
         </button>
       </div>
     </div>

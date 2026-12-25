@@ -48,15 +48,16 @@ interface CartSidebarProps {
 }
 
 export function CartSidebar({ cart, onCartUpdated, onOrderPlaced, staleNotice }: CartSidebarProps) {
-  const [busyDishId, setBusyDishId] = useState<string | null>(null);
+  const [updating, setUpdating] = useState(false);
   const [clearing, setClearing] = useState(false);
   const [previewing, setPreviewing] = useState(false);
   const [preview, setPreview] = useState<OrderPreviewSnapshot | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const cartBusy = updating || clearing || previewing;
 
   async function updateQuantity(dishId: string, nextQty: number) {
     setError(null);
-    setBusyDishId(dishId);
+    setUpdating(true);
     setPreview(null);
     try {
       const res =
@@ -76,7 +77,7 @@ export function CartSidebar({ cart, onCartUpdated, onOrderPlaced, staleNotice }:
     } catch {
       setError("Network error while updating cart.");
     } finally {
-      setBusyDishId(null);
+      setUpdating(false);
     }
   }
 
@@ -85,7 +86,12 @@ export function CartSidebar({ cart, onCartUpdated, onOrderPlaced, staleNotice }:
     setClearing(true);
     setPreview(null);
     try {
-      await fetch("/api/cart", { method: "DELETE" });
+      const res = await fetch("/api/cart", { method: "DELETE" });
+      if (!res.ok) {
+        const body = (await res.json()) as { error?: { message?: string } };
+        setError(body.error?.message ?? "Could not clear cart. Please try again.");
+        return;
+      }
       await onCartUpdated();
     } catch {
       setError("Could not clear cart.");
@@ -123,6 +129,7 @@ export function CartSidebar({ cart, onCartUpdated, onOrderPlaced, staleNotice }:
   if (preview) {
     return (
       <OrderConfirmationCard
+        key={preview.confirmationId}
         preview={preview}
         onSuccess={async (orderId) => {
           setPreview(null);
@@ -135,118 +142,128 @@ export function CartSidebar({ cart, onCartUpdated, onOrderPlaced, staleNotice }:
   }
 
   return (
-    <div
+    <section
       data-testid="live-cart-panel"
-      className="flex flex-col gap-3 rounded-2xl border border-[#E6DCCB] bg-[#FFFDF9] p-4 shadow-xs"
+      aria-label="Your cart"
+      className="rounded-2xl border border-[#E7DEC9] bg-white p-5"
     >
-      <div className="flex items-center justify-between gap-2">
-        <h2 className="text-sm font-bold text-[#1C1917]">Live Cart</h2>
+      <div className="mb-5 flex items-center justify-between gap-3">
+        <h2 className="font-display text-2xl font-semibold text-[#191614]">Your cart</h2>
         {cart && cart.items.length > 0 && (
-          <div className="flex items-center gap-2">
-            <span className="rounded-full bg-[#F5EFE3] px-2 py-0.5 font-mono text-[11px] font-semibold text-[#57534E]">
-              {cart.hasActiveConfirmation ? "Preview Ready" : "Cart Active"}
-            </span>
-            <button
-              type="button"
-              disabled={clearing}
-              onClick={clearEntireCart}
-              className="text-xs font-medium text-red-700 hover:underline disabled:opacity-50"
-            >
-              Clear
-            </button>
-          </div>
+          <button
+            type="button"
+            disabled={cartBusy}
+            onClick={clearEntireCart}
+            className="min-h-11 px-2 text-sm font-medium text-red-700 underline-offset-4 hover:underline disabled:opacity-50"
+          >
+            {clearing ? "Clearing…" : "Clear"}
+          </button>
         )}
       </div>
-
       {cart?.orderBudgetInr != null && (
-        <p className="text-xs text-[#57534E]">
-          Total limit for this cart: ₹{cart.orderBudgetInr}. Change it explicitly in chat.
+        <p className="mb-3 text-sm text-[#5A534C]">
+          Total limit: <strong>₹{cart.orderBudgetInr}</strong> · change in chat
         </p>
       )}
       {Boolean(cart?.statedAllergens?.length) && (
-        <p className="text-xs text-[#57534E]">
-          Excluded across checkout: {cart?.statedAllergens?.join(", ")}. Edit your profile to change
-          exclusions.
+        <p className="mb-3 text-sm text-[#5A534C]">
+          Excluding {cart?.statedAllergens?.join(", ")}.{" "}
+          <a href="/profile" className="text-action font-medium underline underline-offset-4">
+            Edit profile
+          </a>
         </p>
       )}
       {staleNotice && (
-        <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+        <p role="status" className="mb-4 rounded-xl bg-amber-50 p-3 text-sm text-amber-950">
           {staleNotice}
-        </div>
-      )}
-
-      {!cart || cart.items.length === 0 ? (
-        <p className="rounded-xl border border-dashed border-[#D6CBB8] p-4 text-xs text-[#78716C]">
-          Your cart is empty. Ask Genie or browse Discover to add compliant dishes.
         </p>
+      )}
+      {!cart ? (
+        <p className="py-5 text-sm text-[#5A534C]">Loading your cart…</p>
+      ) : cart.items.length === 0 ? (
+        <div className="py-5">
+          <p className="font-medium text-[#191614]">Something good starts here.</p>
+          <p className="mt-2 text-sm leading-6 text-[#5A534C]">
+            Ask Genie for a meal or{" "}
+            <a href="/discover" className="text-action font-medium underline underline-offset-4">
+              browse menus
+            </a>
+            .
+          </p>
+        </div>
       ) : (
         <>
           {cart.restaurant && (
-            <div className="rounded-xl bg-[#F5EFE3] px-3 py-2">
-              <div className="text-xs font-bold text-[#1C1917]">
-                {cart.restaurant.name}{" "}
-                <span className="font-normal text-[#57534E]">· {cart.restaurant.city}</span>
-              </div>
-              <div className="mt-0.5 text-[11px] text-[#57534E]">
-                {cart.restaurant.cuisine} · Est. delivery {cart.etaMinutes ?? "-"} min
-              </div>
+            <div className="mb-3 rounded-xl bg-[#FAF6EE] p-3">
+              <h3 className="font-semibold text-[#191614]">{cart.restaurant.name}</h3>
+              <p className="mt-1 text-sm text-[#5A534C]">
+                {cart.restaurant.cuisine} · {cart.restaurant.city}
+              </p>
+              <p className="mt-1 text-sm font-medium text-[#157347]">
+                {cart.etaMinutes === null
+                  ? "Delivery estimate at review"
+                  : `Arrives in about ${cart.etaMinutes} min`}
+              </p>
             </div>
           )}
-
-          <ul className="divide-y divide-[#E6DCCB]">
+          <ul className="divide-y divide-[#E7DEC9]">
             {cart.items.map((item) => {
-              const isBusy = busyDishId === item.dishId;
               return (
-                <li key={item.dishId} className="flex flex-col gap-1.5 py-2.5 text-xs">
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <div className="font-semibold text-[#1C1917]">
+                <li key={item.dishId} className="py-4">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="text-base font-semibold break-words text-[#191614]">
                         {item.quantity}x {item.name}
-                      </div>
-                      <div className="mt-0.5 flex flex-wrap gap-1.5 text-[10px]">
-                        <span className="rounded bg-[#ECFDF5] px-1.5 py-0.5 font-medium text-[#15803D]">
-                          {item.jainFriendly ? "Jain" : item.vegType}
-                        </span>
-                        {item.allergens.length > 0 && (
-                          <span className="rounded bg-amber-50 px-1.5 py-0.5 text-amber-900">
-                            Allergens: {item.allergens.join(", ")}
-                          </span>
-                        )}
-                      </div>
+                      </p>
+                      <p className="mt-1 text-[13px] text-[#157347]">
+                        {item.jainFriendly
+                          ? "Jain"
+                          : item.vegType === "veg"
+                            ? "Vegetarian"
+                            : item.vegType}
+                      </p>
+                      {item.allergens.length > 0 && (
+                        <p className="mt-1 text-[13px] text-amber-900">
+                          Contains {item.allergens.join(", ")}
+                        </p>
+                      )}
                     </div>
-                    <span className="font-mono font-semibold text-[#1C1917]">
+                    <span className="shrink-0 text-base font-semibold text-[#191614] tabular-nums">
                       ₹{item.lineTotalInr}
                     </span>
                   </div>
-
-                  <div className="flex items-center justify-between pt-1">
-                    <div className="inline-flex items-center rounded-lg border border-[#D6CBB8] bg-white">
+                  <div className="mt-3 flex items-center justify-between gap-2">
+                    <div className="inline-flex items-center overflow-hidden rounded-xl border border-[#8A7F6D] bg-white">
                       <button
                         type="button"
                         aria-label={`Decrease quantity of ${item.name}`}
-                        disabled={isBusy}
+                        disabled={cartBusy}
                         onClick={() => updateQuantity(item.dishId, item.quantity - 1)}
-                        className="px-2 py-0.5 text-xs font-bold text-[#292524] hover:bg-[#F5EFE3] disabled:opacity-50"
+                        className="h-11 w-11 text-lg font-medium hover:bg-[#F4EDE0] focus-visible:-outline-offset-4 disabled:opacity-50"
                       >
                         −
                       </button>
-                      <span className="px-2 font-mono text-xs">{item.quantity}</span>
+                      <span
+                        aria-live="polite"
+                        className="min-w-8 text-center text-sm font-semibold tabular-nums"
+                      >
+                        {item.quantity}
+                      </span>
                       <button
                         type="button"
                         aria-label={`Increase quantity of ${item.name}`}
-                        disabled={isBusy}
+                        disabled={cartBusy}
                         onClick={() => updateQuantity(item.dishId, item.quantity + 1)}
-                        className="px-2 py-0.5 text-xs font-bold text-[#292524] hover:bg-[#F5EFE3] disabled:opacity-50"
+                        className="h-11 w-11 text-lg font-medium hover:bg-[#F4EDE0] focus-visible:-outline-offset-4 disabled:opacity-50"
                       >
                         +
                       </button>
                     </div>
-
                     <button
                       type="button"
-                      disabled={isBusy}
+                      disabled={cartBusy}
                       onClick={() => updateQuantity(item.dishId, 0)}
-                      className="text-[11px] font-medium text-red-700 hover:underline disabled:opacity-50"
+                      className="min-h-11 px-2 text-sm font-medium text-red-700 hover:underline disabled:opacity-50"
                     >
                       Remove
                     </button>
@@ -255,43 +272,55 @@ export function CartSidebar({ cart, onCartUpdated, onOrderPlaced, staleNotice }:
               );
             })}
           </ul>
-
-          <div className="space-y-1 border-t border-[#E6DCCB] pt-2 text-xs">
-            <div className="flex justify-between font-bold text-[#1C1917]">
-              <span>Subtotal ({cart.totalQuantity} items)</span>
-              <span className="font-mono">₹{cart.totalInr}</span>
+          <dl className="space-y-2 border-t border-[#E7DEC9] pt-4 text-sm text-[#5A534C]">
+            <div className="flex justify-between gap-3">
+              <dt>
+                Subtotal · {cart.totalQuantity} {cart.totalQuantity === 1 ? "item" : "items"}
+              </dt>
+              <dd className="tabular-nums">₹{cart.subtotalInr}</dd>
             </div>
-            {cart.exceedsHighValueThreshold && (
-              <p className="rounded-lg bg-orange-50 px-2.5 py-1.5 text-[11px] font-medium text-[#C2410C]">
-                Total exceeds ₹2,000 — additional high-value confirmation required before ordering.
-              </p>
-            )}
-            {cart.exceedsUserBudget && (
-              <p className="rounded-lg bg-amber-50 px-2.5 py-1.5 text-[11px] text-amber-900">
-                Exceeds saved default budget (₹{cart.defaultBudgetInr}).
-              </p>
-            )}
-            <p className="text-[10px] leading-4 text-[#78716C]">
-              {cart.crossContaminationDisclaimer}
+            <div className="flex justify-between gap-3">
+              <dt>Delivery & fees</dt>
+              <dd className="tabular-nums">
+                ₹{Math.max(0, Math.round((cart.totalInr - cart.subtotalInr) * 100) / 100)}
+              </dd>
+            </div>
+            <div className="flex justify-between gap-3 pt-2 text-lg font-semibold text-[#191614]">
+              <dt>Total</dt>
+              <dd className="tabular-nums">₹{cart.totalInr}</dd>
+            </div>
+          </dl>
+          {cart.exceedsHighValueThreshold && (
+            <p className="mt-3 rounded-xl bg-orange-50 p-3 text-sm text-[#9A3412]">
+              Orders above ₹2,000 need an extra confirmation.
             </p>
-          </div>
-
-          {error && (
-            <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800">
-              {error}
-            </div>
           )}
-
+          {cart.exceedsUserBudget && (
+            <p className="mt-3 rounded-xl bg-amber-50 p-3 text-sm text-amber-950">
+              Above your saved budget of ₹{cart.defaultBudgetInr}. You’ll be asked to confirm.
+            </p>
+          )}
           <button
             type="button"
-            disabled={previewing}
+            disabled={cartBusy}
             onClick={handlePreviewOrder}
-            className="w-full rounded-xl bg-[#EA580C] px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-[#C2410C] disabled:opacity-50"
+            className="button-primary mt-5 w-full"
           >
-            {previewing ? "Validating guardrails..." : "Review & Confirm Order"}
+            {previewing ? "Preparing review…" : "Review order"}
           </button>
+          <p className="mt-3 text-[13px] leading-5 text-[#5A534C]">
+            {cart.crossContaminationDisclaimer}
+          </p>
         </>
       )}
-    </div>
+      {error && (
+        <p
+          role="alert"
+          className="mt-3 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800"
+        >
+          {error}
+        </p>
+      )}
+    </section>
   );
 }

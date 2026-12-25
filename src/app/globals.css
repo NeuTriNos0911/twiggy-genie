@@ -10,11 +10,16 @@
   --ember-hover: #c74108;
   --leaf: #157347;
   --hairline: #e7dec9;
+  --action: #c74108;
+  --action-hover: #a93606;
+  --control-border: #8a7f6d;
 }
 
 @theme inline {
   --color-background: var(--canvas);
   --color-foreground: var(--ink);
+  --color-action: var(--action);
+  --color-action-hover: var(--action-hover);
   --font-display: var(--font-display);
   --font-sans: var(--font-sans);
   --font-mono: var(--font-mono);
@@ -32,4 +37,74 @@ body {
 
 .font-display {
   font-family: var(--font-display), Georgia, Cambria, "Times New Roman", serif;
+}
+
+@layer base {
+  :where(button, a, input, textarea, select, summary):focus-visible {
+    outline: 2px solid var(--action);
+    outline-offset: 3px;
+  }
+  button,
+  summary {
+    cursor: pointer;
+  }
+  button:disabled {
+    cursor: not-allowed;
+  }
+}
+
+@layer components {
+  .button-primary,
+  .button-secondary,
+  .button-confirm {
+    display: inline-flex;
+    min-height: 44px;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    border-radius: 12px;
+    padding: 10px 16px;
+    font-size: 14px;
+    line-height: 1.5;
+    font-weight: 600;
+    transition:
+      background-color 150ms,
+      border-color 150ms;
+  }
+  .button-primary {
+    background: var(--action);
+    color: white;
+  }
+  .button-primary:hover {
+    background: var(--action-hover);
+  }
+  .button-secondary {
+    border: 1px solid var(--control-border);
+    background: white;
+    color: var(--ink);
+  }
+  .button-secondary:hover {
+    background: var(--surface-warm);
+  }
+  .button-confirm {
+    background: var(--leaf);
+    color: white;
+  }
+  .button-confirm:hover {
+    background: #116039;
+  }
+  :is(.button-primary, .button-secondary, .button-confirm):disabled {
+    opacity: 0.5;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }
