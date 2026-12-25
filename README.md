@@ -2,7 +2,7 @@
 
 Authenticated remote **Model Context Protocol (MCP)** server, serverless **Twiggy Commerce API**, deterministic safety guardrails, and **Genie AI** ordering assistant — built for the **India AI Open Round 2 (AI Engineer)** assignment.
 
-> **Submission status (26 December 2026):** The corrected 40-intent live run recorded **37 passed / 2 failed / 1 provider skip** (37/39 executed). After fixing the two remaining agent issues, a separate targeted run passed **3/3**, covering the skipped intent and both failures. All **40 distinct intents have a passing result across those two runs**, with **0 observed safety violations**; this is not a single-run 40/40 claim. Migration `0003_checkout_constraints` is applied and verified in Neon. Release verification and production deployment status are tracked in [SUBMISSION.md](./SUBMISSION.md).
+> **Submission status (26 December 2026):** The corrected 40-intent live run recorded **37 passed / 2 failed / 1 provider skip** (37/39 executed). After fixing the two remaining agent issues, a separate targeted run passed **3/3**, covering the skipped intent and both failures. All **40 distinct intents have a passing result across those two runs**, with **0 observed safety violations**; this is not a single-run 40/40 claim. Migration `0003_checkout_constraints` is applied and verified in Neon. The release is deployed; production audits passed **2/2**, with **8/8** additional allergy, budget and confirmation checks. Release evidence and remaining owner confirmations are tracked in [SUBMISSION.md](./SUBMISSION.md).
 
 ---
 

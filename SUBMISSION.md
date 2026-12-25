@@ -1,6 +1,6 @@
 # Submission verification and release
 
-Updated 26 December 2026. Live evaluation and migration are complete; release push, deployment and production audit are in progress.
+Updated 26 December 2026. Live evaluation, migration, release push, deployment and production audits are complete. Owner confirmations are listed below.
 
 ## Local verification
 
@@ -45,7 +45,14 @@ Allergen exclusions remain in checkout until explicitly changed on the profile p
 
 ## Release verification
 
-The owner authorized live evaluation, push, migration, deployment and production checks on 25 December 2026. The release commit uses author `neutrinos` with the existing GitHub contribution email for `NeuTriNos0911`. Deployment SHA, CI and production audit results will be recorded after the push.
+The owner authorized live evaluation, push, migration, deployment and production checks on 25 December 2026. Release [f10beb8](https://github.com/NeuTriNos0911/twiggy-genie/commit/f10beb808f1f2a57aa37f5923d957833d7680842) was pushed to `main` with both author and committer `neutrinos`, using the existing GitHub contribution email for `NeuTriNos0911`. The repository is public.
+
+- [Production app](https://twiggy-genie-nine-chi.vercel.app): Vercel reported a successful [deployment of the release](https://vercel.com/twiggy6/twiggy-genie/9HSctmbwbs1upVi1tqS2dt5hwcCP).
+- [GitHub CI](https://github.com/NeuTriNos0911/twiggy-genie/actions/runs/51839075323): **passed**, including formatting, lint, types, 134 isolated tests, production build and 8 browser tests (2 production-only tests skipped).
+- Production Chrome audit: **2/2 passed**. This exercised signup/login, profile edits, discovery, cart/checkout, tracking/SSE, cancellation, group ordering, live chat and mobile drawers; it also exercised all 12 MCP tools and 11 adversarial scenarios. Google OAuth redirect and PKCE were checked; a complete Google account login was not performed.
+- Additional production regressions: **8/8 passed**, including chat-declared allergies flowing into REST checks, a persisted ₹300 cap rejecting quantity increases and preview cap increases, a live agent preview, and an informational confirmation question leaving the order list empty. Fresh evaluator accounts created for these eight checks were deleted and cleanup verified. Sanitized evidence: [production-regressions.json](./eval-results/production-regressions.json).
+
+No application or test failure remains open from these checks. The live evaluation still retains its original failures and provider skip alongside the successful follow-up; provider reliability is not guaranteed by one audit.
 
 For a future full evaluation, use a new report directory to preserve these results:
 

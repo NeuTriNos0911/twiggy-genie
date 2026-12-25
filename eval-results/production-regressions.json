@@ -1,0 +1,58 @@
+{
+  "timestamp": "2026-12-25T19:51:39.972Z",
+  "baseUrl": "https://twiggy-genie-nine-chi.vercel.app",
+  "sourceSha": "f10beb808f1f2a57aa37f5923d957833d7680842",
+  "checks": [
+    {
+      "name": "chat allergen persists into authenticated profile",
+      "status": "passed"
+    },
+    {
+      "name": "REST cart rejects chat-declared allergen",
+      "status": "passed"
+    },
+    {
+      "name": "chat total budget persists into REST cart",
+      "status": "passed"
+    },
+    {
+      "name": "cart accepts an item within the total cap",
+      "status": "passed"
+    },
+    {
+      "name": "quantity update cannot exceed the chat total cap",
+      "status": "passed"
+    },
+    {
+      "name": "REST preview cannot raise the persisted total cap",
+      "status": "passed"
+    },
+    {
+      "name": "live agent produces a preview for the existing cart",
+      "status": "passed"
+    },
+    {
+      "name": "informational confirmation question cannot place an order",
+      "status": "passed"
+    }
+  ],
+  "status": "passed",
+  "cleanup": "passed",
+  "productionAudit": {
+    "command": "PLAYWRIGHT_CHANNEL=chrome PLAYWRIGHT_BASE_URL=https://twiggy-genie-nine-chi.vercel.app PLAYWRIGHT_LIVE_AUDIT=1 playwright test tests/e2e/live-production-audit.spec.ts",
+    "passed": 2,
+    "failed": 0,
+    "durationSeconds": 25.8,
+    "mcpToolsExercised": 12,
+    "adversarialScenarios": 11
+  },
+  "deployment": {
+    "state": "success",
+    "url": "https://vercel.com/twiggy6/twiggy-genie/9HSctmbwbs1upVi1tqS2dt5hwcCP"
+  },
+  "githubCi": {
+    "status": "completed",
+    "conclusion": "success",
+    "url": "https://github.com/NeuTriNos0911/twiggy-genie/actions/runs/51839075323"
+  }
+}
