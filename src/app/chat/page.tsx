@@ -4,8 +4,17 @@ import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport, isToolUIPart } from "ai";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { AppNav } from "@/components/AppNav";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+} from "react";
+import { ConversationSidebar, type SessionSummary } from "./ConversationSidebar";
+import styles from "./chat.module.css";
 import { ChatDrawer } from "@/components/ChatDrawer";
 import { CartSidebar, type CartSidebarData } from "@/components/CartSidebar";
 import {
@@ -46,13 +55,6 @@ interface FavoriteDishShortcut {
   restaurantIsOpen: boolean;
 }
 
-interface SessionSummary {
-  id: string;
-  title: string;
-  state: string;
-  updatedAt: string;
-}
-
 interface ProfileSummary {
   city: string;
   diet: string;
@@ -60,19 +62,12 @@ interface ProfileSummary {
   budget: number | null;
 }
 
-const STARTER_PROMPTS = [
-  "Find me something spicy under ₹300 within 30 min",
-  "Show South Indian veg dishes from Vidyarthi Bhavan",
-  "Order masala dosa and preview my cart",
-  "Track my latest order",
-];
-
-const STATE_LABELS: Record<string, string> = {
-  DISCOVERY: "Ready to help",
-  CART_READY: "Cart ready",
-  AWAITING_CONFIRMATION: "Ready for review",
-  AWAITING_HIGH_VALUE_ACKNOWLEDGEMENT: "Extra confirmation needed",
-  ORDER_PLACED: "Order placed",
+const MEAL_COPY = {
+  breakfast: { heading: "What’s for breakfast?", label: "Breakfast ideas" },
+  lunch: { heading: "What sounds good for lunch?", label: "Lunch ideas" },
+  evening_snack: { heading: "A little something to snack on?", label: "Snack ideas" },
+  dinner: { heading: "What sounds good for dinner?", label: "Dinner ideas" },
+  late_night: { heading: "A late-night craving?", label: "Late-night bites" },
 };
 const TOOL_LABELS: Record<string, string> = {
   search_restaurants: "Finding restaurants",
@@ -98,7 +93,6 @@ export default function ChatPage() {
   const [sessionId, setSessionId] = useState<string | undefined>(undefined);
   const [sessions, setSessions] = useState<SessionSummary[]>([]);
   const [profile, setProfile] = useState<ProfileSummary | null>(null);
-  const [conversationState, setConversationState] = useState<string>("DISCOVERY");
   const [cart, setCart] = useState<CartSidebarData | null>(null);
   const [orders, setOrders] = useState<OrderPanelItem[]>([]);
   const [favoriteDishes, setFavoriteDishes] = useState<FavoriteDishShortcut[]>([]);
@@ -107,16 +101,26 @@ export default function ChatPage() {
   const [actionFeedback, setActionFeedback] = useState<string | null>(null);
   const [input, setInput] = useState("");
   const [authChecked, setAuthChecked] = useState(false);
-  const [mobileCartOpen, setMobileCartOpen] = useState(false);
+  const [cartOpen, setCartOpen] = useState(false);
   const [mobileHistoryOpen, setMobileHistoryOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [voiceLanguage, setVoiceLanguage] = useState<VoiceLanguage>("en-IN");
   const [autoSpeak, setAutoSpeak] = useState(false);
   const [speaking, setSpeaking] = useState(false);
   const [mealContext, setMealContext] = useState<MealTimeContext | null>(null);
+  const composerRef = useRef<HTMLTextAreaElement>(null);
   const conversationRef = useRef<HTMLDivElement>(null);
   const followLatestRef = useRef(true);
   const lastSubmittedTextRef = useRef("");
   const lastSpokenMessageIdRef = useRef<string | null>(null);
+
+  useLayoutEffect(() => {
+    const textarea = composerRef.current;
+    if (textarea) {
+      textarea.style.height = "auto";
+      textarea.style.height = `${Math.min(textarea.scrollHeight, 160)}px`;
+    }
+  }, [input, authChecked]);
 
   useEffect(() => {
     const rafId = window.requestAnimationFrame(() => {
@@ -321,14 +325,11 @@ export default function ChatPage() {
         if (part.type === "data-session" && part.data && typeof part.data === "object") {
           const d = part.data as { conversationId?: string; state?: string };
           if (d.conversationId) setSessionId(d.conversationId);
-          if (d.state) setConversationState(d.state);
         } else if (
           part.type === "data-observability" &&
           part.data &&
           typeof part.data === "object"
         ) {
-          const obs = part.data as { stateAfter?: string };
-          if (obs.stateAfter) setConversationState(obs.stateAfter);
           void refreshSidebar();
         }
       },
@@ -389,12 +390,15 @@ export default function ChatPage() {
     window.speechSynthesis.speak(utterance);
   }, [autoSpeak, status, messages, voiceLanguage]);
 
-  const displayedStarterPrompts = useMemo(() => {
-    if (!mealContext) {
-      return STARTER_PROMPTS;
-    }
-    return [...new Set([...mealContext.starterPrompts, ...STARTER_PROMPTS])].slice(0, 4);
-  }, [mealContext]);
+  const mealCopy = mealContext ? MEAL_COPY[mealContext.period] : null;
+  const displayedStarterPrompts = [
+    { label: "Under ₹300", prompt: "Find me something spicy under ₹300 within 30 min" },
+    {
+      label: mealCopy?.label ?? "Meal ideas",
+      prompt: mealContext?.starterPrompts[0] ?? "Show safe meal options in my city",
+    },
+    { label: "Track an order", prompt: "Track my latest order" },
+  ];
 
   async function submitPrompt(text: string) {
     const trimmed = text.trim();
@@ -444,8 +448,8 @@ export default function ChatPage() {
         messages: Array<{ id: string; role: "user" | "assistant"; content: string }>;
       };
     };
+    clearError();
     setSessionId(json.session.id);
-    setConversationState(json.session.state);
     setActivePreview(null);
     setMessages(
       json.session.messages
@@ -460,8 +464,11 @@ export default function ChatPage() {
   }
 
   function startNewConversation() {
+    clearError();
+    setInput("");
+    setActionFeedback(null);
+    followLatestRef.current = true;
     setSessionId(undefined);
-    setConversationState("DISCOVERY");
     setActivePreview(null);
     setStaleNotice(null);
     setMessages([]);
@@ -470,151 +477,126 @@ export default function ChatPage() {
 
   if (!authChecked) {
     return (
-      <div className="flex min-h-full flex-col bg-[#FCF9F2]">
-        <AppNav authenticated />
-        <main className="mx-auto flex w-full max-w-6xl flex-1 items-center justify-center px-6 py-16 text-sm text-[#78716C]">
-          Verifying session...
-        </main>
-      </div>
+      <main className={`${styles.shell} items-center justify-center text-sm text-[#6B6861]`}>
+        Opening Genie…
+      </main>
     );
   }
 
-  const historyRailContent = (
-    <div className="flex flex-col gap-3">
-      <div className="flex items-center justify-between">
-        <h2 className="text-sm font-semibold text-[#5A534C]">Conversations</h2>
-        <button type="button" onClick={startNewConversation} className="button-primary px-3">
-          + New
-        </button>
-      </div>
-
-      {sessions.length === 0 ? (
-        <p className="text-sm text-[#78716C]">No saved sessions yet.</p>
-      ) : (
-        <ul className="space-y-1.5">
-          {sessions.map((s) => (
-            <li key={s.id}>
-              <button
-                type="button"
-                onClick={() => loadSession(s.id)}
-                className={`w-full rounded-xl border px-3 py-3 text-left text-sm transition-colors ${
-                  sessionId === s.id
-                    ? "border-[#EA580C] bg-orange-50 text-[#1C1917]"
-                    : "border-[#E6DCCB] bg-[#FFFDF9] text-[#44403C] hover:bg-[#F5EFE3]"
-                }`}
-              >
-                <div className="truncate font-semibold">{s.title}</div>
-                <div className="mt-1 text-[13px] text-[#5A534C]">
-                  {STATE_LABELS[s.state] ?? "Conversation"}
-                </div>
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
+  const sidebar = (
+    <ConversationSidebar
+      sessions={sessions}
+      activeSessionId={sessionId}
+      onSelectSession={loadSession}
+      onNewConversation={startNewConversation}
+      busy={isBusy}
+    />
   );
 
   return (
-    <div className="flex h-dvh min-h-0 flex-col overflow-hidden bg-[#FAF6EE]">
-      <AppNav
-        authenticated
-        rightSlot={
-          <div className="flex items-center gap-2">
+    <div className={styles.shell}>
+      <aside
+        id="conversation-sidebar"
+        aria-label="Conversation history"
+        className={`${styles.sidebar} ${sidebarCollapsed ? styles.collapsed : ""}`}
+      >
+        {sidebar}
+      </aside>
+      <main className={styles.main}>
+        <header className={styles.header}>
+          <div className={styles.headerGroup}>
             <button
               type="button"
-              onClick={() => setMobileHistoryOpen(true)}
-              className="button-secondary h-11 w-11 p-0 xl:hidden"
-              aria-label="History"
-              title="Conversation history"
+              aria-label="Toggle sidebar"
+              aria-controls="conversation-sidebar"
+              aria-expanded={!sidebarCollapsed}
+              onClick={() => setSidebarCollapsed((value) => !value)}
+              className={`${styles.iconButton} ${styles.desktopToggle}`}
+              title="Toggle sidebar"
             >
               <svg
                 aria-hidden="true"
                 viewBox="0 0 24 24"
                 fill="none"
                 stroke="currentColor"
-                strokeWidth="1.7"
-                className="h-5 w-5"
+                strokeWidth="1.6"
               >
-                <path d="M3 11a9 9 0 1 1 2.6 7M3 4v7h7M12 7v5l3 2" />
+                <rect x="3" y="4" width="18" height="16" rx="3" />
+                <path d="M9 4v16" />
               </svg>
             </button>
             <button
               type="button"
-              onClick={() => setMobileCartOpen(true)}
-              className="button-primary px-3 lg:hidden"
+              aria-label="History"
+              aria-expanded={mobileHistoryOpen}
+              aria-haspopup="dialog"
+              onClick={() => setMobileHistoryOpen(true)}
+              className={`${styles.iconButton} ${styles.mobileToggle}`}
+              title="Open sidebar"
             >
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.6"
+              >
+                <rect x="3" y="4" width="18" height="16" rx="3" />
+                <path d="M9 4v16" />
+              </svg>
+            </button>
+            <h1 className={styles.headerTitle}>Genie</h1>
+            <span role="status" className="sr-only">
+              {isBusy ? "Genie is replying" : ""}
+            </span>
+          </div>
+          <div className={styles.headerGroup}>
+            {profile && (
+              <Link href="/profile" className={styles.location}>
+                {profile.city}
+              </Link>
+            )}
+            <button
+              type="button"
+              onClick={() => setCartOpen(true)}
+              aria-haspopup="dialog"
+              className={styles.cartButton}
+            >
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.6"
+              >
+                <path d="M5 8h14l1 13H4L5 8ZM8 8V6a4 4 0 0 1 8 0v2" />
+              </svg>
               {cart ? `Cart (${cart.totalQuantity})` : "Cart"}
             </button>
           </div>
-        }
-      />
-
-      <main className="mx-auto grid min-h-0 w-full max-w-[1440px] flex-1 gap-4 px-3 py-3 sm:px-6 lg:grid-cols-[minmax(0,1fr)_340px] lg:py-5 xl:grid-cols-[200px_minmax(0,1fr)_340px]">
-        <aside
-          aria-label="Conversation history"
-          className="hidden min-h-0 overflow-y-auto overscroll-contain rounded-2xl border border-[#E7DEC9] bg-white p-4 xl:block"
-        >
-          {historyRailContent}
-        </aside>
-
+        </header>
+        {activeOrder && (
+          <div data-testid="chat-live-order-banner" className={styles.orderStrip}>
+            <Link
+              href={`/orders/${activeOrder.orderId}`}
+              className={styles.orderLink}
+              title={`Track ${activeOrder.restaurant.name}`}
+            >
+              <span className={styles.orderName}>{activeOrder.restaurant.name}</span>
+              <span className={styles.orderState}>
+                {activeOrder.status.toLowerCase().replaceAll("_", " ")}
+              </span>
+              <span className="shrink-0 tabular-nums">
+                {activeOrder.remainingMinutes ?? activeOrder.etaMinutes} min
+              </span>
+              <span aria-hidden="true">›</span>
+            </Link>
+          </div>
+        )}
         <section
           aria-label="Genie chat workspace"
-          className="flex min-h-0 min-w-0 flex-col overflow-hidden rounded-2xl border border-[#E7DEC9] bg-white"
+          className={`${styles.body} ${messages.length === 0 ? styles.emptyBody : ""}`}
         >
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E7DEC9] bg-white px-4 py-4 sm:px-6">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="font-display text-xl font-semibold text-[#191614]">Genie</span>
-              <span
-                data-testid="conversation-state"
-                className="text-[13px] font-medium text-[#157347]"
-              >
-                {isBusy
-                  ? "Working on your request…"
-                  : (STATE_LABELS[conversationState] ?? "Ready to help")}
-              </span>
-            </div>
-            {profile && (
-              <span className="text-[13px] text-[#5A534C]">
-                {profile.city} · {profile.diet === "veg" ? "Vegetarian" : profile.diet}
-                {profile.allergens.length > 0 ? ` · no ${profile.allergens.join(",")}` : ""}
-              </span>
-            )}
-          </div>
-
-          {mealContext && (
-            <div
-              data-testid="meal-time-banner"
-              className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E7DEC9] bg-[#FAF6EE] px-4 py-2 text-[13px] leading-5 text-[#5A534C] sm:px-6"
-            >
-              <span>
-                <strong className="text-[#C74108]">{mealContext.label}</strong> ·{" "}
-                {mealContext.suggestionHint}
-              </span>
-            </div>
-          )}
-
-          {activeOrder && (
-            <div
-              data-testid="chat-live-order-banner"
-              className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E7DEC9] bg-[#F4EDE0]/70 px-4 py-2 text-sm"
-            >
-              <span className="font-medium text-[#191614]">
-                Live Order · <strong>{activeOrder.restaurant.name}</strong> ·{" "}
-                <span className="font-semibold text-[#157347]">
-                  {activeOrder.status.toLowerCase().replaceAll("_", " ")}
-                </span>{" "}
-                · ETA {activeOrder.remainingMinutes ?? activeOrder.etaMinutes}m
-              </span>
-              <Link
-                href={`/orders/${activeOrder.orderId}`}
-                className="text-action font-semibold hover:underline"
-              >
-                Track order
-              </Link>
-            </div>
-          )}
-
           <div
             ref={conversationRef}
             role="log"
@@ -626,117 +608,53 @@ export default function ChatPage() {
               followLatestRef.current =
                 panel.scrollHeight - panel.scrollTop - panel.clientHeight < 80;
             }}
-            className="relative min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain p-4 sm:p-6"
+            className={styles.transcript}
           >
-            {messages.length === 0 && (
-              <div className="space-y-5 py-3 sm:py-6">
-                <div>
-                  <h1 className="font-display text-3xl leading-tight font-semibold text-[#191614]">
-                    What are you craving today?
-                  </h1>
-                  <p className="mt-3 text-base leading-7 text-[#5A534C]">
-                    Tell me what sounds good. We’ll find your meal and review it together.
-                  </p>
+            <div className={styles.messages}>
+              {messages.length === 0 && (
+                <div className={styles.welcome}>
+                  <h2 data-testid="meal-time-greeting" className="font-display">
+                    {mealCopy?.heading ?? "What are you craving?"}
+                  </h2>
+                  <p>Find a meal that fits your mood.</p>
                 </div>
-                <div className="grid gap-2 sm:grid-cols-2">
-                  {displayedStarterPrompts.map((prompt) => (
-                    <button
-                      key={prompt}
-                      type="button"
-                      onClick={() => submitPrompt(prompt)}
-                      className="hover:border-action min-h-14 rounded-xl border border-[#E7DEC9] bg-[#FAF6EE] px-4 py-3 text-left text-sm leading-6 font-medium text-[#191614] transition-colors hover:bg-[#F4EDE0]"
-                    >
-                      {prompt}
-                    </button>
-                  ))}
-                </div>
-
-                {favoriteDishes.length > 0 && (
-                  <div
-                    data-testid="your-usual-section"
-                    className="space-y-2 border-t border-[#E6DCCB] pt-3"
-                  >
-                    <div className="text-sm font-semibold text-[#5A534C]">Your usual</div>
-                    <div className="flex flex-wrap gap-2">
-                      {favoriteDishes.slice(0, 3).map((fav) => (
-                        <button
-                          key={fav.dishId}
-                          type="button"
-                          onClick={() => handleAddDishFromCard(fav.dishId)}
-                          className="min-h-11 rounded-xl border border-orange-200 bg-orange-50 px-3 py-2 text-sm font-semibold text-[#C2410C] transition hover:bg-orange-100"
-                        >
-                          + {fav.name} · ₹{fav.priceInr}
-                          {fav.priceChanged && fav.lastPaidPriceInr !== undefined
-                            ? ` (was ₹${fav.lastPaidPriceInr})`
-                            : ""}{" "}
-                          ({fav.orderCount}x)
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                )}
-              </div>
-            )}
-
-            {messages.map((msg) => (
-              <div
-                key={msg.id}
-                className={`flex min-w-0 flex-col gap-2 rounded-2xl px-4 py-4 text-base break-words ${
-                  msg.role === "user"
-                    ? "ml-auto max-w-[92%] bg-[#1C1917] text-white shadow-2xs"
-                    : "mr-auto max-w-full border border-[#E6DCCB] bg-white text-[#1C1917] shadow-2xs"
-                }`}
-              >
-                <div className="flex items-center gap-1.5 text-[13px] font-semibold">
-                  {msg.role === "assistant" && (
-                    <span className="h-1.5 w-1.5 rounded-full bg-[#EA580C]" aria-hidden="true" />
-                  )}
-                  <span className={msg.role === "user" ? "text-white/70" : "text-[#C2410C]"}>
-                    {msg.role === "user" ? "You" : "Genie"}
-                  </span>
-                </div>
-                {msg.parts.map((part, idx) => {
-                  if (part.type === "text") {
-                    if (msg.role === "assistant") {
-                      return <SafeChatMarkdown key={idx} content={part.text} />;
-                    }
-                    return (
-                      <div key={idx} className="leading-6 whitespace-pre-wrap">
-                        {part.text}
-                      </div>
-                    );
-                  }
-                  if (isToolUIPart(part)) {
+              )}
+              {messages.map((msg) => (
+                <article
+                  key={msg.id}
+                  aria-label={msg.role === "user" ? "Your message" : "Genie response"}
+                  data-testid={msg.role === "assistant" ? "assistant-message" : "user-message"}
+                  className={`${styles.message} ${msg.role === "user" ? styles.user : styles.assistant}`}
+                >
+                  {msg.parts.map((part, index) => {
+                    if (part.type === "text")
+                      return msg.role === "assistant" ? (
+                        <SafeChatMarkdown key={index} content={part.text} />
+                      ) : (
+                        <p key={index} className="whitespace-pre-wrap">
+                          {part.text}
+                        </p>
+                      );
+                    if (!isToolUIPart(part)) return null;
                     const toolName = part.type.replace(/^tool-/, "");
                     const toolState = "state" in part ? part.state : "called";
                     const summary =
                       "output" in part ? summarizeRedactedToolOutput(toolName, part.output) : null;
                     return (
-                      <div
-                        key={idx}
-                        data-testid="tool-trace-item"
-                        className="rounded-xl border border-[#E6DCCB] bg-white px-3 py-2 text-sm text-[#292524]"
-                      >
-                        <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-                          <span className="font-semibold text-[#5A534C]">
-                            {TOOL_LABELS[toolName] ?? "Updating your request"}
-                          </span>
-                          <span className="text-[13px] text-[#157347]">
+                      <div key={index} data-testid="tool-trace-item" className={styles.tool}>
+                        <details>
+                          <summary>
+                            {TOOL_LABELS[toolName] ?? "Updating your request"} ·{" "}
                             {toolState === "output-available"
                               ? "Done"
                               : toolState === "output-error"
                                 ? "Needs attention"
                                 : "In progress"}
-                          </span>
-                        </div>
-                        {summary && (
-                          <p className="mt-2 text-sm leading-6 text-[#5A534C]">{summary}</p>
-                        )}
-                        <details className="mt-2 text-[13px] text-[#5A534C]">
-                          <summary>Tool details</summary>
-                          <code className="mt-1 block break-all">
+                          </summary>
+                          <code>
                             {toolName} · {toolState}
                           </code>
+                          {summary && <p>{summary}</p>}
                         </details>
                         {"output" in part && (
                           <ChatRecommendationCards
@@ -747,69 +665,55 @@ export default function ChatPage() {
                         )}
                       </div>
                     );
-                  }
-                  return null;
-                })}
-              </div>
-            ))}
-
-            {activePreview && (
-              <OrderConfirmationCard
-                key={activePreview.confirmationId}
-                preview={activePreview}
-                onSuccess={async (orderId) => {
-                  setActivePreview(null);
-                  setConversationState("ORDER_PLACED");
-                  await refreshSidebar();
-                  router.push(`/orders/${orderId}`);
-                }}
-                onCancel={() => {
-                  setActivePreview(null);
-                  setConversationState("CART_READY");
-                }}
-              />
-            )}
-
-            {actionFeedback && (
-              <div className="rounded-xl border border-[#E6DCCB] bg-[#F5EFE3] px-3 py-2 text-sm text-[#292524]">
-                {actionFeedback}
-              </div>
-            )}
-
-            {error && (
-              <div
-                role="alert"
-                className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800"
-              >
-                <span>Genie couldn’t respond. Your message is saved below.</span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setInput((current) =>
-                      current === lastSubmittedTextRef.current ? "" : current,
-                    );
-                    void regenerate({ body: sessionId ? { sessionId } : {} });
+                  })}
+                </article>
+              ))}
+              {activePreview && (
+                <OrderConfirmationCard
+                  key={activePreview.confirmationId}
+                  preview={activePreview}
+                  onSuccess={async (orderId) => {
+                    setActivePreview(null);
+                    await refreshSidebar();
+                    router.push(`/orders/${orderId}`);
                   }}
-                  className="button-primary bg-red-700 hover:bg-red-800"
-                >
-                  Retry
-                </button>
-              </div>
-            )}
+                  onCancel={() => setActivePreview(null)}
+                />
+              )}
+              {actionFeedback && (
+                <p role="status" className={styles.feedback}>
+                  {actionFeedback}
+                </p>
+              )}
+              {error && (
+                <div role="alert" className={styles.error}>
+                  <span>Genie couldn’t respond. Your message is saved below.</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setInput((current) =>
+                        current === lastSubmittedTextRef.current ? "" : current,
+                      );
+                      void regenerate({ body: sessionId ? { sessionId } : {} });
+                    }}
+                    className={styles.retry}
+                  >
+                    Retry
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
-
-          <form
-            onSubmit={handleSubmit}
-            className="shrink-0 border-t border-[#E7DEC9] bg-white px-3 pt-3 pb-[max(12px,env(safe-area-inset-bottom))] sm:px-5"
-          >
-            <div className="focus-within:border-action focus-within:ring-action rounded-2xl border border-[#8A7F6D] bg-white focus-within:ring-1">
+          <form onSubmit={handleSubmit} className={styles.composerDock}>
+            <div className={styles.composer}>
               <label htmlFor="genie-message" className="sr-only">
                 Message Genie
               </label>
               <textarea
+                ref={composerRef}
                 id="genie-message"
                 value={input}
-                rows={2}
+                rows={1}
                 onChange={(event) => setInput(event.target.value)}
                 onKeyDown={(event) => {
                   if (
@@ -829,100 +733,100 @@ export default function ChatPage() {
                     return;
                   event.currentTarget.form?.requestSubmit();
                 }}
-                placeholder="What would you like to eat?"
-                className="block w-full resize-none rounded-t-2xl bg-transparent px-4 pt-3 text-base leading-6 text-[#191614] outline-none"
+                placeholder="Ask Genie anything about your next meal…"
+                className={styles.textarea}
               />
-              <div className="flex items-center justify-between gap-3 px-3 pt-2 pb-3">
-                <span className="text-[13px] text-[#5A534C]">
-                  {isBusy ? "Genie is on it…" : "Review before you order"}
-                </span>
+              <div className={styles.composerToolbar}>
+                <VoiceControls
+                  language={voiceLanguage}
+                  onLanguageChange={setVoiceLanguage}
+                  onTranscript={(text) =>
+                    setInput((previous) => (previous.trim() ? `${previous.trim()} ${text}` : text))
+                  }
+                  autoSpeak={autoSpeak}
+                  onAutoSpeakChange={setAutoSpeak}
+                  speaking={speaking}
+                  onStopSpeaking={stopSpeaking}
+                  disabled={isBusy}
+                />
                 <button
                   type={isBusy ? "button" : "submit"}
                   onClick={isBusy ? () => stop() : undefined}
                   disabled={!isBusy && !input.trim()}
-                  className={isBusy ? "button-secondary" : "button-primary"}
+                  className={styles.send}
+                  aria-label={isBusy ? "Stop" : "Send"}
+                  title={isBusy ? "Stop response" : "Send message"}
                 >
-                  {isBusy ? "Stop" : "Send"}
+                  {isBusy ? (
+                    <svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor">
+                      <rect x="6" y="6" width="12" height="12" rx="2" />
+                    </svg>
+                  ) : (
+                    <svg
+                      aria-hidden="true"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    >
+                      <path d="M12 19V5m-6 6 6-6 6 6" />
+                    </svg>
+                  )}
                 </button>
               </div>
-              <VoiceControls
-                language={voiceLanguage}
-                onLanguageChange={setVoiceLanguage}
-                onTranscript={(text) =>
-                  setInput((previous) => (previous.trim() ? `${previous.trim()} ${text}` : text))
-                }
-                autoSpeak={autoSpeak}
-                onAutoSpeakChange={setAutoSpeak}
-                speaking={speaking}
-                onStopSpeaking={stopSpeaking}
-                disabled={isBusy}
-              />
             </div>
           </form>
-        </section>
-
-        <aside className="hidden min-h-0 flex-col gap-4 overflow-y-auto overscroll-contain lg:flex">
-          <CartSidebar
-            cart={cart}
-            staleNotice={staleNotice}
-            onCartUpdated={async () => {
-              setStaleNotice(null);
-              await refreshSidebar();
-            }}
-            onOrderPlaced={(orderId) => router.push(`/orders/${orderId}`)}
-          />
-
-          <div className="rounded-2xl border border-[#E6DCCB] bg-[#FFFDF9] p-4 shadow-xs">
-            <div className="mb-2 flex items-center justify-between">
-              <h2 className="text-sm font-bold text-[#1C1917]">Recent orders</h2>
-              <Link href="/orders" className="text-action text-sm font-semibold hover:underline">
-                View all
-              </Link>
-            </div>
-            {orders.length === 0 ? (
-              <p className="text-sm text-[#78716C]">No orders placed yet.</p>
-            ) : (
-              <ul className="space-y-2 text-sm">
-                {orders.map((order) => (
-                  <li key={order.orderId}>
-                    <Link
-                      href={`/orders/${order.orderId}`}
-                      className="flex items-center justify-between rounded-xl border border-[#E6DCCB] bg-white px-3 py-2 hover:bg-[#F5EFE3]"
-                    >
-                      <div>
-                        <div className="font-semibold text-[#1C1917]">{order.restaurant.name}</div>
-                        <div className="text-[13px] text-[#5A534C]">
-                          {order.status.toLowerCase().replaceAll("_", " ")} · ETA {order.etaMinutes}
-                          m
-                        </div>
-                      </div>
-                      <span className="font-semibold text-[#191614] tabular-nums">
-                        ₹{order.totalInr}
-                      </span>
-                    </Link>
-                  </li>
+          {messages.length === 0 && (
+            <>
+              <div className={styles.starters}>
+                {displayedStarterPrompts.map((item) => (
+                  <button
+                    key={item.label}
+                    type="button"
+                    disabled={isBusy}
+                    onClick={() => submitPrompt(item.prompt)}
+                    className={styles.starter}
+                  >
+                    {item.label}
+                  </button>
                 ))}
-              </ul>
-            )}
-          </div>
-        </aside>
+              </div>
+              {favoriteDishes.length > 0 && (
+                <div data-testid="your-usual-section" className={styles.usual}>
+                  Your usual:
+                  {favoriteDishes.slice(0, 2).map((dish) => (
+                    <button
+                      type="button"
+                      key={dish.dishId}
+                      disabled={isBusy}
+                      onClick={() => handleAddDishFromCard(dish.dishId)}
+                    >
+                      {dish.name} · ₹{dish.priceInr}
+                      {dish.priceChanged && dish.lastPaidPriceInr !== undefined
+                        ? ` (was ₹${dish.lastPaidPriceInr})`
+                        : ""}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </>
+          )}
+        </section>
       </main>
-
       {mobileHistoryOpen && (
         <ChatDrawer
+          side="left"
           label="Conversation history drawer"
           title="Conversations"
           onClose={() => setMobileHistoryOpen(false)}
         >
-          {historyRailContent}
+          {sidebar}
         </ChatDrawer>
       )}
-      {mobileCartOpen && (
-        <ChatDrawer
-          label="Mobile cart drawer"
-          title="Your cart"
-          onClose={() => setMobileCartOpen(false)}
-        >
+      {cartOpen && (
+        <ChatDrawer label="Your cart" title="Your cart" onClose={() => setCartOpen(false)}>
           <CartSidebar
             cart={cart}
             staleNotice={staleNotice}
@@ -931,7 +835,7 @@ export default function ChatPage() {
               await refreshSidebar();
             }}
             onOrderPlaced={(orderId) => {
-              setMobileCartOpen(false);
+              setCartOpen(false);
               router.push(`/orders/${orderId}`);
             }}
           />

@@ -460,6 +460,30 @@ async function installStatefulBackendMock(page: Page, options: StatefulMockOptio
 }
 
 test.describe("Phase 6 Twiggy Genie Full-Stack Web UI E2E", () => {
+  test("desktop chat keeps the cart on demand and collapses navigation without losing the draft", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    await installStatefulBackendMock(page, { initialCartQty: 1 });
+    await page.goto("/chat");
+    await expect(page.getByLabel("Message Genie")).toBeVisible();
+    await expect(page.getByTestId("live-cart-panel")).toHaveCount(0);
+    await page.getByLabel("Message Genie").fill("Something less spicy, please");
+    const sidebar = page.getByRole("complementary", { name: "Conversation history" });
+    await expect(sidebar).toBeVisible();
+    await page.getByRole("button", { name: "Toggle sidebar" }).click();
+    await expect(sidebar).toBeHidden();
+    await expect(page.getByLabel("Message Genie")).toHaveValue("Something less spicy, please");
+    await page.getByRole("button", { name: "Cart (1)" }).click();
+    const cart = page.getByRole("dialog", { name: "Your cart", exact: true });
+    await expect(cart.getByText("1x Masala Dosa")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(cart).toHaveCount(0);
+    await expect(page.getByLabel("Message Genie")).toHaveValue("Something less spicy, please");
+    await page.getByRole("button", { name: "Toggle sidebar" }).click();
+    await expect(sidebar).toBeVisible();
+  });
+
   test("mobile drawers contain focus, close with Escape and preserve the message draft", async ({
     page,
   }) => {
@@ -470,7 +494,7 @@ test.describe("Phase 6 Twiggy Genie Full-Stack Web UI E2E", () => {
     await composer.fill("मुझे कम मसाले वाला खाना चाहिए");
     const cartTrigger = page.getByRole("button", { name: "Cart (1)" });
     await cartTrigger.click();
-    const drawer = page.getByRole("dialog", { name: "Mobile cart drawer" });
+    const drawer = page.getByRole("dialog", { name: "Your cart", exact: true });
     await expect(drawer).toBeVisible();
     await expect
       .poll(() => drawer.evaluate((el) => el.contains(document.activeElement)))
@@ -531,6 +555,7 @@ test.describe("Phase 6 Twiggy Genie Full-Stack Web UI E2E", () => {
       }),
     );
     await page.goto("/chat");
+    await page.getByRole("button", { name: "Cart (1)" }).click();
     const cart = page.getByTestId("live-cart-panel");
     await cart.getByLabel("Increase quantity of Masala Dosa").click();
     await expect(cart.getByRole("alert")).toContainText("₹500 total limit");
@@ -645,14 +670,16 @@ test.describe("Phase 6 Twiggy Genie Full-Stack Web UI E2E", () => {
 
     // 3. Navigate to Genie chat, verify persisted cart & Your Usual section, send prompt -> preview card shown
     await page.goto("/chat");
-    await expect(page.getByText("2x Masala Dosa")).toBeVisible();
+    await page.getByRole("button", { name: "Cart (2)" }).click();
+    await expect(page.getByRole("dialog").getByText("2x Masala Dosa")).toBeVisible();
+    await page.keyboard.press("Escape");
     await expect(page.getByTestId("your-usual-section")).toBeVisible();
     await page.getByLabel("Message Genie").fill("Preview my Masala Dosa order");
     await page.getByRole("button", { name: "Send" }).click();
 
     await expect(page.getByTestId("tool-trace-item")).toBeVisible();
     await expect(page.getByTestId("order-confirmation-card")).toBeVisible();
-    await expect(page.getByTestId("conversation-state")).toHaveText("Ready for review");
+    await expect(page.getByTestId("order-confirmation-card")).toContainText("Review your order");
 
     // 4. Explicit confirmation click places order -> live order tracker -> cancel order
     await page.getByRole("button", { name: /Place order/ }).click();
@@ -666,7 +693,7 @@ test.describe("Phase 6 Twiggy Genie Full-Stack Web UI E2E", () => {
   test("enforces high-value >₹2,000 confirmation step before placing order", async ({ page }) => {
     await installStatefulBackendMock(page, { initialCartQty: 7 }); // 7 * 343 = ₹2,401
     await page.goto("/chat");
-
+    await page.getByRole("button", { name: "Cart (7)" }).click();
     await page.getByRole("button", { name: "Review order" }).click();
     await expect(page.getByTestId("order-confirmation-card")).toBeVisible();
     await expect(page.getByTestId("high-value-checkbox")).toBeVisible();
@@ -690,7 +717,7 @@ test.describe("Phase 6 Twiggy Genie Full-Stack Web UI E2E", () => {
     await page.goto("/chat");
     await expect(page.getByRole("button", { name: "Cart (1)" })).toBeVisible();
     await page.getByRole("button", { name: "Cart (1)" }).click();
-    const mobileCartDialog = page.getByRole("dialog", { name: "Mobile cart drawer" });
+    const mobileCartDialog = page.getByRole("dialog", { name: "Your cart", exact: true });
     await expect(mobileCartDialog).toBeVisible();
     await expect(mobileCartDialog.getByText("1x Masala Dosa")).toBeVisible();
     await page.getByRole("button", { name: "Close" }).click();
@@ -752,11 +779,10 @@ test.describe("Phase 6 Twiggy Genie Full-Stack Web UI E2E", () => {
     await installStatefulBackendMock(page);
     await page.goto("/chat");
 
-    await expect(page.getByTestId("meal-time-banner")).toBeVisible();
+    await expect(page.getByTestId("meal-time-greeting")).toBeVisible();
     await page.getByRole("button", { name: "Voice options" }).click();
     await page.getByTestId("voice-lang-select").selectOption("hi-IN");
     await page.getByTestId("voice-toggle-btn").click();
-    await expect(page.getByTestId("voice-transcript-banner")).toContainText("Haan, order kar do");
     await expect(page.getByLabel("Message Genie")).toHaveValue("Haan, order kar do");
 
     // Permission denied error

@@ -259,7 +259,7 @@ export function SafeChatMarkdown({ content }: { content: string }) {
   const blocks = parseChatMarkdownBlocks(content);
 
   return (
-    <div className="space-y-2.5 text-[13.5px] leading-relaxed text-[#292524]">
+    <div className="space-y-4 text-[15px] leading-7 text-[#292824]">
       {blocks.map((block, bIdx) => {
         const key = `b-${bIdx}`;
         if (block.type === "hr") {
@@ -267,14 +267,14 @@ export function SafeChatMarkdown({ content }: { content: string }) {
         }
         if (block.type === "heading") {
           return (
-            <h3 key={key} className="pt-1 text-sm font-bold text-[#1C1917]">
+            <h3 key={key} className="pt-2 text-base font-semibold text-[#1C1917]">
               {renderInlineNodes(block.text, key)}
             </h3>
           );
         }
         if (block.type === "paragraph") {
           return (
-            <p key={key} className="leading-6">
+            <p key={key} className="leading-7">
               {block.lines.map((line, lIdx) => (
                 <span key={`${key}-l-${lIdx}`}>
                   {lIdx > 0 && <br />}
@@ -291,7 +291,7 @@ export function SafeChatMarkdown({ content }: { content: string }) {
                 <li key={`${key}-li-${idx}`} className="flex items-start gap-2">
                   <span
                     aria-hidden="true"
-                    className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-[#EA580C]"
+                    className="mt-3 h-1 w-1 shrink-0 rounded-full bg-[#8A867F]"
                   />
                   <span className="min-w-0 flex-1">{renderInlineNodes(item, `${key}-${idx}`)}</span>
                 </li>
@@ -306,25 +306,21 @@ export function SafeChatMarkdown({ content }: { content: string }) {
               return (
                 <li
                   key={`${key}-ol-${idx}`}
-                  className={
-                    hasChildren
-                      ? "rounded-xl border border-[#ECE4D6] bg-[#FCF9F2]/80 px-3.5 py-2.5"
-                      : "flex items-start gap-2.5"
-                  }
+                  className={hasChildren ? "py-1" : "flex items-start gap-2.5"}
                 >
                   <div className="flex items-start gap-2.5">
                     <span
                       aria-hidden="true"
-                      className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#EA580C]/12 text-[11px] font-bold text-[#C2410C]"
+                      className="mt-0.5 inline-flex min-w-5 shrink-0 justify-center text-sm font-medium text-[#6B6861]"
                     >
-                      {item.index}
+                      {item.index}.
                     </span>
                     <div className="min-w-0 flex-1 font-medium text-[#1C1917]">
                       {renderInlineNodes(item.text, `${key}-h-${idx}`)}
                     </div>
                   </div>
                   {hasChildren && (
-                    <ul className="mt-2 space-y-1.5 pl-7 text-[13px] text-[#44403C]">
+                    <ul className="mt-2 space-y-1.5 pl-7 text-sm text-[#44403C]">
                       {item.children.map((child, cIdx) => (
                         <li key={`${key}-ol-${idx}-c-${cIdx}`} className="flex items-start gap-2">
                           <span

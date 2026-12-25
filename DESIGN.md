@@ -1,6 +1,6 @@
 # Twiggy Genie UI direction
 
-Status: chat, cart and shared confirmation refinement implemented and deployed on 26 December 2026. The broader discovery, account and tracking visual pass remains future work. This file records the implemented direction.
+Status: the owner approved the conversation-first chat revision and authorized release. It supersedes the three-column chat layout deployed on 26 December 2026. Deployment and production verification are pending for this revision; release evidence belongs in SUBMISSION.md. The broader discovery, account and tracking visual pass remains future work.
 
 ## Product and journey
 
@@ -10,17 +10,19 @@ Design for a person deciding what to eat on a phone. Food names, price, arrival 
 
 ## Visual direction
 
-Retain the existing warm food-led identity: cream canvas, white working surfaces, orange actions and restrained green success states. Give the food and the conversation space. Use typography and spacing to establish hierarchy; reserve containers for things that function as a unit.
+Use the familiar conversational structure requested by the owner: a quiet sidebar, a centered conversation, plain assistant replies and a compact composer. Twiggy keeps its name, logo and existing fonts. The chat uses a pale neutral canvas and dark Send button; orange commerce actions and green confirmation states remain in the existing cart and checkout components. Use typography and spacing to establish hierarchy; reserve containers for things that function as a unit.
 
 Keep Fraunces for page headings and Plus Jakarta Sans for body text and controls, loaded through the existing root layout. Use tabular numerals for prices. Reserve monospace for optional technical details. Keep the current fonts rather than importing another pairing from a generic recommendation.
 
 | Role           | Value     | Usage                                                                       |
 | -------------- | --------- | --------------------------------------------------------------------------- |
-| Canvas         | `#FAF6EE` | Existing page background                                                    |
-| Surface        | `#FFFFFF` | Chat, cart and forms                                                        |
-| Warm surface   | `#F4EDE0` | Quiet secondary grouping                                                    |
-| Main text      | `#191614` | Titles, food names and totals                                               |
-| Secondary text | `#5A534C` | Descriptions and supporting information                                     |
+| Chat canvas    | `#FAF9F6` | Conversation workspace                                                      |
+| Chat sidebar   | `#F0EEE8` | Navigation and recent chat history                                          |
+| Surface        | `#FFFFFF` | Composer, cart and forms                                                    |
+| User message   | `#EDEAE4` | Quiet user bubbles                                                          |
+| Chat text      | `#292824` | Chat headings, replies and Send button                                      |
+| Secondary text | `#6B6861` | Chat navigation and supporting information                                  |
+| Page canvas    | `#FAF6EE` | Existing sibling pages and commerce drawer                                  |
 | Brand accent   | `#E8520E` | Existing decorative accent; white normal-size text on this colour is 3.72:1 |
 | Primary action | `#C74108` | Default button fill with white text, calculated contrast 5.01:1             |
 | Success        | `#157347` | Completed or positive states; white text contrast 5.87:1                    |
@@ -28,26 +30,17 @@ Keep Fraunces for page headings and Plus Jakarta Sans for body text and controls
 
 These ratios are calculations for solid colours, not a complete accessibility audit. Verify actual rendered hover, focus, disabled and error states during implementation.
 
-Use a small type scale: 16px body and input text, 14px secondary text and controls, 13px for short metadata, and larger headings according to hierarchy. Use the existing spacing scale with clear 8/16/24px relationships. Aim for 44px touch targets on primary actions, quantity controls and drawer triggers.
+Use 15px chat replies with 28px line height, 16px input text, 14px navigation and controls, and 13px short metadata. Use larger headings only for the empty-state greeting and commerce hierarchy. Use the existing spacing scale with clear 8/16/24px relationships. Send and sidebar toggles have 44px targets; the cart and voice triggers are at least 40px. Quantity controls retain their existing touch sizing.
 
 ## Chat workspace
 
-- Make the conversation the dominant surface. Keep conversation history available without letting it compete with the active task.
-- On wide screens, place the cart beside the conversation. At narrow widths, use one conversation column and a stable cart trigger with an item count; opening a drawer preserves the draft and scroll position.
-- Use one concise greeting and a small set of useful meal starters. A starter continues into the same request after authentication.
-- Keep the composer reachable as messages grow. Group typing, voice and Send in one input area. Keep Start Voice visible and place language/read-aloud preferences behind Voice options. Check the phone keyboard, safe area, zoom and focused-control visibility.
-- Display compact, readable tool activity such as "Searching menus" and "Updating your cart". Preserve access to the actual tool trace required by the assignment.
-- Keep streaming replies readable. Recover from a temporary failure with an inline action and preserve the typed draft.
-
-Use presentation labels for stored conversation states. The stored values and agent transitions keep their existing meaning.
-
-| Stored state                          | Suggested visible label   |
-| ------------------------------------- | ------------------------- |
-| `DISCOVERY`                           | Ready to help             |
-| `CART_READY`                          | Cart ready                |
-| `AWAITING_CONFIRMATION`               | Ready for review          |
-| `AWAITING_HIGH_VALUE_ACKNOWLEDGEMENT` | Extra confirmation needed |
-| `ORDER_PLACED`                        | Order placed              |
+- Use one conversation column, capped at 820px including its gutters. Assistant messages have no outer card; user messages use a quiet rounded bubble.
+- At 768px and wider, show a collapsible 256px sidebar containing New chat, discovery, groups, orders, recent chats and account actions. Keep history titles on a single line, without repeated state badges. At smaller widths, open that navigation in a left modal drawer.
+- Keep the cart closed by default on every viewport. The header always exposes Cart with its item count; the right modal drawer preserves the draft and transcript position. Recent orders are reached through Orders. Show one compact tracking strip only when an order is active.
+- Center one meal-time greeting and three short starter chips in an empty conversation. Show up to two eligible usual dishes as quiet links. Once messages exist, move the composer to the bottom and remove the welcome content.
+- Grow the textarea from one row with content, up to 160px. Keep microphone and voice-settings icons beside a round Send/Stop button. Voice settings open in a small popover; final dictation fills the editable input rather than adding another transcript panel.
+- Display compact tool activity such as "Finding restaurants" and "Updating your cart". Preserve the real tool name and execution state in an expandable disclosure, and keep useful recommendation cards visible.
+- Preserve composition-safe Enter, Shift+Enter, inline retry, failed-message draft recovery, live streaming and SSE tracking. Stored conversation states and server transitions retain their existing meaning without raw state badges in the interface.
 
 ## Cart and checkout
 
@@ -71,6 +64,6 @@ Commerce continues through the shared service layer. Keep confirmation IDs, prev
 
 ## Acceptance evidence
 
-Capture before and after states at 1440px, 768px, 390px and 320px. Inspect empty chat, populated cart, preview, failed edit, provider retry, mobile drawers and an active order. Check for horizontal overflow, clipped text, obscured focus and unreachable final actions. Label mocked content in review evidence.
+Capture before and after states at 1920px, 1440px, 768px, 390px and 320px. Inspect realistic populated conversations as well as empty chat, populated cart, preview, failed edit, provider retry, mobile drawers and an active order. Check for horizontal overflow, clipped text, obscured focus and unreachable final actions. Label mocked content in review evidence.
 
 Run `npm run ci` and the existing isolated browser suite after implementation. Exercise quantity changes, explicit confirmation, high-value acknowledgements, retry and SSE reconnection. Production deployment is a separate release action after local review.

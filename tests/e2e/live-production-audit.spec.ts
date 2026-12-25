@@ -75,7 +75,10 @@ test.describe("Live Production Website & MCP Audit", () => {
     await main.getByRole("button", { name: "Create account" }).click();
     await page.waitForURL("**/chat");
 
-    await page.locator("header:visible").getByRole("button", { name: "Sign out" }).click();
+    await page
+      .getByRole("complementary", { name: "Conversation history" })
+      .getByRole("button", { name: "Sign out" })
+      .click();
     await page.waitForURL("**/login");
     await expect(page.getByRole("heading", { name: "Sign in to Genie" })).toBeVisible();
 
@@ -251,20 +254,18 @@ test.describe("Live Production Website & MCP Audit", () => {
 
     // 8. Chat workspace desktop + real browser Send message (DefaultChatTransport trigger/messageId) + mobile responsive drawers + meal-time + Your Usual + Voice controls
     await page.goto("/chat");
-    await expect(main.getByTestId("meal-time-banner")).toBeVisible();
+    await expect(main.getByTestId("meal-time-greeting")).toBeVisible();
     await expect(main.getByTestId("your-usual-section")).toBeVisible({ timeout: 15_000 });
     await main.getByRole("button", { name: "Voice options" }).click();
     await expect(main.getByTestId("voice-lang-select")).toBeVisible();
     await main.getByRole("button", { name: "Voice options" }).click();
-    await expect(main.getByRole("button", { name: "+ New" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "New chat" })).toBeVisible();
 
     await main.getByLabel("Message Genie").fill("hi");
     await main.getByRole("button", { name: "Send" }).click();
     await expect(main.getByText("hi", { exact: true }).first()).toBeVisible({ timeout: 10_000 });
     // Wait for real streamed Gemini assistant reply and ensure no VALIDATION_ERROR alert renders
-    await expect(
-      main.getByRole("log", { name: "Conversation" }).getByText("Genie", { exact: true }),
-    ).toBeVisible({ timeout: 30_000 });
+    await expect(main.getByTestId("assistant-message").first()).toBeVisible({ timeout: 30_000 });
     await expect(main.getByRole("button", { name: "Send", exact: true })).toBeVisible({
       timeout: 90_000,
     });
@@ -306,7 +307,7 @@ test.describe("Live Production Website & MCP Audit", () => {
       .locator("header:visible")
       .getByRole("button", { name: /Cart \(/ })
       .click();
-    const mobileCartDialog = page.getByRole("dialog", { name: "Mobile cart drawer" });
+    const mobileCartDialog = page.getByRole("dialog", { name: "Your cart", exact: true });
     await expect(mobileCartDialog).toBeVisible();
     await mobileCartDialog.getByRole("button", { name: "Close" }).click();
 
