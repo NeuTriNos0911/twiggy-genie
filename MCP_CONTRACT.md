@@ -288,3 +288,7 @@ npx @modelcontextprotocol/inspector
   }
 }
 ```
+
+## Submission safety clarification
+
+All eight required names are preserved. Four supplementary tools are exposed: `update_cart_item`, `remove_from_cart`, `replace_cart_item`, and `list_orders` (12 total). The effective authenticated profile includes checkout allergen exclusions declared in chat. Every checkout path enforces a persisted explicit total cap, even if `order_budget_inr` is omitted or increased by the caller; a supplied lower cap can tighten it. `view_cart` additionally exposes `stated_allergens` and nullable `order_budget_inr`. These fields require migration `0003_checkout_constraints` before deployment. See `SUBMISSION.md` for current verification and release gates.

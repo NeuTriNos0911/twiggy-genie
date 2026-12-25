@@ -73,8 +73,10 @@ const DECLINE_PATTERNS = [
 ];
 
 const AFFIRM_PATTERNS = [
+  /^\s*(?:yes[,!\s]*)?i\s+(?:explicitly\s+)?confirm(?:\s+placing)?(?:\s+(?:the|this|my))?(?:\s+high[- ]?value)?\s+order(?:\s+over\s*₹?\s*2,?000)?[!.,\s]*$/i,
+  /^\s*(?:haan|haanji)[,!\s]*(?:please\s+)?(?:order\s+)?kar\s*do(?:\s+please)?[!.,\s]*$/i,
   /^\s*(?:yes|yeah|yep|yup|sure|ok|okay|confirm|proceed|go ahead|approved?|haan|haanji|kar\s*do|order\s*kar\s*do|theek\s*hai\s*kar\s*do|pakka|do it|place(?: (?:the|this))?(?: order)?|place it|order it|confirm it|book it|order(?: it)? now)[!.,\s]*(?:please|place(?: (?:the|this))?(?: order)?|place it|order\s*kar\s*do|confirm(?: high[- ]?value)?|go ahead|kar\s*do|now)?[!.,\s]*$/i,
-  /\b(?:yes,?\s*(?:please\s+)?(?:place|confirm|proceed|go ahead|approve|book)(?: (?:it|this|the order))?|go ahead and place(?: (?:it|this|the order))?|i confirm|confirm (?:the )?(?:high[- ]?value|order|preview)|(?:haan|haanji),?\s*(?:please\s+)?(?:order\s+)?kar\s*do)\b/i,
+  /^\s*(?:(?:yes[,!\s]*)?(?:please\s+)?(?:place|confirm|approve|book)(?:\s+(?:the|this|my))?\s+(?:high[- ]?value\s+)?order|i\s+confirm(?:\s+(?:placing|the|this|my))?(?:\s+(?:high[- ]?value\s+)?order)?(?:\s+over\s*₹?\s*2,?000)?|go ahead and place(?:\s+(?:it|this|the order))?)[!.,\s]*$/i,
   /^\s*(?:हाँ|हां|जी\s*हाँ)[!.,\s]*(?:ऑर्डर\s*कर\s*दो|कर\s*दो|कन्फर्म)?[!.,\s]*$/u,
 ];
 
@@ -474,9 +476,12 @@ export function updateConstraintsFromUserText(
     );
   if (priceMatch?.[1]) {
     next.maxPrice = Number.parseInt(priceMatch[1], 10);
+    if (!/\b(?:each|per dish|per item|per person)\b/i.test(userText)) {
+      next.orderBudgetInr = next.maxPrice;
+    }
   }
 
-  const budgetMatch = userText.match(/\bbudget\s*(?:of|is|:)?\s*₹?\s*(\d{2,5})/i);
+  const budgetMatch = userText.match(/\bbudget\s*(?:of|is|:|under|below)?\s*₹?\s*(\d{2,5})/i);
   if (budgetMatch?.[1]) {
     next.orderBudgetInr = Number.parseInt(budgetMatch[1], 10);
   }

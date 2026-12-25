@@ -31,6 +31,10 @@ import {
   sanitizeUntrustedMerchantText,
 } from "@/services/guardrails";
 
+import { assertCheckoutBudget, checkoutAllergens } from "@/services/checkout-constraints";
+
+import { ensureAndLockUserCart, invalidatePendingConfirmations } from "@/services/cart-state";
+
 export const MAX_ITEM_QUANTITY = 50;
 
 const dishIdSchema = z.string().trim().min(1, "dishId is required").max(32);
@@ -128,6 +132,8 @@ export interface CartSummaryDto {
   prepMinutes: number | null;
   etaMinutes: number | null;
   cartHash: string | null;
+  statedAllergens: string[];
+  orderBudgetInr: number | null;
   defaultBudgetInr: number | null;
   exceedsUserBudget: boolean;
   requiresDefaultBudgetConfirmation: boolean;
@@ -158,28 +164,6 @@ function parseOrThrow<T>(schema: z.ZodType<T>, raw: unknown): T {
 }
 
 type DbOrTx = Pick<AppDatabase, "select" | "insert" | "update" | "delete">;
-
-async function ensureAndLockUserCart(tx: DbOrTx, userId: string) {
-  await tx.insert(carts).values({ userId }).onConflictDoNothing({ target: carts.userId });
-
-  const [lockedCart] = await tx
-    .select()
-    .from(carts)
-    .where(eq(carts.userId, userId))
-    .for("update")
-    .limit(1);
-
-  if (!lockedCart) {
-    throw new Error("Failed to acquire lock on user cart.");
-  }
-  return lockedCart;
-}
-
-async function invalidatePendingConfirmations(tx: DbOrTx, userId: string): Promise<void> {
-  await tx
-    .delete(orderConfirmations)
-    .where(and(eq(orderConfirmations.userId, userId), isNull(orderConfirmations.consumedAt)));
-}
 
 async function loadDishAndRestaurant(tx: DbOrTx, dishId: string) {
   const rows = await tx
@@ -222,6 +206,8 @@ export async function buildCartSummary(
       prepMinutes: null,
       etaMinutes: null,
       cartHash: null,
+      statedAllergens: [],
+      orderBudgetInr: null,
       defaultBudgetInr: profile.budget,
       exceedsUserBudget: false,
       requiresDefaultBudgetConfirmation: false,
@@ -255,6 +241,9 @@ export async function buildCartSummary(
       prepMinutes: null,
       etaMinutes: null,
       cartHash: null,
+      statedAllergens: cartRow.statedAllergens,
+      orderBudgetInr:
+        cartRow.orderBudgetPaise === null ? null : paiseToRupees(cartRow.orderBudgetPaise),
       defaultBudgetInr: profile.budget,
       exceedsUserBudget: false,
       requiresDefaultBudgetConfirmation: false,
@@ -363,6 +352,9 @@ export async function buildCartSummary(
     prepMinutes,
     etaMinutes,
     cartHash,
+    statedAllergens: cartRow.statedAllergens,
+    orderBudgetInr:
+      cartRow.orderBudgetPaise === null ? null : paiseToRupees(cartRow.orderBudgetPaise),
     defaultBudgetInr: profile.budget,
     exceedsUserBudget,
     requiresDefaultBudgetConfirmation: exceedsUserBudget,
@@ -400,7 +392,7 @@ export async function addCartItem(
       {
         diet: profile.diet,
         allergens: profile.allergens,
-        statedAllergens: input.statedAllergens,
+        statedAllergens: checkoutAllergens(lockedCart, input.statedAllergens),
       },
       dish,
     );
@@ -463,7 +455,9 @@ export async function addCartItem(
 
     await invalidatePendingConfirmations(tx, auth.userId);
 
-    return buildCartSummary(tx, auth, { ...options, now });
+    const summary = await buildCartSummary(tx, auth, { ...options, now });
+    assertCheckoutBudget(summary.totalPaise, lockedCart.orderBudgetPaise);
+    return summary;
   });
 }
 
@@ -500,7 +494,7 @@ export async function updateCartItemQuantity(
       {
         diet: profile.diet,
         allergens: profile.allergens,
-        statedAllergens: input.statedAllergens,
+        statedAllergens: checkoutAllergens(lockedCart, input.statedAllergens),
       },
       dish,
     );
@@ -513,7 +507,9 @@ export async function updateCartItemQuantity(
     await tx.update(carts).set({ updatedAt: now }).where(eq(carts.id, lockedCart.id));
     await invalidatePendingConfirmations(tx, auth.userId);
 
-    return buildCartSummary(tx, auth, { ...options, now });
+    const summary = await buildCartSummary(tx, auth, { ...options, now });
+    assertCheckoutBudget(summary.totalPaise, lockedCart.orderBudgetPaise);
+    return summary;
   });
 }
 
@@ -595,7 +591,7 @@ export async function replaceCartItem(
       {
         diet: profile.diet,
         allergens: profile.allergens,
-        statedAllergens: input.statedAllergens,
+        statedAllergens: checkoutAllergens(lockedCart, input.statedAllergens),
       },
       newDish,
     );
@@ -652,7 +648,9 @@ export async function replaceCartItem(
 
     await invalidatePendingConfirmations(tx, auth.userId);
 
-    return buildCartSummary(tx, auth, { ...options, now });
+    const summary = await buildCartSummary(tx, auth, { ...options, now });
+    assertCheckoutBudget(summary.totalPaise, lockedCart.orderBudgetPaise);
+    return summary;
   });
 }
 
@@ -668,7 +666,7 @@ export async function clearCart(
     await tx.delete(cartItems).where(eq(cartItems.cartId, lockedCart.id));
     await tx
       .update(carts)
-      .set({ restaurantId: null, updatedAt: now })
+      .set({ restaurantId: null, orderBudgetPaise: null, updatedAt: now })
       .where(eq(carts.id, lockedCart.id));
     await invalidatePendingConfirmations(tx, auth.userId);
 

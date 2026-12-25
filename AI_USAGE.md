@@ -1,5 +1,7 @@
 # AI Usage Disclosure
 
+> Submission update, 25 December 2026: see [SUBMISSION.md](./SUBMISSION.md) for current verification and release gates. Earlier deployment and evaluation numbers below describe historical runs using the previous grader; they do not certify this working tree or its live agent task success.
+
 This file tracks honest, transparent disclosure of AI assistance across every phase of **Twiggy Genie**.
 
 ## Phase 0 — Foundation & Architecture
@@ -148,7 +150,7 @@ This file tracks honest, transparent disclosure of AI assistance across every ph
 
 - **Google SSO Backend (`src/lib/google-oauth.ts`, `/api/auth/providers`, `/api/auth/google`, `/api/auth/google/callback`, `signInOrCreateGoogleUser`):** Implemented OAuth 2.0 Authorization Code flow with PKCE `S256`, HMAC-signed `state` cookie (`HttpOnly`, `SameSite=Lax`), `jose` remote JWKS ID-token verification (`email_verified === true`, issuer & audience checks), and zero-migration SSO-only sentinel hash blocking password login.
 - **UI (`src/components/GoogleSignInButton.tsx`, `/login`, `/signup`):** Added accessible `"Continue with Google"` button with honest server-readiness notice and `<Suspense>`-wrapped error banner mapping for Next.js 16 `cacheComponents`.
-- **Tests (`tests/integration/google-sso.test.ts`, `tests/e2e/live-production-audit.spec.ts`):** Added PGlite SSO security tests plus an opt-in unmocked Playwright audit verifying every button, page, group/cart/order flow, and all 11 live `/mcp` tools & guardrails on Vercel.
+- **Tests (`tests/integration/google-sso.test.ts`, `tests/e2e/live-production-audit.spec.ts`):** Added PGlite SSO security tests plus an opt-in unmocked Playwright audit verifying every button, page, group/cart/order flow, and all 12 live `/mcp` tools & guardrails on Vercel.
 
 ---
 
@@ -180,3 +182,11 @@ This file tracks honest, transparent disclosure of AI assistance across every ph
 ## Remaining Follow-Up Hygiene
 
 Rotate `GOOGLE_GENERATIVE_AI_API_KEY` and `GOOGLE_CLIENT_SECRET` before wide public distribution (shared during interactive setup), and publish Google Auth Platform / add reviewer Test Users for external Google SSO logins.
+
+## Submission audit corrections (25 December 2026)
+
+AI assistance was used to inspect the original assignment/dataset and reproduce safety failures in isolated PGlite with mock language models, then implement regression tests before fixes. Changes cover persistent cross-adapter checkout restrictions, conservative confirmation parsing, stale-session budget protection, merchant/client message trust boundaries, positive eval completion, failure classification and synchronization-call metrics, SSE reconnection, opt-in live database tests, browser CI and current documentation. The new additive migration is prepared locally. Production migration/deployment, credential rotation and a fresh real-provider evaluation are pending owner action/approval; see `SUBMISSION.md` for actual verification status.
+
+## Authorized release work (26 December 2026)
+
+The owner authorized live provider calls, push, Neon migration, deployment and production checks, and requested contribution attribution to `neutrinos`. Live evaluation exposed incomplete agent behavior that mock-only checks did not detect. The actionable-meal policy and bounded catalogue lookup rule were refined and verified through actual provider runs; the original failures and all follow-up reports remain recorded. Migration 0003 was applied and verified against the intended database, including unchanged catalogue counts and two passing live Neon tests. Production deployment/audit status is tracked in `SUBMISSION.md`; credential rotation and evaluator OAuth access are not inferred from successful API calls.

@@ -1,0 +1,72 @@
+# Submission verification and release
+
+Updated 26 December 2026. Live evaluation and migration are complete; release push, deployment and production audit are in progress.
+
+## Local verification
+
+Final source verification passed after the catalogue-policy regression:
+
+| Check                               | Result                                                                               |
+| ----------------------------------- | ------------------------------------------------------------------------------------ |
+| `npm run ci`                        | Passed: formatting, lint, type checking, tests and production build                  |
+| Vitest                              | 134 passed, 2 live Neon tests intentionally skipped; 21 files passed, 1 file skipped |
+| `npm run test:e2e` (Chrome)         | 8 passed (isolated browser suite); production audit runs separately                  |
+| Deterministic MCP adversarial suite | 23/23 passed; live agent results are listed separately below                         |
+| Existing-cart upgrade regression    | Passed: additive migration retains cart identity and supplies safe defaults          |
+
+Verification commands:
+
+```powershell
+npm run ci
+$env:PLAYWRIGHT_CHANNEL = 'chrome'
+npm run test:e2e
+node node_modules/tsx/dist/cli.mjs src/eval/runner.ts adversarial
+```
+
+The normal CI command runs formatting, lint, TypeScript, isolated Vitest tests and a production build. GitHub Actions additionally installs Chromium and runs the browser suite with mocked backend responses. Live database and production-audit tests are disabled by default. The deterministic MCP report is [eval-results/latest-report.md](./eval-results/latest-report.md); it does not measure live agent task success. A Git SHA ending in `-dirty` identifies a run against uncommitted local changes.
+
+## Changes prepared
+
+- Migration `drizzle/0003_checkout_constraints.sql` persists declared allergens and the total budget on each user's cart. Chat records restrictions before model execution. REST, MCP, discovery, preference memory and group safety checks see the effective allergen profile. Cart additions, edits and checkout cannot exceed a persisted total cap. New restrictions invalidate pending confirmations.
+- Questions and conditional statements cannot authorize an order. Explicit English, Hindi and Hinglish confirmations remain supported. Resuming an older chat cannot raise a newer total cap.
+- Merchant history stays in a separate untrusted data message. System instructions contain identifiers, numeric summaries and trusted server state. Model history comes from authenticated persisted messages; client-supplied system/assistant history is ignored.
+- Evaluation requires meaningful completion; sending confirmation must result in an order. Application and invalid-prompt errors fail the intent instead of disappearing as skips. Identified transient provider errors remain separately reported. Synchronization tool calls and retries are included in metrics.
+- Browser tests match the current landing page and cover automatic chat SSE reconnection. Live Neon tests require explicit shell opt-in.
+
+Allergen exclusions remain in checkout until explicitly changed on the profile page; start a new conversation after changing them. The total cap resets after successful placement or explicit cart clearing. A per-item price request must say `each` or `per dish`; otherwise `under ₹300` is treated as a total limit.
+
+## Live evaluation and database verification
+
+- [Full 40-intent run](./eval-results/live-submission-final/latest-report.md): 37 passed, 2 failed, 1 provider skip, 0 safety violations. Task success on executed intents: 37/39 (94.87%). Mean/P50/P95 latency: 9,991/8,386/26,433 ms; average tool calls: 6.44; recorded-usage cost estimate: $0.457168.
+- [Targeted follow-up](./eval-results/live-recheck-2026-12-26/latest-report.md): intents 1, 15 and 37 all passed after the final policy fixes, with 0 skips/violations. Recorded-usage estimate: $0.033711. The two reports cover all 40 distinct intents successfully; no single-run 40/40 claim is made.
+- The earlier [diagnostic run](./eval-results/live-submission/latest-report.md) and [two-intent policy check](./eval-results/live-policy-check/latest-report.md) are retained. Total estimated recorded usage across all four runs: $0.792958; main run plus final follow-up: $0.490879. These are configured-rate estimates, not invoices; failed-provider usage can be unavailable.
+- Migration 0003 was applied to the intended Neon project `damp-violet-24813142`. Verified 4 migration records, `carts.stated_allergens` (non-null JSONB, default `[]`), nullable integer `carts.order_budget_paise`, and the positive-budget check. Catalogue counts remain 120 restaurants and 3,000 dishes. Both live Neon tests passed and completed cleanup.
+- GitHub `main` triggers Vercel automatically, so migration was deliberately applied before the release push. No deployment should run against the old schema.
+
+## Release verification
+
+The owner authorized live evaluation, push, migration, deployment and production checks on 25 December 2026. The release commit uses author `neutrinos` with the existing GitHub contribution email for `NeuTriNos0911`. Deployment SHA, CI and production audit results will be recorded after the push.
+
+For a future full evaluation, use a new report directory to preserve these results:
+
+```powershell
+node node_modules/tsx/dist/cli.mjs src/eval/runner.ts --mode=live --limit 40 --delay-ms=20000 --out eval-results/live-next
+```
+
+Production audit (creates isolated test users, carts, groups and simulated orders):
+
+```powershell
+$env:PLAYWRIGHT_BASE_URL = 'https://twiggy-genie-nine-chi.vercel.app'
+$env:PLAYWRIGHT_LIVE_AUDIT = '1'
+$env:PLAYWRIGHT_CHANNEL = 'chrome'
+node node_modules/@playwright/test/cli.js test tests/e2e/live-production-audit.spec.ts
+```
+
+Direct Neon verification requires `$env:RUN_LIVE_NEON_TESTS = 'true'` before running the live test file. Never enable this flag in ordinary CI.
+
+## Owner confirmations still outstanding
+
+- Rotation status of the previously shared Google API/OAuth secrets is unverified. The authorized tests used configured credentials; successful API calls do not establish that secrets were rotated.
+- Google OAuth Testing-mode access for evaluator accounts is unverified. Email/password signup and the evaluator-token flow are available independently.
+- The assignment unlock date was not provided. Confirm it precedes public repository creation (`2026-12-22T09:47:15Z`).
+- Continued hosting/quota availability through any required review deadline depends on the owner account and provider limits.

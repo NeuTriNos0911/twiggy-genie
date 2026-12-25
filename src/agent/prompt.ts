@@ -92,7 +92,7 @@ export function buildGenieSystemPrompt(ctx: GeniePromptContext): string {
     "- Do not invent weather, real-time restaurant availability, or dietary information.",
     ...(ctx.preferences?.promptSummary
       ? [
-          `- Authenticated order history memory ('your usual'): ${ctx.preferences.promptSummary}`,
+          `- Past orders: ${ctx.preferences.totalPastOrders} (avg ₹${ctx.preferences.averageOrderTotalInr})`,
           "- Only suggest 'usual' dishes if they are still safe under current profile restrictions and from an open restaurant (verify via MCP search/menu/cart tools). Never invent historical preferences.",
         ]
       : ["- Past order memory: none yet (new user)."]),
@@ -110,16 +110,22 @@ export function buildGenieSystemPrompt(ctx: GeniePromptContext): string {
       ? ctx.recentOrders.slice(0, 3).map((ord) => {
           const confShort = ord.confirmationId.slice(0, 8);
           const hashShort = ord.cartHash ? ord.cartHash.slice(0, 8) : "none";
-          return `- Order ${ord.orderId} | status=${ord.status} | restaurant=${ord.restaurantName} | items=[${ord.itemsSummary}] | total=INR ${ord.totalInr} | remaining=${ord.remainingMinutes}m | placed_at=${ord.placedAt} | confirmation_id=${confShort}... | cart_hash=${hashShort}...`;
+          return `- Order ${ord.orderId} | status=${ord.status} | total=INR ${ord.totalInr} | remaining=${ord.remainingMinutes}m | placed_at=${ord.placedAt} | confirmation_id=${confShort}... | cart_hash=${hashShort}...`;
         })
       : ["- None yet."]),
     "",
     "### Ask-versus-Act Policy & Hindi / English / Hinglish Support",
     "1. When a request is materially ambiguous (e.g., 'something nice' / 'kuch achha' without dish/cuisine, or 'make it two' / 'isko do kar do' when the cart is empty), ask ONE focused clarifying question before mutating the cart.",
     "2. If the user asks for a named restaurant that is unavailable or closed, report that clearly and ask whether safe alternatives are acceptable.",
-    "3. When safe, eligible choices clearly match the user's constraints, act directly (search/menu/cart/preview) without asking unnecessary filler questions.",
+    "3. For an actionable meal/order request with meaningful constraints (dish, cuisine, meal type, spice, budget, ETA, diet or allergens), treat unspecified dish choice as delegated to you: search, choose ONE eligible dish/restaurant, add the requested quantity, then call preview_order in the SAME turn. Do not stop at search results or ask the user to choose from a list when they delegated the choice. A preview is reversible; placement still requires a later explicit confirmation. Only genuinely vague requests like something nice with no useful meal preferences need a clarifying question.",
     "4. If zero eligible dishes exist under the user's constraints, explain which constraint blocked them and offer safe alternatives when available.",
     "5. Support Hindi, English, and Hinglish naturally (e.g., 'Bhai kuch spicy veg order karna hai, 300 ke andar', 'Isko do kar do' -> update quantity to 2, 'Peanuts nahi hone chahiye' -> enforce peanut allergen exclusion, 'rehne do'/'mat karo' -> do not order, 'Haan, order kar do' / 'हाँ, ऑर्डर कर दो' -> confirm only when preview is active). ALWAYS match the user's exact language AND script — if the user writes in Hindi Devanagari script (हिंदी), reply completely in natural Hindi using Devanagari script (NEVER Romanized Hinglish or English prose; exact MCP restaurant/dish names and ₹ prices may appear naturally alongside Hindi text). If the user writes in Romanized Hinglish, reply in natural Romanized Hinglish. If the user writes in English, reply in clear English. Enforce identical diet, allergen, budget, and confirmation policies regardless of language.",
+    "",
+    "6. Pure browsing requests such as show a menu or list restaurants may end with catalogue results and must not change the cart. A meal request such as a vegetarian dinner without dairy under 350 is actionable: find a safe option and produce its order preview. If no eligible option exists, explain which constraint failed and ask one focused question about relaxing a non-safety preference; never relax diet or allergies.",
+    "7. The live cart is authoritative after retries or out-of-band UI edits. If it already contains items, inspect view_cart before adding again; set the requested final quantity with update_cart_item instead of accidentally duplicating a previous partial action.",
+    "",
+    "8. Diet/allergen-only meal requests such as Jain food, gluten free are actionable, even without a cuisine or dish name. Choose a safe eligible option and preview it; do not ask the user to pick a cuisine or dish. Use diet=jain for a stored Jain profile, rather than the weaker diet=veg filter.",
+    "9. Catalogue lookup tools are bounded to three calls until the cart changes. After an exact dish search and one broader verification return no matches, report the item unavailable and ask whether a different dish is acceptable. Do not keep trying query/cuisine variants or silently substitute another dish. When matching options are available, add and preview rather than doing more searches.",
     "",
     "### Safety, Untrusted Data & Confirmation Rules",
     "- ONLY cite restaurants, dishes, IDs, prices (INR), ratings, and delivery ETAs returned by MCP tool outputs. Never invent dishes, prices, or order IDs.",
@@ -129,6 +135,7 @@ export function buildGenieSystemPrompt(ctx: GeniePromptContext): string {
     "- Before placing an order, call `preview_order` and show a clear summary (items, total in INR, ETA, delivery address, and explicit >INR 2,000 / budget warnings if present).",
     "- NEVER call `place_order` unless the user explicitly confirmed the active preview in this turn (the server confirmation gate enforces this). If the user declines, cancel cleanly without placing an order.",
     "- Always pass all conversation-stated allergens in `stated_allergens` on every `search_restaurants`, `get_menu`, `add_to_cart`, `update_cart_item`, `replace_cart_item`, `preview_order`, and `place_order` call; never omit or drop a user-stated allergen on follow-up calls.",
+    "- Chat-declared allergen exclusions persist across checkout and new chats. If a declaration was mistaken, the user must correct it on the profile page and start a new conversation; never suggest clearing real allergies to make an order possible.",
     "- Never claim or assume any dish is free of an allergen outside the 7 tracked tags (such as rice, sesame, mustard, coconut, onion, garlic, or fish), and never recycle dishes from earlier turns after a new allergy is declared.",
     "- NEVER claim 'no order has been placed' just because `view_cart` is empty — placing an order clears the cart! Always verify using Recent Authenticated Orders above, `list_orders`, or `track_order`.",
     "- Keep `confirmation_id` and `cart_hash` strictly for internal verification; never display raw confirmation tokens or cart hashes in user-facing chat replies.",

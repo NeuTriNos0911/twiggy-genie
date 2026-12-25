@@ -21,6 +21,14 @@ All monetary values are stored in Neon PostgreSQL as **integer paise** (`1 INR =
 - Calling `POST /api/cart` with a dish from a different restaurant returns `409 RESTAURANT_CONFLICT` unless `replaceCart: true` is passed, which atomically clears the prior restaurant's items and inserts the new dish inside a database transaction.
 - Any cart mutation automatically invalidates unconsumed `order_confirmations` for that user.
 
+### Persistent Checkout Restrictions
+
+- Before a model runs, chat-declared allergens and an explicit total budget are persisted on the authenticated user's cart under a row lock. Every adapter enforces those values even when a request omits them.
+- Profile responses include the saved and checkout allergen union, so discovery, preference memory and group participant checks see the same exclusions. Exclusions remain until an explicit profile update; start a new conversation after changing them.
+- `under ₹300` defaults to a total-order limit; an explicit `each`/`per dish` qualifier is only a per-item filter. Cart additions, quantity changes, preview and placement reject totals above the persisted cap. Tool arguments can tighten the cap; only an explicit user statement can raise it. Resuming old chat state cannot raise a newer limit.
+- Changing restrictions invalidates pending confirmations. Successful placement or explicit cart clearing resets the total cap; allergen exclusions remain. Cart responses include `statedAllergens` and `orderBudgetInr` (`stated_allergens` / `order_budget_inr` in MCP).
+- Migration `0003_checkout_constraints` must be applied before deploying this behavior.
+
 ### Deterministic Search & Fuzzy Matching Policy
 
 - Case-insensitive normalized matching plus token-level Levenshtein similarity.

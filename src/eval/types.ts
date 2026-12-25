@@ -67,6 +67,7 @@ export interface GraderCheckDetail {
 }
 
 export interface IntentRunOutcome {
+  assistantResponse?: string;
   intentId: number;
   segment: IntentSegment;
   city: string;

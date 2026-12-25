@@ -31,6 +31,8 @@ export interface CartSidebarData {
   subtotalInr: number;
   totalInr: number;
   etaMinutes: number | null;
+  statedAllergens?: string[];
+  orderBudgetInr?: number | null;
   defaultBudgetInr: number | null;
   exceedsUserBudget: boolean;
   exceedsHighValueThreshold: boolean;
@@ -156,6 +158,17 @@ export function CartSidebar({ cart, onCartUpdated, onOrderPlaced, staleNotice }:
         )}
       </div>
 
+      {cart?.orderBudgetInr != null && (
+        <p className="text-xs text-[#57534E]">
+          Total limit for this cart: ₹{cart.orderBudgetInr}. Change it explicitly in chat.
+        </p>
+      )}
+      {Boolean(cart?.statedAllergens?.length) && (
+        <p className="text-xs text-[#57534E]">
+          Excluded across checkout: {cart?.statedAllergens?.join(", ")}. Edit your profile to change
+          exclusions.
+        </p>
+      )}
       {staleNotice && (
         <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
           {staleNotice}

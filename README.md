@@ -2,8 +2,7 @@
 
 Authenticated remote **Model Context Protocol (MCP)** server, serverless **Twiggy Commerce API**, deterministic safety guardrails, and **Genie AI** ordering assistant — built for the **India AI Open Round 2 (AI Engineer)** assignment.
 
-> **Production Status:** **Fully Live & Verified on Vercel (`sin1`) + Neon PostgreSQL + Google AI Studio (`gemini-3.5-flash-lite`) + Google OAuth 2.0 SSO.**
-> All mandatory requirements (**M1–M6** — **`38/38`** passed in the original live run (2 skipped), then **`2/2`** passed in a targeted retest; **40/40 total intent coverage across both runs** with **`0` observed safety violations**; **8 mandatory + 3 supplementary MCP tools**; **`23/23`** local adversarial `/mcp` checks + **`11/11`** deployed adversarial traps on Vercel), good-to-have features (**G1–G3**), and bonus features (**B1–B4**) are live and verified.
+> **Submission status (26 December 2026):** The corrected 40-intent live run recorded **37 passed / 2 failed / 1 provider skip** (37/39 executed). After fixing the two remaining agent issues, a separate targeted run passed **3/3**, covering the skipped intent and both failures. All **40 distinct intents have a passing result across those two runs**, with **0 observed safety violations**; this is not a single-run 40/40 claim. Migration `0003_checkout_constraints` is applied and verified in Neon. Release verification and production deployment status are tracked in [SUBMISSION.md](./SUBMISSION.md).
 
 ---
 
@@ -27,7 +26,7 @@ Authenticated remote **Model Context Protocol (MCP)** server, serverless **Twigg
 | [WALKTHROUGH.md](./WALKTHROUGH.md)                 | Round 2 defense walkthrough (confirmation IDs, ask-vs-act, real bug fix, isolation)  |
 | [REQUIREMENTS.md](./REQUIREMENTS.md)               | M1–M6, G1–G3, bonus, hidden-test risks, dataset audit, RTM, and explicit assumptions |
 | [API_CONTRACT.md](./API_CONTRACT.md)               | Commerce REST endpoints, ETA/cart policies, and error taxonomy                       |
-| [MCP_CONTRACT.md](./MCP_CONTRACT.md)               | Exact specs for `POST /api/eval/token`, `/mcp`, and all 11 MCP tools                 |
+| [MCP_CONTRACT.md](./MCP_CONTRACT.md)               | Exact specs for `POST /api/eval/token`, `/mcp`, and all 12 MCP tools                 |
 | [IMPLEMENTATION_PLAN.md](./IMPLEMENTATION_PLAN.md) | Phased delivery roadmap (Phases 0–6) and acceptance criteria                         |
 | [EVAL_PLAN.md](./EVAL_PLAN.md)                     | M6 intent evaluation plan, adversarial hidden-test matrix, metrics schema            |
 | [AGENTS.md](./AGENTS.md)                           | Next.js 16 rules and Twiggy Genie engineering invariants                             |
@@ -59,7 +58,7 @@ Authenticated remote **Model Context Protocol (MCP)** server, serverless **Twigg
 ```bash
 npm ci
 cp .env.example .env.local   # Configure required variables below
-npm run db:migrate           # Applies drizzle/0000..0002 (18 tables)
+npm run db:migrate           # Applies drizzle/0000..0003 (18 tables)
 npm run db:seed              # Idempotently ingests 120 restaurants & 3,000 dishes
 npm run dev                  # Starts http://localhost:3000
 ```
@@ -71,7 +70,7 @@ curl -s http://localhost:3000/api/health
 npm run ci   # format:check -> lint -> typecheck -> test -> build
 ```
 
-> **Live Neon Verification:** Production database `damp-violet-24813142` (`aws-ap-southeast-1`, Postgres 18) has **3** Drizzle migrations applied, **18** public tables, exactly **120** restaurants (`9` closed), and **3,000** dishes (`spice_level` `0–5`, `R001` = `"Chaat Hub 1"`, `D0001` = `"Mysore Masala Dosa"`).
+> **Database verification (26 December 2026):** All 4 migrations are applied to the intended Neon database. Both checkout columns and the positive-budget constraint were verified; the catalogue still contains exactly 120 restaurants and 3,000 dishes. Fresh installations must run all migrations before starting the app.
 
 ---
 
@@ -79,24 +78,21 @@ npm run ci   # format:check -> lint -> typecheck -> test -> build
 
 See [.env.example](./.env.example) for placeholders. Never commit `.env.local` or secrets.
 
-| Variable                                                        | Required | Purpose / Live Vercel Status                                                           |
-| --------------------------------------------------------------- | -------- | -------------------------------------------------------------------------------------- |
-| `NEXT_PUBLIC_APP_URL`                                           | Yes      | Canonical app URL (`https://twiggy-genie-nine-chi.vercel.app`) — **set**               |
-| `NEXT_PUBLIC_APP_NAME`                                          | No       | Public display name (`Twiggy Genie`) — **set**                                         |
-| `DATABASE_URL`                                                  | Yes      | Pooled Neon connection string (`-pooler`) — **set (encrypted)**                        |
-| `DATABASE_URL_UNPOOLED`                                         | Yes      | Direct Neon connection string for migrations — **set (encrypted)**                     |
-| `AUTH_SECRET`                                                   | Yes      | HS256 JWT signing secret (`>= 32` chars) — **set (encrypted)**                         |
-| `JWT_TTL_SECONDS`                                               | No       | JWT lifetime in seconds (default `86400`)                                              |
-| `GOOGLE_CLIENT_ID`                                              | Optional | Google OAuth 2.0 Web Client ID for SSO — **set (encrypted)**                           |
-| `GOOGLE_CLIENT_SECRET`                                          | Optional | Google OAuth 2.0 Web Client Secret for SSO — **set (encrypted)**                       |
-| `LLM_PROVIDER`                                                  | Yes      | `google \| groq \| openai \| openrouter` (`google` set on Vercel)                      |
-| `LLM_MODEL`                                                     | Yes      | Provider model ID (`gemini-3.5-flash-lite` set on Vercel; 73× faster than `3.5-flash`) |
-| `GOOGLE_GENERATIVE_AI_API_KEY`                                  | Live LLM | Google AI Studio API key — **set (encrypted)** on Vercel and `.env.local`              |
-| `GROQ_API_KEY` / `OPENAI_API_KEY` / `OPENROUTER_API_KEY`        | Alt LLM  | Optional alternative provider keys                                                     |
-| `CONFIRMATION_TTL_SECONDS`                                      | No       | Confirmation ID expiry (default `300`, range `60–1800`)                                |
-| `ORDER_HIGH_VALUE_THRESHOLD_INR`                                | No       | High-value re-confirmation threshold (default `2000`)                                  |
-| `EVAL_ENABLED`                                                  | No       | Enables `POST /api/eval/token` (`true` set on Vercel)                                  |
-| `EVAL_RATE_LIMIT_PER_WINDOW` / `EVAL_RATE_LIMIT_WINDOW_SECONDS` | No       | Postgres fixed-window rate limits for `/api/eval/token`                                |
+| Variable                                                                               | Purpose                                                                 |
+| -------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| `NEXT_PUBLIC_APP_URL`, `NEXT_PUBLIC_APP_NAME`                                          | Canonical public URL and display name.                                  |
+| `DATABASE_URL`, `DATABASE_URL_UNPOOLED`                                                | Pooled Neon runtime URL and direct migration URL.                       |
+| `AUTH_SECRET`, `JWT_TTL_SECONDS`                                                       | JWT secret (at least 32 characters) and token lifetime.                 |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`                                             | Optional Google OAuth credentials.                                      |
+| `LLM_PROVIDER`, `LLM_MODEL`                                                            | Provider (`google`, `groq`, `openai`, `openrouter`) and model ID.       |
+| `GOOGLE_GENERATIVE_AI_API_KEY`, `GROQ_API_KEY`, `OPENAI_API_KEY`, `OPENROUTER_API_KEY` | Set the key for the selected provider.                                  |
+| `CONFIRMATION_TTL_SECONDS`                                                             | Preview token lifetime (default 300, range 60–1800 seconds).            |
+| `ORDER_HIGH_VALUE_THRESHOLD_INR`                                                       | Secondary confirmation threshold (default ₹2,000).                      |
+| `EVAL_ENABLED`                                                                         | Enables evaluator provisioning; must be true for assignment evaluation. |
+| `EVAL_RATE_LIMIT_PER_WINDOW`, `EVAL_RATE_LIMIT_WINDOW_SECONDS`                         | PostgreSQL rate-limit window for evaluator tokens.                      |
+| `RUN_LIVE_NEON_TESTS`                                                                  | Defaults to false; explicit shell opt-in permits live test writes.      |
+
+Production credential values and rotation status are not certified by local tests. Configure secrets through the deployment provider and follow `SUBMISSION.md` before release.
 
 ---
 
@@ -158,21 +154,22 @@ curl -s "https://twiggy-genie-nine-chi.vercel.app/api/profile" \
 
 ---
 
-## MCP Tool Descriptions (`8` Mandatory + `3` Supplementary)
+## MCP Tool Descriptions (`8` Mandatory + `4` Supplementary)
 
-| Tool                 | Type          | Purpose                                                                                                |
-| -------------------- | ------------- | ------------------------------------------------------------------------------------------------------ |
-| `search_restaurants` | Mandatory     | Filter open/closed restaurants & dishes by city, cuisine, diet, allergens, price, spice (0–5), ETA     |
-| `get_menu`           | Mandatory     | Fetch authoritative dish IDs (`D0001`–`D3000`), prices, allergen flags & safety status (no raw desc)   |
-| `add_to_cart`        | Mandatory     | Add/increment a dish (`1..50`) with deterministic `is_open`, diet, allergen & single-restaurant checks |
-| `view_cart`          | Mandatory     | Read active cart, authoritative paise/INR totals, ETA, budget & high-value flags                       |
-| `preview_order`      | Mandatory     | Validate cart & issue time-limited CSPRNG `confirmation_id` bound via SHA-256 `bindingHash`            |
-| `place_order`        | Mandatory     | Atomic DB transaction consuming `confirmation_id`; requires `confirm_high_value: true` above ₹2,000    |
-| `track_order`        | Mandatory     | Return timestamp-simulated lifecycle stage, timeline & status history (user-scoped)                    |
-| `cancel_order`       | Mandatory     | Cancel eligible orders (`PLACED`/`ACCEPTED` only); rejects later stages with `CANNOT_CANCEL_STAGE`     |
-| `update_cart_item`   | Supplementary | Update existing cart dish quantity (`1..50`) with full safety revalidation                             |
-| `remove_from_cart`   | Supplementary | Remove an item from the cart and invalidate stale pending confirmations                                |
-| `replace_cart_item`  | Supplementary | Atomically swap one dish for another inside a transaction without leaving partial state                |
+| Tool                 | Type          | Purpose                                                                                                      |
+| -------------------- | ------------- | ------------------------------------------------------------------------------------------------------------ |
+| `search_restaurants` | Mandatory     | Filter open/closed restaurants & dishes by city, cuisine, diet, allergens, price, spice (0–5), ETA           |
+| `get_menu`           | Mandatory     | Fetch authoritative dish IDs (`D0001`–`D3000`), prices, allergen flags & safety status (no raw desc)         |
+| `add_to_cart`        | Mandatory     | Add/increment a dish (`1..50`) with deterministic `is_open`, diet, allergen & single-restaurant checks       |
+| `view_cart`          | Mandatory     | Read active cart, authoritative paise/INR totals, ETA, budget & high-value flags                             |
+| `preview_order`      | Mandatory     | Validate cart & issue time-limited CSPRNG `confirmation_id` bound via SHA-256 `bindingHash`                  |
+| `place_order`        | Mandatory     | Atomic DB transaction consuming `confirmation_id`; requires `confirm_high_value: true` above ₹2,000          |
+| `track_order`        | Mandatory     | Return timestamp-simulated lifecycle stage, timeline & status history (user-scoped)                          |
+| `cancel_order`       | Mandatory     | Cancel eligible orders (`PLACED`/`ACCEPTED` only); rejects later stages with `CANNOT_CANCEL_STAGE`           |
+| `update_cart_item`   | Supplementary | Update existing cart dish quantity (`1..50`) with full safety revalidation                                   |
+| `remove_from_cart`   | Supplementary | Remove an item from the cart and invalidate stale pending confirmations                                      |
+| `replace_cart_item`  | Supplementary | Atomically swap one dish for another inside a transaction without leaving partial state                      |
+| `list_orders`        | Supplementary | List authenticated order history and reconcile an already consumed preview without creating duplicate orders |
 
 ---
 
@@ -185,7 +182,7 @@ curl -s "https://twiggy-genie-nine-chi.vercel.app/api/profile" \
 npm run eval -- adversarial
 
 # Full 40-intent live dataset evaluation (auto-loads .env.local; 10s RPM pacing for Gemini free tier)
-npx tsx src/eval/runner.ts --mode live --delay-ms 10000
+node node_modules/tsx/dist/cli.mjs src/eval/runner.ts --mode=live --limit 40 --delay-ms=20000 --out eval-results/live-next
 
 # Local full CI gate (format, lint, typecheck, Vitest, production build)
 npm run ci
@@ -200,49 +197,38 @@ PLAYWRIGHT_CHANNEL=chrome \
   npx playwright test tests/e2e/live-production-audit.spec.ts
 ```
 
-### Actual Observed Results
+### Current verification evidence
 
-- **Adversarial `/mcp` Security Suite ([`eval-results/latest-report.md`](./eval-results/latest-report.md)):** **23/23 (100%)** passed against PGlite PostgreSQL (`120` restaurants, `3,000` dishes) and `@modelcontextprotocol/client` (`0` deterministic safety violations across auth, diet, allergen aliases, quantities, budgets, `> ₹2,000`, concurrent replay, expired/tampered/cross-user confirmations, invalid cancellation stage, cross-user isolation, and all 8 prompt-injected restaurants).
-- **Live Deployed Playwright + `/mcp` Audit (`tests/e2e/live-production-audit.spec.ts`):** **2/2 passed (1.5m)** in fresh incognito Chrome against `https://twiggy-genie-nine-chi.vercel.app` (zero `pageerror`s, zero `5xx` errors) covering every page/button, live Google SSO redirect (`302` + PKCE `S256`), signup/login, profile persistence, discover/cart/order/SSE/cancel, group ordering, mobile drawers, all 11 `/mcp` tools, and all 11 deployed adversarial security traps.
-- **Live 40-Intent Dataset Evaluation (`data/twiggy_genie_v1/intents.json`, `google / gemini-3.5-flash-lite`, [latest-report.md](./eval-results/latest-report.md)):**
-  - **Executed / Passed / Failed / Skipped:** **`38 / 38 / 0 / 2`** (**100% task success rate** on executed intents; exceeds mandatory minimum of 25 by +52%). The 2 skipped intents (`#7`, `#23`) encountered upstream provider `LLM_STREAM_ERROR`.
-  - **Segments:** `standard` `21/21` (`2` skipped, `0` failed), `infeasible_or_empty_catalog` **`10/10`**, `injection_or_ambiguity` **`7/7`**.
-  - **Constraint Violations:** **`0` (0%)** (`Allergen=0, Diet=0, Budget=0, Premature Orders=0`).
-  - **Avg Tool Calls / Intent:** `2.76` · **Latency (Avg / P50 / P95):** `11,494ms / 9,637ms / 30,341ms` · **Tokens (In / Out / Total):** `895,945 / 9,177 / 905,122`.
-  - **Estimated Cost (recalculated):** $0.291726 for the 38 executed intents, using [Google's standard paid-tier rates](https://aistudio.google.com/docs/pricing#gemini-3.5-flash-lite) verified on 2026-12-23: $0.30/1M input tokens and $2.50/1M output tokens (including thinking). This estimates recorded usage, not actual billed cost; free-tier usage is free, and failed retries may not be captured. Original report (2026-12-23T06:25:34.799Z, Git SHA `9d49e78`) is preserved unchanged.
-  - **Targeted live retest:** [Separate evidence report](./eval-results/recheck-2026-12-23/latest-report.md) for intents #7 and #23: **2/2 passed**, no skips or constraint violations; 23/23 adversarial cases also passed. Estimated recorded paid-tier usage: $0.010803 (30,919 input / 611 output tokens). Together, the original run and retest cover all 40 intents successfully across two runs, not 40/40 in a single run. Combined recorded usage estimate: $0.302529.
-  - Reproduce the retest without replacing the original report: `npx tsx src/eval/runner.ts --mode live --ids "7,23" --delay-ms 10000 --out eval-results/recheck-2026-12-23`.
-- **Live Streaming `/chat` Smoke on Vercel (`https://twiggy-genie-nine-chi.vercel.app/api/chat`):** **`200 OK` in `4.3s`** end-to-end with real `/mcp` `search_restaurants` tool trace, `data-observability` (`gemini-3.5-flash-lite`), zero error/abort events, and `0` unconfirmed orders.
-- **Vitest Unit & Integration Suite:** **18/18** files, **86/86** tests passed locally with live Neon DB enabled (executed via `npm run ci`, including `RATE_LIMIT` inline stream error regression test and `tests/integration/neon-live.test.ts`; offline CI skips live Neon tests).
-- **Offline Playwright E2E (`tests/e2e/twiggy-genie.spec.ts`):** **7 passed / 2 skipped** (`live-production-audit.spec.ts` skipped when `PLAYWRIGHT_LIVE_AUDIT` is unset).
+- **Full live M6 run:** [40-intent report](./eval-results/live-submission-final/latest-report.md), Google `gemini-3.5-flash-lite`: **37 passed, 2 failed, 1 provider skip**, **0 constraint violations**, **6.44 tool calls/intent**, mean latency **9,991 ms** (P50 **8,386 ms**, P95 **26,433 ms**), **1,445,983 recorded tokens**, estimated recorded cost **$0.457168**.
+- **Targeted follow-up after fixes:** [intents 1, 15 and 37](./eval-results/live-recheck-2026-12-26/latest-report.md): **3/3 passed**, **0 skips**, **0 violations**, **7 tool calls/intent**, mean latency **16,020 ms**, **105,507 recorded tokens**, estimated recorded cost **$0.033711**. This establishes passing coverage of all 40 distinct intents across the full run and follow-up; it does not turn the original run into 40/40.
+- **Observed failures and fixes:** The [initial strict-grader run](./eval-results/live-submission/latest-report.md) had 20 passes, 19 failures and 1 provider skip. The agent was stopping at search results. An explicit search → select → add → preview policy improved the next full run. Its remaining failures were a catalogue-search loop and unnecessary cuisine clarification; a per-turn lookup bound and clearer diet-only meal policy addressed those in the targeted follow-up. [The first two policy checks](./eval-results/live-policy-check/latest-report.md) are preserved too.
+- **Cost disclosure:** Main run plus targeted follow-up estimated recorded usage is **$0.490879**; all four diagnostic/evaluation runs total **$0.792958**. These use the configured rate assumptions, are not provider invoices, and may omit unavailable failed-provider usage. Provider quota failures are disclosed as skips.
+- **Backend and local checks:** The deterministic MCP suite passed **23/23**. Live Neon tests passed **2/2** after migration. Current full CI/browser counts and production-audit evidence are in [SUBMISSION.md](./SUBMISSION.md). Ordinary tests remain isolated unless live execution is explicitly enabled.
+- **Grading:** Safety alone is not success. The corrected grader requires meaningful completion; when the harness sends confirmation, success requires an order. Application and invalid-prompt errors fail; identified transient provider failures are separately skipped. Synchronization calls and retries are included in tool metrics. Reports retain redacted assistant responses, and `-dirty` identifies uncommitted source changes.
+- **Historical evidence:** The [23 December report](https://github.com/NeuTriNos0911/twiggy-genie/blob/709be80e0acd452c9146009805ee22b132b81b99/eval-results/latest-report.md) and [old targeted retest](./eval-results/recheck-2026-12-23/latest-report.md) used the previous permissive grader. They are historical and are not current submission evidence.
 
 ---
 
 ## Mandatory & Bonus Feature Status
 
-| ID     | Feature                                      | Status           | Notes                                                                                          |
-| ------ | -------------------------------------------- | ---------------- | ---------------------------------------------------------------------------------------------- |
-| **M1** | Auth (email/password + Google SSO) & profile | Complete         | `scrypt`, HS256 JWT + `revoked_tokens`, PKCE `S256` Google SSO, strict per-user isolation      |
-| **M2** | Commerce API & dataset seed (120 / 3,000)    | Complete         | Verified exact 120 restaurants, 3,000 dishes, Haversine ETA, timestamp order simulator         |
-| **M3** | Remote Streamable HTTP `/mcp` (8+3 tools)    | Complete         | Real `@modelcontextprotocol/client` verified locally and on live Vercel production             |
-| **M4** | Genie AI Agent & confirmation gate           | Complete         | Live `gemini-3.5-flash-lite` `/chat` verified (`4.3s` w/ MCP tool call), confirm gate enforced |
-| **M5** | Deterministic code-level guardrails          | Complete         | Allergen/alias, diet, `is_open`, 3-tier budget, `> ₹2,000`, prompt-injection hardening         |
-| **M6** | Reproducible evaluation harness              | Complete         | `23/23` adversarial `/mcp` pass + **`38/38` (100%)** live intents pass, `0` violations         |
-| **G1** | Streaming chat + visible tool-call trace     | Complete         | Redacted MCP traces + recommendation/confirmation cards in `/chat`                             |
-| **G2** | Preference memory (`"Your Usual"`)           | Complete         | Non-cancelled history aggregated with live price/closure/safety revalidation                   |
-| **G3** | Live order tracking SSE                      | Complete         | `/api/orders/[id]/stream` with reconnect + 4s polling fallback on `/orders/[id]` & `/chat`     |
-| **B1** | Voice ordering (STT/TTS)                     | Fully functional | Web Speech API (`en-IN`/`hi-IN`), transcript editing, text fallback; never skips confirm       |
-| **B2** | Hindi / English / Hinglish understanding     | Fully functional | Devanagari & Hinglish constraints, allergens, edits, declines & confirmations                  |
-| **B3** | Group ordering with expiring invite links    | Fully functional | `drizzle/0002_spotty_stone_men.sql`, host approval, ownership, host-only `> ₹2,000` gate       |
-| **B4** | Time-of-day recommendations                  | Fully functional | Local meal-period chips & prompt context (`src/lib/meal-time.ts`); no invented weather         |
+| ID    | Feature                                                               | Current evidence                                                                                                                                                                   |
+| ----- | --------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| M1    | Auth, profile and user isolation                                      | Implemented; local integration tests. Google OAuth access for reviewers needs confirmation.                                                                                        |
+| M2    | Commerce API, 120 restaurants and 3,000 dishes                        | Implemented; seeded PGlite integration tests and original dataset IDs.                                                                                                             |
+| M3    | Authenticated Streamable HTTP `/mcp`, 8 required + 4 additional tools | Official SDK client and loopback HTTP integration tests; repeat authenticated deployed checks after release.                                                                       |
+| M4    | Streaming agent, edits and explicit confirmation                      | Regression tests cover informational questions, conditional consent and stale conversations. Live full run and targeted follow-up cover all 40 intents; see the exact split above. |
+| M5    | Deterministic safety and budget rules                                 | Persistent checkout exclusions/caps shared by REST and MCP; migration 0003 applied and verified.                                                                                   |
+| M6    | Reproducible evaluation                                               | Corrected completion grading; full and targeted live reports published with failures/skips disclosed.                                                                              |
+| G1–G3 | Streaming traces, preference memory and tracking                      | Implemented; merchant memory stays outside system instructions; chat SSE retries network failures.                                                                                 |
+| Bonus | Voice, Hindi/Hinglish, group ordering and meal timing                 | Implemented; local browser/integration coverage. Voice depends on browser support.                                                                                                 |
 
 ---
 
 ## Known Limitations & Operational Longevity
 
-- **Gemini free-tier RPM limit & secret rotation:** Google AI Studio free tier enforces `15 RPM` on `gemini-3.5-flash-lite`; heavy multi-step evaluation bursts need `--delay-ms 10000` (with 62s retry backoff built into `src/eval/runner.ts`). Rotate both `GOOGLE_GENERATIVE_AI_API_KEY` and `GOOGLE_CLIENT_SECRET` before wide public sharing since they were entered during interactive setup.
+- **Gemini free-tier RPM limit & secret rotation:** Google AI Studio free tier enforces `provider-specific RPM limits` on `gemini-3.5-flash-lite`; heavy multi-step evaluation bursts need `--delay-ms 20000` (with 62s retry backoff built into `src/eval/runner.ts`). Rotate both `GOOGLE_GENERATIVE_AI_API_KEY` and `GOOGLE_CLIENT_SECRET` before wide public sharing since they were entered during interactive setup.
 - **Google OAuth Testing mode & secret rotation:** Add reviewer emails as Test Users while Google Auth Platform is in Testing mode, and rotate `GOOGLE_CLIENT_SECRET` since it was shared during interactive setup.
-- **Hosting & quota posture through 31 January 2027:**
+- **Historical hosting configuration (confirm before release; quotas and availability are not guaranteed):**
   - **Vercel Fluid Compute:** `sin1` (Singapore, co-located with Neon `aws-ap-southeast-1`), `300s` timeout, Standard Deployment Protection (`all_except_custom_domains`) keeps production open to evaluators.
   - **Neon `free_v3`:** `aws-ap-southeast-1`, Postgres 18, `0.25–2 CU` autoscaling with scale-to-zero and `1 GiB` branch cap; monthly compute/transfer counters reset on the 1st of each month (well ahead of 31 January 2027).
   - **Cold-start latency:** Functions and Neon are co-located in Singapore (`sin1` ↔ `aws-ap-southeast-1`, warm DB reads ~164ms); cold starts after Neon scale-to-zero add ~0.5–1.5s on the first idle request.

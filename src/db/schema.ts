@@ -250,10 +250,18 @@ export const carts = pgTable(
     restaurantId: text("restaurant_id").references(() => restaurants.id, {
       onDelete: "set null",
     }),
+    statedAllergens: jsonb("stated_allergens").$type<string[]>().notNull().default([]),
+    orderBudgetPaise: integer("order_budget_paise"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (table) => [uniqueIndex("carts_user_id_unique_idx").on(table.userId)],
+  (table) => [
+    uniqueIndex("carts_user_id_unique_idx").on(table.userId),
+    check(
+      "carts_order_budget_check",
+      sql`${table.orderBudgetPaise} IS NULL OR ${table.orderBudgetPaise} > 0`,
+    ),
+  ],
 );
 
 export const cartItems = pgTable(

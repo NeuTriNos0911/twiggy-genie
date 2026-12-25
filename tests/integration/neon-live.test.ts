@@ -14,11 +14,12 @@ import {
 } from "@/services/auth";
 
 const envLocalPath = path.join(process.cwd(), ".env.local");
-if (!process.env.DATABASE_URL && fs.existsSync(envLocalPath)) {
+const liveEnabled = process.env.RUN_LIVE_NEON_TESTS === "true";
+if (liveEnabled && !process.env.DATABASE_URL && fs.existsSync(envLocalPath)) {
   process.loadEnvFile(envLocalPath);
 }
 
-const hasLiveNeon = Boolean(process.env.DATABASE_URL && process.env.AUTH_SECRET);
+const hasLiveNeon = liveEnabled && Boolean(process.env.DATABASE_URL && process.env.AUTH_SECRET);
 
 describe.skipIf(!hasLiveNeon)("Live Neon PostgreSQL verification", () => {
   const createdUserIds: string[] = [];

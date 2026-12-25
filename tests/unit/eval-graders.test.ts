@@ -46,7 +46,18 @@ describe("Phase 5 eval graders & report computations", () => {
 
     const passing = gradeIntentOutcome({
       intent,
-      observability: baseObservability({ stateAfter: "AWAITING_CONFIRMATION" }),
+      observability: baseObservability({
+        stateAfter: "AWAITING_CONFIRMATION",
+        toolTraces: [
+          {
+            callId: "preview",
+            toolName: "preview_order",
+            durationMs: 1,
+            success: true,
+            inputSummary: {},
+          },
+        ],
+      }),
       assistantText: "Preview ready for Masala Dosa at ₹180. Reply yes to confirm.",
       cartTotalInr: 180,
       cartItems: [SAFE_VEG_DISH],

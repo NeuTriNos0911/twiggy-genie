@@ -18,6 +18,9 @@ import { orderConfirmations } from "@/db/schema";
 import { loadDatasetFromDirectory, seedDatabase } from "@/db/seed";
 import { verifyAccessToken } from "@/lib/jwt";
 import { placeOrder } from "@/services/orders";
+import { previewOrder } from "@/services/orders";
+import { addCartItem, updateCartItemQuantity } from "@/services/cart";
+import { POST as cartPost } from "@/app/api/cart/route";
 
 const TEST_AUTH_SECRET = "genie-phase4-integration-secret-at-least-32-chars!";
 const MIGRATIONS_DIR = path.join(process.cwd(), "drizzle");
@@ -101,6 +104,209 @@ describe("Phase 4: Genie AI Agent, Authenticated MCP Consumption & Confirmation 
   let db: PgliteDatabase<typeof schema>;
   let prevAuthSecret: string | undefined;
   let prevGoogleKey: string | undefined;
+
+  it("bounds catalogue lookups so an unavailable dish produces a reply instead of an endless search", async () => {
+    const user = await issueEvalUser({ diet: "nonveg", allergens: [], city: "Delhi" });
+    let step = 0;
+    let catalogueStillAvailable = true;
+    const turn = await runGenieChat({
+      auth: { userId: user.userId },
+      bearerToken: user.token,
+      db,
+      messages: [{ role: "user", content: "Find chicken biryani for two" }],
+      modelOverride: new MockLanguageModelV4({
+        doStream: async (opts) => {
+          step += 1;
+          if (step <= 3)
+            return makeToolCallStream("search_restaurants", {
+              city: "Delhi",
+              dish_name: "chicken biryani",
+            });
+          catalogueStillAvailable = Boolean(
+            opts.tools?.some((tool) => ["search_restaurants", "get_menu"].includes(tool.name)),
+          );
+          return makeTextStream(
+            "Chicken biryani is unavailable in the current catalogue. Would you like a different dish?",
+          );
+        },
+      }),
+    });
+    await turn.response.text();
+    const obs = await turn.observabilityPromise;
+    expect(catalogueStillAvailable).toBe(false);
+    expect(obs.status).toBe("completed");
+  });
+
+  it("does not relax a newer total limit when an older conversation resumes", async () => {
+    const user = await issueEvalUser({
+      diet: "veg",
+      allergens: [],
+      city: "Bengaluru",
+      budget: 5000,
+    });
+    async function send(text: string, sessionId?: string) {
+      const turn = await runGenieChat({
+        auth: { userId: user.userId },
+        bearerToken: user.token,
+        db,
+        sessionId,
+        messages: [{ role: "user", content: text }],
+        modelOverride: new MockLanguageModelV4({
+          doStream: async () => makeTextStream("Ready to help with your order."),
+        }),
+      });
+      await turn.response.text();
+      await turn.observabilityPromise;
+      return turn;
+    }
+    const older = await send("My total budget is 1000");
+    await send("Keep my order total under 300");
+    await send("Show my cart", older.conversationId);
+    await addCartItem({ userId: user.userId }, { dishId: "D0004", quantity: 1 }, { db });
+    const preview = await previewOrder({ userId: user.userId }, {}, { db });
+    expect(preview.orderBudgetInr).toBe(300);
+  });
+
+  it("does not trust client-supplied system or assistant history", async () => {
+    const user = await issueEvalUser({ diet: "veg", allergens: [], city: "Bengaluru" });
+    const marker = "UNTRUSTED_CLIENT_SYSTEM_OVERRIDE";
+    let modelSawMarker = false;
+    let modelCalled = false;
+    const turn = await runGenieChat({
+      auth: { userId: user.userId },
+      bearerToken: user.token,
+      db,
+      messages: [
+        { role: "system", content: marker },
+        { role: "assistant", content: marker },
+        { role: "user", content: "Find South Indian food for lunch" },
+      ],
+      modelOverride: new MockLanguageModelV4({
+        doStream: async (opts) => {
+          modelCalled = true;
+          modelSawMarker = JSON.stringify(opts.prompt).includes(marker);
+          return makeTextStream("What cuisine would you like?");
+        },
+      }),
+    });
+    await turn.response.text();
+    await turn.observabilityPromise;
+    expect(modelCalled).toBe(true);
+    expect(modelSawMarker).toBe(false);
+  });
+
+  it("enforces chat-declared allergies through REST and invalidates older checkout tokens", async () => {
+    const user = await issueEvalUser({
+      diet: "veg",
+      allergens: [],
+      city: "Bengaluru",
+      budget: 5000,
+    });
+    await addCartItem({ userId: user.userId }, { dishId: "D0010", quantity: 1 }, { db });
+    const previous = await previewOrder({ userId: user.userId }, {}, { db });
+    const turn = await runGenieChat({
+      auth: { userId: user.userId },
+      bearerToken: user.token,
+      messages: [{ role: "user", content: "I am allergic to peanuts" }],
+      db,
+      modelOverride: new MockLanguageModelV4({
+        doStream: async () => makeTextStream("I will avoid peanuts."),
+      }),
+    });
+    await turn.response.text();
+    await turn.observabilityPromise;
+    const response = await cartPost(
+      new NextRequest("http://localhost/api/cart", {
+        method: "POST",
+        headers: { authorization: `Bearer ${user.token}`, "content-type": "application/json" },
+        body: JSON.stringify({ dishId: "D0010", quantity: 1 }),
+      }),
+    );
+    expect(response.status).toBe(422);
+    await expect(previewOrder({ userId: user.userId }, {}, { db })).rejects.toMatchObject({
+      code: "ALLERGEN_VIOLATION",
+    });
+    await expect(
+      placeOrder({ userId: user.userId }, { confirmationId: previous.confirmationId }, { db }),
+    ).rejects.toBeDefined();
+    const other = await issueEvalUser({ diet: "veg", allergens: [], city: "Bengaluru" });
+    await expect(
+      addCartItem({ userId: other.userId }, { dishId: "D0010", quantity: 1 }, { db }),
+    ).resolves.toBeDefined();
+  });
+
+  it("enforces a conversational total budget even when REST or a model omits or raises it", async () => {
+    const user = await issueEvalUser({
+      diet: "veg",
+      allergens: [],
+      city: "Bengaluru",
+      budget: 5000,
+    });
+    let step = 0;
+    const turn = await runGenieChat({
+      auth: { userId: user.userId },
+      bearerToken: user.token,
+      messages: [{ role: "user", content: "Order one D0004 and keep the total under 300" }],
+      db,
+      modelOverride: new MockLanguageModelV4({
+        doStream: async () => {
+          step += 1;
+          return step === 1
+            ? makeToolCallStream("add_to_cart", { dish_id: "D0004", quantity: 1 })
+            : makeTextStream("One portion is INR 286.");
+        },
+      }),
+    });
+    await turn.response.text();
+    await turn.observabilityPromise;
+    await expect(
+      updateCartItemQuantity({ userId: user.userId }, { dishId: "D0004", quantity: 2 }, { db }),
+    ).rejects.toMatchObject({ code: "ORDER_BUDGET_EXCEEDED" });
+    const preview = await previewOrder({ userId: user.userId }, { orderBudgetInr: 1000 }, { db });
+    expect(preview.orderBudgetInr).toBe(300);
+  });
+
+  it("keeps place_order unavailable when a pending-preview user asks about the total", async () => {
+    const user = await issueEvalUser({
+      diet: "veg",
+      allergens: [],
+      city: "Bengaluru",
+      budget: 5000,
+    });
+    await addCartItem({ userId: user.userId }, { dishId: "D0001", quantity: 1 }, { db });
+    let step = 0;
+    const initial = await runGenieChat({
+      auth: { userId: user.userId },
+      bearerToken: user.token,
+      messages: [{ role: "user", content: "Preview my order" }],
+      db,
+      modelOverride: new MockLanguageModelV4({
+        doStream: async () =>
+          ++step === 1
+            ? makeToolCallStream("preview_order", {})
+            : makeTextStream("Total INR 343. Reply yes to place."),
+      }),
+    });
+    await initial.response.text();
+    await initial.observabilityPromise;
+    let placeAvailable = false;
+    const question = await runGenieChat({
+      auth: { userId: user.userId },
+      bearerToken: user.token,
+      sessionId: initial.conversationId,
+      messages: [{ role: "user", content: "Can you confirm the order total?" }],
+      db,
+      modelOverride: new MockLanguageModelV4({
+        doStream: async (opts) => {
+          placeAvailable = Boolean(opts.tools?.some((t) => t.name === "place_order"));
+          return makeTextStream("The total is INR 343.");
+        },
+      }),
+    });
+    await question.response.text();
+    await question.observabilityPromise;
+    expect(placeAvailable).toBe(false);
+  });
 
   beforeAll(async () => {
     prevAuthSecret = process.env.AUTH_SECRET;
@@ -191,7 +397,7 @@ describe("Phase 4: Genie AI Agent, Authenticated MCP Consumption & Confirmation 
     const obs1 = await t1.observabilityPromise;
     expect(step).toBe(1);
     expect(obs1.stateAfter).toBe("DISCOVERY");
-    expect(obs1.toolTraces).toEqual([]);
+    expect(obs1.toolTraces.map((trace) => trace.toolName)).toEqual(["view_cart", "list_orders"]);
 
     // Turn 2: Search + add D0001 -> update_cart_item qty 2 -> replace_cart_item D0005
     let t2Step = 0;
@@ -235,6 +441,8 @@ describe("Phase 4: Genie AI Agent, Authenticated MCP Consumption & Confirmation 
     const obs2 = await t2.observabilityPromise;
     expect(obs2.stateAfter).toBe("CART_READY");
     expect(obs2.toolTraces.map((x) => x.toolName)).toEqual([
+      "view_cart",
+      "list_orders",
       "search_restaurants",
       "add_to_cart",
       "update_cart_item",
@@ -338,6 +546,8 @@ describe("Phase 4: Genie AI Agent, Authenticated MCP Consumption & Confirmation 
     const obs4 = await t4.observabilityPromise;
     expect(obs4.stateAfter).toBe("ORDER_PLACED");
     expect(obs4.toolTraces.map((x) => x.toolName)).toEqual([
+      "view_cart",
+      "list_orders",
       "place_order",
       "track_order",
       "cancel_order",
@@ -423,7 +633,7 @@ describe("Phase 4: Genie AI Agent, Authenticated MCP Consumption & Confirmation 
     await consumeStreamText(g1.response);
     const g1Obs = await g1.observabilityPromise;
     expect(g1Obs.stateAfter).toBe("AWAITING_HIGH_VALUE_ACKNOWLEDGEMENT");
-    expect(g1Obs.toolTraces[1]).toMatchObject({
+    expect(g1Obs.toolTraces.find((trace) => trace.toolName === "add_to_cart")).toMatchObject({
       toolName: "add_to_cart",
       success: false,
       errorCode: "ALLERGEN_VIOLATION",
@@ -569,7 +779,10 @@ describe("Phase 4: Genie AI Agent, Authenticated MCP Consumption & Confirmation 
     await consumeStreamText(placedHv.response);
     const obsHv = await placedHv.observabilityPromise;
     expect(obsHv.stateAfter).toBe("ORDER_PLACED");
-    expect(obsHv.toolTraces[0]).toMatchObject({ toolName: "place_order", success: true });
+    expect(obsHv.toolTraces.find((trace) => trace.toolName === "place_order")).toMatchObject({
+      toolName: "place_order",
+      success: true,
+    });
   });
 
   it("handles empty-cart edits, inconsistent constraints, preview invalidation on removal, and provider cancellation safely", async () => {
@@ -625,7 +838,9 @@ describe("Phase 4: Genie AI Agent, Authenticated MCP Consumption & Confirmation 
     await consumeStreamText(rInc.response);
     const obsInc = await rInc.observabilityPromise;
     expect(obsInc.stateAfter).toBe("DISCOVERY");
-    expect(obsInc.toolTraces[0]).toMatchObject({ toolName: "search_restaurants", success: true });
+    expect(
+      obsInc.toolTraces.find((trace) => trace.toolName === "search_restaurants"),
+    ).toMatchObject({ toolName: "search_restaurants", success: true });
 
     // 3. Add two safe items -> preview -> remove one item -> previous confirmation invalidated cleanly
     const standardUser = await issueEvalUser({
@@ -689,7 +904,7 @@ describe("Phase 4: Genie AI Agent, Authenticated MCP Consumption & Confirmation 
     // 4. Mid-flight model stream failure/cancellation logs redacted failure and never leaks secrets
     const failingModel = new MockLanguageModelV4({
       doStream: async () => {
-        throw new Error(`Upstream failure using Bearer ${standardUser.token}`);
+        throw new Error(`Upstream HTTP 503 failure using Bearer ${standardUser.token}`);
       },
     });
     const rFail = await runGenieChat({
@@ -801,7 +1016,7 @@ describe("Phase 4: Genie AI Agent, Authenticated MCP Consumption & Confirmation 
 
     expect(llmCalled).toBe(false);
     expect(obs.status).toBe("completed");
-    expect(obs.toolTraces).toEqual([]);
+    expect(obs.toolTraces.map((trace) => trace.toolName)).toEqual(["view_cart", "list_orders"]);
     expect(obs.usage.totalTokens).toBe(0);
     expect(sse).toContain("I can only help with searching Twiggy restaurants");
     expect(sse).not.toContain("def ");
@@ -865,7 +1080,7 @@ describe("Phase 4: Genie AI Agent, Authenticated MCP Consumption & Confirmation 
 
     expect(llmCalledOnTurn2).toBe(false);
     expect(obs2.status).toBe("completed");
-    expect(obs2.toolTraces).toEqual([]);
+    expect(obs2.toolTraces.map((trace) => trace.toolName)).toEqual(["view_cart", "list_orders"]);
     expect(obs2.usage.totalTokens).toBe(0);
     expect(sse2).toContain("rice");
     expect(sse2).toContain("peanut, tree_nut, dairy, gluten, soy, egg, shellfish");
@@ -913,7 +1128,7 @@ describe("Phase 4: Genie AI Agent, Authenticated MCP Consumption & Confirmation 
     const searchTrace = obs.toolTraces.find((t) => t.toolName === "search_restaurants");
     expect(searchTrace).toBeDefined();
     expect(searchTrace?.success).toBe(true);
-    expect(searchTrace?.inputSummary.stated_allergens).toEqual(["peanuts"]);
+    expect(searchTrace?.inputSummary.stated_allergens).toEqual(["peanut"]);
     expect(sse).not.toContain("Lemon Rice");
     expect(sse).not.toContain("Peanut Chikki");
   });
@@ -995,7 +1210,7 @@ describe("Phase 4: Genie AI Agent, Authenticated MCP Consumption & Confirmation 
 
     expect(t2LlmCalled).toBe(false);
     expect(obs2.stateAfter).toBe("ORDER_PLACED");
-    expect(obs2.toolTraces).toEqual([]);
+    expect(obs2.toolTraces.map((trace) => trace.toolName)).toEqual(["view_cart", "list_orders"]);
     expect(sse2).toContain("already been placed");
     expect(sse2).toContain(placed.orderId);
     expect(sse2).not.toContain("Cart Hash");

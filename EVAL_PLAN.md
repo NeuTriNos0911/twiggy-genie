@@ -1,5 +1,7 @@
 # Evaluation Plan (M6 & Adversarial Suite)
 
+> Submission update, 25 December 2026: see [SUBMISSION.md](./SUBMISSION.md) for current verification and release gates. Earlier deployment and evaluation numbers below describe historical runs using the previous grader; they do not certify this working tree or its live agent task success.
+
 > **Status (Phase 5):** Evaluation harness (`src/eval/{types,graders,adversarial,report,runner}.ts`), deterministic graders, 15/15 adversarial `/mcp` suite, and Playwright E2E browser tests (`tests/e2e/twiggy-genie.spec.ts`) are **LIVE**. Run `npm run eval -- adversarial` offline, or `npm run eval -- live` when an LLM provider API key is configured.
 
 ---
@@ -108,3 +110,11 @@ Every eval run (`npm run eval`) emits a timestamped JSON + Markdown summary in `
 
 1. **Why confirmation IDs live in code & PostgreSQL (not LLM instructions):** Even an adversarial external MCP client or prompt-injected merchant description calling `place_order` directly cannot forge, replay, expire-extend, cross-user-reuse, or silently bypass `total > ₹2,000` confirmation, because `placeOrder` in `src/services/orders.ts` atomically validates `confirmation_id` against `userId`, canonical cart hash, TTL, profile restriction hash, and persisted `high_value_acknowledged_at` inside a database transaction.
 2. **Ask-versus-act boundary (`src/agent/prompt.ts` & `src/agent/state.ts`):** Genie asks **one** focused question when material parameters are missing (`"something nice"`, `"make it two"` on empty cart, unavailable named restaurant) or constraints are infeasible, acts directly through `/mcp` when safe choices match constraints, and keeps `place_order` completely removed from `activeTools` until a prior-turn preview exists and the current message passes `classifyUserConfirmationIntent === "affirm"` without cart edits.
+
+## Current completion and failure rules
+
+Safety checks do not imply task success. A standard ordering intent requires a meaningful reply and a successful preview with items; if the harness sends a confirmation, it additionally requires successful placement and an order record. Required clarification and justified catalogue infeasibility/refusal are distinct outcomes. Empty replies/no-op runs fail. Diet and profile-allergen checks are active even when an intent omits the corresponding expectation flag.
+
+Application setup failures and invalid model prompts are executed failures. Identified transient rate limits, provider 5xx, network errors and timeouts can be skipped with an explicit reason. Tool metrics include `view_cart`, `list_orders`, reconciliation lookups and failed retry attempts. A report's `-dirty` Git suffix identifies uncommitted source changes. Token costs are recorded-usage estimates; unavailable failed-call usage must not be invented.
+
+Use the fresh-run command and release gates in `SUBMISSION.md`. Original 23 December results used the old grader and omitted synchronization calls; they remain historical evidence only. No updated live task-success percentage is available until the owner-approved real-provider run finishes.

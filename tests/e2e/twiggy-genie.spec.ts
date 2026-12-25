@@ -460,10 +460,52 @@ async function installStatefulBackendMock(page: Page, options: StatefulMockOptio
 }
 
 test.describe("Phase 6 Twiggy Genie Full-Stack Web UI E2E", () => {
+  test("reconnects chat order SSE after a network failure", async ({ page }) => {
+    await installStatefulBackendMock(page);
+    await page.route("**/api/orders?limit=5", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          orders: [
+            {
+              orderId: "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee",
+              status: "PLACED",
+              totalInr: 343,
+              etaMinutes: 25,
+              remainingMinutes: 25,
+              restaurant: { name: "Chaat Hub 1" },
+            },
+          ],
+        }),
+      });
+    });
+    let requests = 0;
+    await page.route(/\/api\/orders\/[^/]+\/stream$/, async (route) => {
+      requests += 1;
+      if (requests === 1) {
+        await route.abort("failed");
+        return;
+      }
+      await route.fulfill({
+        status: 200,
+        contentType: "text/event-stream",
+        body: 'event: heartbeat\ndata: {"status":"PLACED","remainingMinutes":24}\n\n',
+      });
+    });
+    await page.goto("/chat");
+    await expect.poll(() => requests).toBeGreaterThanOrEqual(2);
+  });
+
   test("home, health, and unauthenticated /chat redirect work cleanly", async ({ page }) => {
     await page.goto("/");
-    await expect(page.getByRole("heading", { name: "Twiggy Genie" })).toBeVisible();
-    await expect(page.getByRole("link", { name: "Discover Restaurants" })).toBeVisible();
+    await expect(
+      page.getByRole("heading", {
+        level: 1,
+        name: "Tell Genie what you're craving. We check every ingredient.",
+      }),
+    ).toBeVisible();
+    await expect(page.getByRole("link", { name: "Browse menus" })).toBeVisible();
 
     const healthRes = await page.request.get("/api/health");
     expect(healthRes.status()).toBe(200);

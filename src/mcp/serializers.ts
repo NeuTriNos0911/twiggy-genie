@@ -162,6 +162,8 @@ export function serializeCartSummary(cart: CartSummaryDto): Record<string, unkno
     prep_minutes: cart.prepMinutes,
     eta_minutes: cart.etaMinutes,
     cart_hash: cart.cartHash,
+    stated_allergens: cart.statedAllergens,
+    order_budget_inr: cart.orderBudgetInr,
     default_budget_inr: cart.defaultBudgetInr,
     exceeds_user_budget: cart.exceedsUserBudget,
     requires_default_budget_confirmation: cart.requiresDefaultBudgetConfirmation,

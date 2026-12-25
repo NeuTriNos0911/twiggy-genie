@@ -3,6 +3,7 @@ import { z } from "zod";
 import { getDb, getHttpDb, type AppDatabase } from "@/db/index";
 import {
   DIET_VALUES,
+  carts,
   deliveryAddresses,
   evalRateLimits,
   revokedTokens,
@@ -21,7 +22,9 @@ import {
   type VerifiedJwtClaims,
 } from "@/lib/jwt";
 import { paiseToRupees, rupeesToPaise } from "@/lib/money";
-import { normalizeSingleAllergen } from "@/services/guardrails";
+import { normalizeAllergenList, normalizeSingleAllergen } from "@/services/guardrails";
+
+import { invalidatePendingConfirmations } from "@/services/cart-state";
 
 export type AuthErrorCode =
   | "VALIDATION_ERROR"
@@ -267,6 +270,7 @@ async function loadUserProfileDto(db: AppDatabase, userId: string): Promise<User
       city: userProfiles.city,
       diet: userProfiles.diet,
       allergens: userProfiles.allergens,
+      checkoutAllergens: carts.statedAllergens,
       defaultBudgetPaise: userProfiles.defaultBudgetPaise,
       addressId: deliveryAddresses.id,
       addressLabel: deliveryAddresses.label,
@@ -277,6 +281,7 @@ async function loadUserProfileDto(db: AppDatabase, userId: string): Promise<User
     })
     .from(users)
     .innerJoin(userProfiles, eq(userProfiles.userId, users.id))
+    .leftJoin(carts, eq(carts.userId, users.id))
     .leftJoin(deliveryAddresses, eq(deliveryAddresses.id, userProfiles.defaultAddressId))
     .where(eq(users.id, userId))
     .limit(1);
@@ -293,7 +298,8 @@ async function loadUserProfileDto(db: AppDatabase, userId: string): Promise<User
     isEval: row.isEval,
     city: row.city,
     diet: row.diet,
-    allergens: row.allergens,
+    allergens: normalizeAllergenList([...row.allergens, ...(row.checkoutAllergens ?? [])])
+      .allNormalized,
     budget: row.defaultBudgetPaise !== null ? paiseToRupees(row.defaultBudgetPaise) : null,
     budgetPaise: row.defaultBudgetPaise,
     address:
@@ -709,6 +715,11 @@ export async function updateAuthenticatedProfile(
     }
     if (input.allergens !== undefined) {
       profileUpdates.allergens = input.allergens;
+      await tx
+        .update(carts)
+        .set({ statedAllergens: [], updatedAt: now })
+        .where(eq(carts.userId, auth.userId));
+      await invalidatePendingConfirmations(tx, auth.userId);
     }
     if (input.budget !== undefined) {
       profileUpdates.defaultBudgetPaise =

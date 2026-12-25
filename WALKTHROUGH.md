@@ -1,5 +1,7 @@
 # Twiggy Genie — Engineering Walkthrough Guide
 
+> Submission update, 25 December 2026: see [SUBMISSION.md](./SUBMISSION.md) for current verification and release gates. Earlier deployment and evaluation numbers below describe historical runs using the previous grader; they do not certify this working tree or its live agent task success.
+
 Concise technical defense covering the core design choices, safety guarantees, real failures fixed, and serverless trade-offs in **Twiggy Genie** (India AI Open Round 2 — AI Engineer).
 
 ---
@@ -100,3 +102,15 @@ Vercel serverless functions are ephemeral and cannot run background `setInterval
 3. **Simulated commerce constraints:** Payments/refunds are simulated, ETA uses Haversine × `1.3` road factor at `25 km/h` (no live traffic), and dataset allergen tags cannot verify kitchen cross-contamination.
 4. **Browser voice variance:** `B1` Voice Ordering relies on the browser Web Speech API (`en-IN` / `hi-IN`); availability varies across browsers, with a full text input fallback always enabled.
 5. **Dataset coverage gaps:** Known dataset quirks (430 dishes with `spice_level: 0`, 100% of Chinese dishes containing `soy`, zero Paneer Biryani in Pune, zero Desserts `<= ₹150` in Hyderabad, nonexistent `"Spice House 7"`) are handled via honest fallback/clarification rather than hardcoding.
+
+## Submission audit regression cases (25 December 2026)
+
+- A previous confirmation regex matched “Can you confirm the order total?” as approval. Anchored consent patterns now reject questions, conditions and informational statements; the MCP checkout tool remains locked on those turns.
+- A chat-declared peanut allergy previously reached MCP calls but was absent from sidebar REST requests. The restriction is now persisted before model execution and merged into the effective profile; adding the same peanut dish through REST is rejected, and old preview tokens are invalidated.
+- “Keep the total under 300” previously became a per-dish filter, allowing two ₹286 portions. A persisted total cap now causes the quantity transaction to roll back and also constrains preview/placement when arguments omit or raise the cap. An older session cannot restore a higher limit.
+- Empty/no-action eval runs previously passed safety-only checks. The completion criterion now fails them. Application setup and invalid-prompt regressions count as failures, and only identified transient provider failures are excluded with a reason.
+- A disconnected chat SSE stream previously closed permanently. The browser regression now verifies a second request after the first connection fails.
+
+## Live evaluation follow-up (26 December 2026)
+
+The stricter grader first exposed 19 incomplete-task failures (20/39 executed passed, 1 provider skip), despite no safety violations. The agent frequently listed options instead of producing a preview. A stronger actionable-meal policy produced a full run with 37/39 executed passes, 2 failures and 1 provider skip. A catalogue loop exhausted one turn, and a Jain/gluten-free meal request received an unnecessary cuisine question. Catalogue lookups are now bounded to three until the cart changes, and diet/allergen-only meal requests explicitly delegate dish choice. Targeted live checks for the two failures and skipped intent passed 3/3. Reports preserve every run; all 40 distinct intents have a passing result across the final full run and targeted follow-up, not in a single perfect run.

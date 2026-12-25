@@ -1,5 +1,7 @@
 # System Architecture
 
+> Submission update, 25 December 2026: see [SUBMISSION.md](./SUBMISSION.md) for current verification and release gates. Earlier deployment and evaluation numbers below describe historical runs using the previous grader; they do not certify this working tree or its live agent task success.
+
 ## 1. Design Principles
 
 1. **Modular Monolith on Next.js App Router:** One deployable Vercel unit housing the web UI, Commerce REST API, remote MCP server (`/mcp`), eval token endpoint (`/api/eval/token`), and Genie agent (`/api/chat`). No unnecessary microservices.
@@ -150,9 +152,9 @@ _Note:_ Stage durations above are the proposed default demo-friendly intervals (
 
 ---
 
-## 5. PostgreSQL Schema (Drizzle ORM — 18 Tables, 3 Migrations)
+## 5. PostgreSQL Schema (Drizzle ORM — 18 Tables, 4 Migrations)
 
-All monetary columns are stored as **integer minor units (paise: `1 INR = 100 paise`)** (`_paise`) with non-negative `CHECK` constraints to eliminate floating-point rounding bugs (`src/lib/money.ts`). Schema migrations live in `./drizzle` (`0000_glorious_sugar_man.sql`, `0001_superb_the_phantom.sql`, `0002_spotty_stone_men.sql`) and run over the direct unpooled connection (`DATABASE_URL_UNPOOLED ?? DATABASE_URL`).
+All monetary columns are stored as **integer minor units (paise: `1 INR = 100 paise`)** (`_paise`) with non-negative `CHECK` constraints to eliminate floating-point rounding bugs (`src/lib/money.ts`). Schema migrations live in `./drizzle` (`0000_glorious_sugar_man.sql`, `0001_superb_the_phantom.sql`, `0002_spotty_stone_men.sql`, `0003_checkout_constraints.sql`) and run over the direct unpooled connection (`DATABASE_URL_UNPOOLED ?? DATABASE_URL`).
 
 ```mermaid
 erDiagram
@@ -251,7 +253,7 @@ erDiagram
 twiggy-genie/
 ├── .github/workflows/ci.yml      # CI: format, lint, typecheck, test, build
 ├── data/twiggy_genie_v1/         # Original dataset v1 (unchanged IDs R001–R120, D0001–D3000)
-├── drizzle/                      # 0000..0002 SQL migrations + snapshots
+├── drizzle/                      # 0000..0003 SQL migrations + snapshots
 ├── eval-results/                 # Generated M6 & adversarial reports (JSON + MD)
 ├── src/
 │   ├── app/
@@ -354,3 +356,11 @@ stateDiagram-v2
 | Browser lacks Web Speech API (Voice B1)         | `VoiceControls` displays an explicit fallback notice and leaves full text ordering available.                                                                        |
 | SSE disconnect / Vercel duration limit          | `/api/orders/[id]/stream` sends bounded `reconnect` events; client automatically reconnects `EventSource` and falls back to 4s polling against persisted timestamps. |
 | Google OAuth errors or missing SSO config       | Redirects safely to `/login?error=<code>` with clear user-facing explanation; email/password sign-in and `/api/eval/token` remain unaffected.                        |
+
+## Submission safety update (25 December 2026)
+
+`carts.stated_allergens` (JSONB) and `carts.order_budget_paise` (nullable integer) are introduced by migration `0003_checkout_constraints`. `src/services/checkout-constraints.ts` records user-declared restrictions under the same cart row lock used by mutations and invalidates pending confirmations when restrictions change. The effective profile merges the saved and checkout allergen lists; this also protects discovery and group participant checks. Preview/placement take the tighter of the persisted cap and any tool-supplied budget. Cart edits check the resulting authoritative total before committing. A newer explicit user budget can replace the cap; an old conversation snapshot cannot.
+
+Merchant names, dish names and preference summaries are passed as untrusted context in a separate user/data message. The system prompt retains only trusted server identifiers, numeric order metadata and deterministic rules. Incoming client history does not supply system/assistant instructions; the model uses the authenticated session's persisted history and latest user text.
+
+The task grader now distinguishes positive task completion from absence of safety violations. Synchronization calls are recorded before dispatch, preserving call order under parallel completion. Application/invalid-prompt failures count as failures; identified 429/5xx/network/timeout provider errors can be skipped with a reason. Fresh live task-completion evidence remains a release gate in `SUBMISSION.md`.

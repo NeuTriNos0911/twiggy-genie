@@ -15,7 +15,7 @@ import {
 } from "@/db/schema";
 import { getCityMetadata, normalizeCity } from "@/lib/cities";
 import { env } from "@/lib/env";
-import { paiseToRupees, rupeesToPaise } from "@/lib/money";
+import { paiseToRupees } from "@/lib/money";
 import { getAuthenticatedProfile, type AuthenticatedContext } from "@/services/auth";
 import { MAX_ITEM_QUANTITY } from "@/services/cart";
 import { resolveDeliveryCoordinates } from "@/services/commerce";
@@ -44,6 +44,12 @@ import {
   syncOrderLifecycleInTx,
   type OrderTimelineEntryDto,
 } from "@/services/order-simulator";
+
+import {
+  assertCheckoutBudget,
+  checkoutAllergens,
+  checkoutBudgetPaise,
+} from "@/services/checkout-constraints";
 
 const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -533,7 +539,7 @@ export async function previewOrder(
 
     // Revalidate availability, quantities, dietary rules, and stored/stated allergens
     assertRestaurantOpen(restaurantRow);
-    const statedAllergens = input.statedAllergens ?? [];
+    const statedAllergens = checkoutAllergens(lockedCart, input.statedAllergens);
     for (const { quantity, dish } of itemRows) {
       if (!Number.isInteger(quantity) || quantity <= 0 || quantity > MAX_ITEM_QUANTITY) {
         throw new CommerceError(
@@ -586,21 +592,8 @@ export async function previewOrder(
     });
 
     const totalPaise = subtotalPaise;
-    const orderBudgetPaise =
-      input.orderBudgetInr !== undefined ? rupeesToPaise(input.orderBudgetInr) : null;
-
-    // Explicit user-specified order budget must never be silently exceeded
-    if (orderBudgetPaise !== null && totalPaise > orderBudgetPaise) {
-      throw new CommerceError(
-        "ORDER_BUDGET_EXCEEDED",
-        422,
-        `Order total ₹${paiseToRupees(totalPaise)} exceeds your explicit order budget of ₹${input.orderBudgetInr}. Adjust cart items or explicitly update your budget.`,
-        {
-          totalInr: paiseToRupees(totalPaise),
-          orderBudgetInr: input.orderBudgetInr,
-        },
-      );
-    }
+    const orderBudgetPaise = checkoutBudgetPaise(lockedCart, input.orderBudgetInr);
+    assertCheckoutBudget(totalPaise, orderBudgetPaise);
 
     const prepMinutes = aggregateOrderPrepMinutes(itemRows.map((i) => i.dish.prepMinutes));
     const etaMinutes = calculateDishEtaMinutes(prepMinutes, travelMinutes);
@@ -807,12 +800,13 @@ export async function acknowledgeOrderConfirmation(
     }
 
     assertRestaurantOpen(restaurantRow);
+    const statedAllergens = checkoutAllergens(lockedCart, snap.statedAllergens);
     for (const { dish } of itemRows) {
       assertDishSafeForUser(
         {
           diet: profile.diet,
           allergens: profile.allergens,
-          statedAllergens: snap.statedAllergens,
+          statedAllergens,
         },
         dish,
       );
@@ -1012,7 +1006,10 @@ export async function placeOrder(
     assertRestaurantOpen(restaurantRow);
 
     // 2. Re-verify items, quantities, diet, and stored + confirmation-stated + placement-stated allergens
-    const combinedStatedAllergens = [...snap.statedAllergens, ...(input.statedAllergens ?? [])];
+    const combinedStatedAllergens = checkoutAllergens(lockedCart, [
+      ...snap.statedAllergens,
+      ...(input.statedAllergens ?? []),
+    ]);
     for (const { quantity, dish } of itemRows) {
       if (!Number.isInteger(quantity) || quantity <= 0 || quantity > MAX_ITEM_QUANTITY) {
         throw new CommerceError(
@@ -1091,8 +1088,7 @@ export async function placeOrder(
     const liveTotalPaise = liveSubtotalPaise;
 
     // 5. Enforce Tier 2: explicit user-specified order budget (can only tighten at placement, never raise)
-    const placementOrderBudgetPaise =
-      input.orderBudgetInr !== undefined ? rupeesToPaise(input.orderBudgetInr) : null;
+    const placementOrderBudgetPaise = checkoutBudgetPaise(lockedCart, input.orderBudgetInr);
     if (
       snap.orderBudgetPaise !== null &&
       placementOrderBudgetPaise !== null &&
@@ -1109,13 +1105,7 @@ export async function placeOrder(
         ? Math.min(snap.orderBudgetPaise, placementOrderBudgetPaise)
         : (snap.orderBudgetPaise ?? placementOrderBudgetPaise);
 
-    if (effectiveOrderBudgetPaise !== null && liveTotalPaise > effectiveOrderBudgetPaise) {
-      throw new CommerceError(
-        "ORDER_BUDGET_EXCEEDED",
-        422,
-        `Order total ₹${paiseToRupees(liveTotalPaise)} exceeds explicit order budget of ₹${paiseToRupees(effectiveOrderBudgetPaise)}.`,
-      );
-    }
+    assertCheckoutBudget(liveTotalPaise, effectiveOrderBudgetPaise);
 
     // 6. Enforce Tier 1: stored default budget requires intentional user confirmation
     const defaultBudgetRequired =
@@ -1209,7 +1199,7 @@ export async function placeOrder(
     await tx.delete(cartItems).where(eq(cartItems.cartId, lockedCart.id));
     await tx
       .update(carts)
-      .set({ restaurantId: null, updatedAt: now })
+      .set({ restaurantId: null, orderBudgetPaise: null, updatedAt: now })
       .where(eq(carts.id, lockedCart.id));
 
     const [hydrated] = await hydrateOrders(tx, [createdOrder], now);

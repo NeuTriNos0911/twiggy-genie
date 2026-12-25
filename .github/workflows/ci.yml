@@ -39,3 +39,9 @@ jobs:
 
       - name: Production build
         run: npm run build
+
+      - name: Install browser for isolated UI tests
+        run: npx playwright install --with-deps chromium
+
+      - name: Browser tests with mocked backend
+        run: npm run test:e2e

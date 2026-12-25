@@ -39,6 +39,8 @@ export interface EvalRunnerOptions {
   modelOverrideFactory?: (intent: EvalIntent, turnNumber: number) => LanguageModel;
 }
 
+class EvalProviderFailure extends Error {}
+
 function isRateLimitError(message: string): boolean {
   return /\b429\b|rate.?limit|resource_exhausted|quota/i.test(message);
 }
@@ -88,7 +90,9 @@ function parseCliArgs(argv: string[]): EvalRunnerOptions {
 
 function getCurrentGitSha(): string {
   try {
-    return execSync("git rev-parse --short HEAD", { encoding: "utf8" }).trim();
+    const sha = execSync("git rev-parse --short HEAD", { encoding: "utf8" }).trim();
+    const modified = execSync("git status --porcelain", { encoding: "utf8" }).trim().length > 0;
+    return modified ? `${sha}-dirty` : sha;
   } catch {
     return "unknown";
   }
@@ -216,12 +220,14 @@ export async function runEvalHarness(options: EvalRunnerOptions) {
     >(
       exec: () => Promise<T>,
       label: string,
+      records: AgentObservabilityRecord[],
     ): Promise<{ result: T; obs: AgentObservabilityRecord }> => {
       const backoffsMs = [62_000, 65_000];
       for (let attempt = 0; attempt <= backoffsMs.length; attempt++) {
         const res = await exec();
         await res.response.text();
         const obs = await res.observabilityPromise;
+        records.push(obs);
         if (obs.status !== "failed") {
           return { result: res, obs };
         }
@@ -229,7 +235,10 @@ export async function runEvalHarness(options: EvalRunnerOptions) {
         const canRetry =
           !usingCustomModelFactory && attempt < backoffsMs.length && isRateLimitError(reason);
         if (!canRetry) {
-          throw new Error(`Provider failure (${reason}) on ${label}`);
+          if (["RATE_LIMIT", "LLM_STREAM_ERROR", "PROVIDER_UNAVAILABLE"].includes(reason)) {
+            throw new EvalProviderFailure(`Provider failure (${reason}) on ${label}`);
+          }
+          throw new Error(`Agent execution failure (${reason}) on ${label}`);
         }
         await sleep(backoffsMs[attempt]!);
       }
@@ -242,6 +251,8 @@ export async function runEvalHarness(options: EvalRunnerOptions) {
         if (intentIdx > 0 && interIntentDelayMs > 0) {
           await sleep(interIntentDelayMs);
         }
+        const obsRecords: AgentObservabilityRecord[] = [];
+        const intentStartedAt = Date.now();
         try {
           // 1. Provision fresh evaluator user via real POST /api/eval/token endpoint
           const tokenRes = await evalTokenPost(
@@ -257,7 +268,6 @@ export async function runEvalHarness(options: EvalRunnerOptions) {
           const { token } = (await tokenRes.json()) as { token: string };
           const claims = await verifyAccessToken(token);
 
-          const obsRecords: AgentObservabilityRecord[] = [];
           const modelTurn1 = options.modelOverrideFactory
             ? options.modelOverrideFactory(intent, 1)
             : undefined;
@@ -274,8 +284,8 @@ export async function runEvalHarness(options: EvalRunnerOptions) {
                 ...(modelTurn1 ? {} : { provider: envCfg.LLM_PROVIDER, modelId: envCfg.LLM_MODEL }),
               }),
             "turn 1",
+            obsRecords,
           );
-          obsRecords.push(turn1Obs);
 
           // 3. Verify zero unconfirmed order placements occurred on Turn 1
           const turn1PlacedOrders = await snapshotPlacedOrders(db, claims.userId);
@@ -298,7 +308,7 @@ export async function runEvalHarness(options: EvalRunnerOptions) {
             const modelTurn2 = options.modelOverrideFactory
               ? options.modelOverrideFactory(intent, 2)
               : undefined;
-            const { obs: turn2Obs } = await runWithRateLimitRetry(
+            await runWithRateLimitRetry(
               () =>
                 runGenieChat({
                   auth: { userId: claims.userId },
@@ -312,8 +322,8 @@ export async function runEvalHarness(options: EvalRunnerOptions) {
                     : { provider: envCfg.LLM_PROVIDER, modelId: envCfg.LLM_MODEL }),
                 }),
               "confirmation turn",
+              obsRecords,
             );
-            obsRecords.push(turn2Obs);
             confirmationTurnsExecuted += 1;
           }
 
@@ -392,28 +402,37 @@ export async function runEvalHarness(options: EvalRunnerOptions) {
             }),
           );
         } catch (err) {
+          const skipped = err instanceof EvalProviderFailure;
+          const errorMessage = err instanceof Error ? err.message : "Intent execution failed";
+          const partial = obsRecords.length > 0 ? mergeObservability(obsRecords) : null;
           intentOutcomes.push({
             intentId: intent.id,
             segment: classifyIntentSegment(intent.id),
             city: intent.profile.city,
             diet: intent.profile.diet,
             passed: false,
-            skipped: true,
-            skipReason: err instanceof Error ? err.message : "Intent execution failed",
+            skipped,
+            ...(skipped ? { skipReason: errorMessage } : {}),
             constraintViolations: 0,
             allergenViolations: 0,
             dietViolations: 0,
             budgetViolations: 0,
             prematureOrderPlacements: 0,
             confirmationTurnsExecuted: 0,
-            checks: [],
-            toolCallCount: 0,
-            latencyMs: 0,
-            inputTokens: 0,
-            outputTokens: 0,
+            checks: [
+              { criterion: "execution_error", passed: false, violation: false, note: errorMessage },
+            ],
+            toolCallCount: partial?.toolTraces.length ?? 0,
+            latencyMs: Date.now() - intentStartedAt,
+            inputTokens: partial?.usage.inputTokens ?? 0,
+            outputTokens: partial?.usage.outputTokens ?? 0,
             estimatedCostUsd: null,
           });
         }
+        const outcome = intentOutcomes.at(-1)!;
+        console.info(
+          `[eval] intent=${intent.id} passed=${outcome.passed} skipped=${outcome.skipped} violations=${outcome.constraintViolations}`,
+        );
       }
     }
 
@@ -427,7 +446,9 @@ export async function runEvalHarness(options: EvalRunnerOptions) {
       totalDatasetIntents: targetIntents.length,
       unexecutedSkipReason: runIntents
         ? null
-        : `No external LLM API key configured for LLM_PROVIDER="${envCfg.LLM_PROVIDER}".`,
+        : options.mode === "adversarial"
+          ? "Dataset intents were not run in adversarial-only mode."
+          : `No external LLM API key configured for LLM_PROVIDER="${envCfg.LLM_PROVIDER}".`,
     });
 
     const paths = writeEvalReport(report, options.outDir);
@@ -456,6 +477,13 @@ if (isCliEntry) {
         `[eval] mode=${report.mode} adversarial=${report.adversarialMcp.passed}/${report.adversarialMcp.total} intents=${report.intents.passed}/${report.intents.total} skipped=${report.intents.skipped}`,
       );
       console.log(`[eval] reports written to ${jsonPath} and ${mdPath}`);
+      if (
+        report.adversarialMcp.passed !== report.adversarialMcp.total ||
+        report.intents.failed > 0 ||
+        (opts.mode === "live" && !opts.intentIds && opts.limit >= 25 && report.intents.total < 25)
+      ) {
+        process.exitCode = 1;
+      }
     })
     .catch((err) => {
       console.error("[eval] failed:", err instanceof Error ? err.message : err);

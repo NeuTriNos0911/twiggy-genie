@@ -381,6 +381,8 @@ export const cartSummaryOutputSchema = z.object({
   prep_minutes: z.number().nullable(),
   eta_minutes: z.number().nullable(),
   cart_hash: z.string().nullable(),
+  stated_allergens: z.array(z.string()),
+  order_budget_inr: z.number().nullable(),
   default_budget_inr: z.number().nullable(),
   exceeds_user_budget: z.boolean(),
   requires_default_budget_confirmation: z.boolean(),

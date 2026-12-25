@@ -231,6 +231,12 @@ export default function ChatPage() {
     let source: EventSource | null = null;
     let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
 
+    const reconnect = () => {
+      if (!active) return;
+      source?.close();
+      if (reconnectTimer) clearTimeout(reconnectTimer);
+      reconnectTimer = setTimeout(connect, 1500);
+    };
     const connect = () => {
       if (!active) return;
       source = new EventSource(`/api/orders/${encodeURIComponent(activeOrderId)}/stream`);
@@ -244,14 +250,21 @@ export default function ChatPage() {
           source?.close();
         }
       });
-      source.addEventListener("reconnect", () => {
+      source.addEventListener("heartbeat", (evt) => {
         if (!active) return;
-        source?.close();
-        reconnectTimer = setTimeout(connect, 1500);
+        const heartbeat = JSON.parse((evt as MessageEvent).data) as { remainingMinutes?: number };
+        setOrders((prev) => {
+          const current = prev.find((order) => order.orderId === activeOrderId);
+          if (!current || current.remainingMinutes === heartbeat.remainingMinutes) return prev;
+          return prev.map((order) =>
+            order.orderId === activeOrderId
+              ? { ...order, remainingMinutes: heartbeat.remainingMinutes }
+              : order,
+          );
+        });
       });
-      source.onerror = () => {
-        source?.close();
-      };
+      source.addEventListener("reconnect", reconnect);
+      source.onerror = reconnect;
     };
 
     connect();

@@ -198,6 +198,50 @@ describe("Phase 5: M6 Adversarial /mcp Suite & Reproducible Eval Harness", () =>
     }
   });
 
+  it("counts application exceptions as failed intents rather than skipped provider outages", async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "twiggy-eval-failure-"));
+    try {
+      const { report } = await runEvalHarness({
+        mode: "auto",
+        limit: 1,
+        outDir: tmpDir,
+        modelOverrideFactory: () => {
+          throw new Error("Application regression during model setup");
+        },
+      });
+      expect(report.intents.failed).toBe(1);
+      expect(report.intents.skipped).toBe(0);
+      expect(report.intents.results[0]?.checks).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ criterion: "execution_error", passed: false }),
+        ]),
+      );
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it("does not label invalid prompts as upstream provider outages", async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "twiggy-eval-invalid-prompt-"));
+    try {
+      const { report } = await runEvalHarness({
+        mode: "auto",
+        limit: 1,
+        outDir: tmpDir,
+        modelOverrideFactory: () =>
+          new MockLanguageModelV4({
+            doStream: async () => {
+              throw new Error("Invalid prompt: unsupported message role");
+            },
+          }),
+      });
+      expect(report.intents.failed).toBe(1);
+      expect(report.intents.skipped).toBe(0);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
   it("marks inline 429 stream errors as failed RATE_LIMIT instead of completed empty responses", async () => {
     const { runGenieChat } = await import("@/agent/run");
     const { createEvalUserToken } = await import("@/services/auth");

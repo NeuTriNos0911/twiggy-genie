@@ -1,5 +1,7 @@
 # Implementation Plan
 
+> Submission update, 25 December 2026: see [SUBMISSION.md](./SUBMISSION.md) for current verification and release gates. Earlier deployment and evaluation numbers below describe historical runs using the previous grader; they do not certify this working tree or its live agent task success.
+
 Phased roadmap for **Twiggy Genie** from Phase 0 foundation through production deployment and walkthrough readiness.
 
 ---
@@ -99,7 +101,7 @@ Phased roadmap for **Twiggy Genie** from Phase 0 foundation through production d
   - Reproducible `npm run eval` runner executes ≥25–40 intents end-to-end when an LLM provider key is configured (`--mode live`), without ever fabricating scores when unconfigured.
   - Real defects caught during testing and eval verification are documented in [EVAL_PLAN.md](./EVAL_PLAN.md).
 - **Verification:** `tests/unit/eval-graders.test.ts`, `tests/integration/eval-harness.test.ts`, `npm run eval -- adversarial`, `PLAYWRIGHT_CHANNEL=chrome npm run test:e2e`, and `npm run ci`.
-- **Status:** Harness, graders, 15/15 `/mcp` adversarial suite & Playwright E2E complete; live LLM 40-intent run pending external LLM API key configuration in `.env.local`.
+- **Status:** Harness and 23-case adversarial suite implemented. The submission audit corrected task-completion grading; a fresh live 40-intent run is pending credential/API-budget approval (configuration alone is not evidence of a run).
 
 ---
 
