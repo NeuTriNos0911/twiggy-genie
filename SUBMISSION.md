@@ -2,11 +2,11 @@
 
 Updated 26 December 2026. Live evaluation, migration, release push, deployment and production audits are complete. Owner confirmations are listed below.
 
-The latest application source is `548036e`, pushed as `neutrinos` and deployed successfully. It adds a food-focused homepage with city-aware search, cuisine photo controls, remembered appearance and shared-order entry points. GitHub CI, **39/39 hosted UI checks**, **2/2 live app/MCP audits**, **8/8 extra safety checks** and **2/2 deterministic guards** passed. MCP coverage includes **12 tools and 11 adversarial scenarios**. Five real landing-flow checks verified sign-in continuation and selected-city catalogue results; browsing left the cart empty. English/Hinglish voice recovery and English read-aloud dispatch passed. All scoped fresh test data was cleaned up. See [the current release record](./eval-results/frontend-release-2026-12-26/README.md). Existing owner confirmations and physical-device audio remain unverified.
+The latest application source is `6d72da1`, pushed as `neutrinos` and deployed successfully. The workspace header has more space around theme, city and cart controls, retaining the food discovery homepage and existing ordering flows. GitHub CI, **39/39 hosted UI checks**, **2/2 live app/MCP audits**, **10/10 live header cases**, **8/8 extra safety checks** and **2/2 deterministic guards** passed. MCP coverage includes **12 tools and 11 adversarial scenarios**. Header checks verified cart access, desktop city navigation and draft retention in both themes from 320px to 1440px. English/Hinglish voice recovery and English read-aloud dispatch passed. All scoped fresh test data was cleaned up. See [the current release record](./eval-results/header-release-2026-12-26/README.md). Existing owner confirmations and physical-device audio remain unverified.
 
 ## Local verification
 
-Final source verification passed for the food discovery frontend release:
+Final source verification passed for the workspace header release:
 
 | Check                               | Result                                                                      |
 | ----------------------------------- | --------------------------------------------------------------------------- |

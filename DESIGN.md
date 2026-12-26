@@ -1,6 +1,6 @@
 # Twiggy Genie UI direction
 
-Status: the approved food discovery landing page was deployed from `548036e` on 26 December 2026, with author and committer neutrinos. GitHub CI, 39 hosted UI checks, both live app/MCP audits and the real sign-in/search flow passed. [Current production evidence](./eval-results/frontend-release-2026-12-26/README.md) records responsive rendering, safety checks, voice recovery and remaining verification limits.
+Status: the approved workspace header spacing was deployed from `6d72da1` on 26 December 2026, with author and committer neutrinos. GitHub CI, 39 hosted UI checks, both live app/MCP audits and ten real header cases passed. [Current production evidence](./eval-results/header-release-2026-12-26/README.md) records responsive rendering, safety checks, voice recovery and remaining verification limits. The food discovery landing design remains in place.
 
 ## Product and journey
 
@@ -73,7 +73,7 @@ Group history and personal order history have bounded, keyboard-scrollable regio
 
 Open group rooms notify the host when someone requests approval or joins directly. A small red unread dot on Members accompanies a short notice with a View members action. The existing five-second foreground refresh picks up joins. Opening Members acknowledges the current people; members arriving while that drawer is open are already viewed. Read state survives refresh and navigation within the same browser tab. Existing pending requests also appear when the host first opens the room. Guests do not receive host notices.
 
-Historical Chrome verification of `a54e757` covers 26 browser regressions, including retained draft/transcript, mobile navigation, native touch swipes, keyboard carousel controls, scrolling to the final history entry, full-city results, city-only empty states, review popups, interrupted-reply recovery, group setup and group confirmation gates. Its mocked captures at 1920, 1440, 768, 390 and 320px showed no document or inner-panel horizontal overflow. No dependencies, service rules or database contracts changed in that revision. The current `a9346ef` checks and voice limitations are in [the release record](./eval-results/voice-theme-release-2026-12-26/README.md). Safari, physical-device soft keyboards and a complete screen-reader audit remain unverified.
+Historical Chrome verification of `a54e757` covers 26 browser regressions, including retained draft/transcript, mobile navigation, native touch swipes, keyboard carousel controls, scrolling to the final history entry, full-city results, city-only empty states, review popups, interrupted-reply recovery, group setup and group confirmation gates. Its mocked captures at 1920, 1440, 768, 390 and 320px showed no document or inner-panel horizontal overflow. No dependencies, service rules or database contracts changed in that revision. The earlier `a9346ef` checks and voice limitations are in [the release record](./eval-results/voice-theme-release-2026-12-26/README.md). Safari, physical-device soft keyboards and a complete screen-reader audit remain unverified.
 
 ## Cart and checkout
 
