@@ -1,0 +1,36 @@
+{
+  "timestamp": "2026-12-26T15:51:01.455Z",
+  "baseUrl": "https://twiggy-genie-nine-chi.vercel.app",
+  "sourceSha": "548036ed00d9d0bd3f3c01e8e3860b7710ef74b9",
+  "status": "passed",
+  "tests": [
+    {
+      "name": "clicks through every page, button, auth, profile, discover, cart, order, SSE, group & chat control in incognito",
+      "status": "expected",
+      "results": [
+        {
+          "status": "passed",
+          "durationMs": 31864
+        }
+      ]
+    },
+    {
+      "name": "verifies all 12 live /mcp tools and deployed adversarial security checks on production",
+      "status": "expected",
+      "results": [
+        {
+          "status": "passed",
+          "durationMs": 10743
+        }
+      ]
+    }
+  ],
+  "exitCode": 0,
+  "cleanup": {
+    "status": "passed",
+    "users": 4,
+    "orders": 3,
+    "groups": 1,
+    "scope": "Only exact accounts captured from this run; orders removed before users."
+  }
+}

@@ -1,6 +1,6 @@
 # Twiggy Genie UI direction
 
-Status: a food-focused landing-page refresh is local and pending owner review. Production still runs application source `9092e0d`, with voice recovery, themes and group notifications. Its verification is in [the release record](./eval-results/voice-recovery-release-2026-12-26/README.md). Current submission evidence is in [SUBMISSION.md](./SUBMISSION.md).
+Status: the approved food discovery landing page was deployed from `548036e` on 26 December 2026, with author and committer neutrinos. GitHub CI, 39 hosted UI checks, both live app/MCP audits and the real sign-in/search flow passed. [Current production evidence](./eval-results/frontend-release-2026-12-26/README.md) records responsive rendering, safety checks, voice recovery and remaining verification limits.
 
 ## Product and journey
 

@@ -1,0 +1,93 @@
+{
+  "timestamp": "2026-12-26T15:51:10.885Z",
+  "baseUrl": "https://twiggy-genie-nine-chi.vercel.app",
+  "sourceSha": "548036ed00d9d0bd3f3c01e8e3860b7710ef74b9",
+  "status": "passed",
+  "scope": "Anonymous production homepage in Chrome with reduced motion; no intercepted responses, all six images decoded, aligned cuisine rows, no document horizontal overflow or browser errors. PNGs retained outside Git for visual inspection.",
+  "cases": [
+    {
+      "theme": "light",
+      "width": 1440,
+      "status": "passed",
+      "images": 6,
+      "errors": [],
+      "meta": {
+        "title": "Twiggy Genie — Meals That Fit Your Cravings",
+        "description": "Find food across six Indian cities. Explore menus, ask Genie for suggestions, and order with friends.",
+        "lang": "en",
+        "headings": 1,
+        "font": "\"Plus Jakarta Sans\", \"Plus Jakarta Sans Fallback\", system-ui, -apple-system, sans-serif"
+      }
+    },
+    {
+      "theme": "light",
+      "width": 390,
+      "status": "passed",
+      "images": 6,
+      "errors": [],
+      "meta": {
+        "title": "Twiggy Genie — Meals That Fit Your Cravings",
+        "description": "Find food across six Indian cities. Explore menus, ask Genie for suggestions, and order with friends.",
+        "lang": "en",
+        "headings": 1,
+        "font": "\"Plus Jakarta Sans\", \"Plus Jakarta Sans Fallback\", system-ui, -apple-system, sans-serif"
+      }
+    },
+    {
+      "theme": "light",
+      "width": 320,
+      "status": "passed",
+      "images": 6,
+      "errors": [],
+      "meta": {
+        "title": "Twiggy Genie — Meals That Fit Your Cravings",
+        "description": "Find food across six Indian cities. Explore menus, ask Genie for suggestions, and order with friends.",
+        "lang": "en",
+        "headings": 1,
+        "font": "\"Plus Jakarta Sans\", \"Plus Jakarta Sans Fallback\", system-ui, -apple-system, sans-serif"
+      }
+    },
+    {
+      "theme": "dark",
+      "width": 1440,
+      "status": "passed",
+      "images": 6,
+      "errors": [],
+      "meta": {
+        "title": "Twiggy Genie — Meals That Fit Your Cravings",
+        "description": "Find food across six Indian cities. Explore menus, ask Genie for suggestions, and order with friends.",
+        "lang": "en",
+        "headings": 1,
+        "font": "\"Plus Jakarta Sans\", \"Plus Jakarta Sans Fallback\", system-ui, -apple-system, sans-serif"
+      }
+    },
+    {
+      "theme": "dark",
+      "width": 390,
+      "status": "passed",
+      "images": 6,
+      "errors": [],
+      "meta": {
+        "title": "Twiggy Genie — Meals That Fit Your Cravings",
+        "description": "Find food across six Indian cities. Explore menus, ask Genie for suggestions, and order with friends.",
+        "lang": "en",
+        "headings": 1,
+        "font": "\"Plus Jakarta Sans\", \"Plus Jakarta Sans Fallback\", system-ui, -apple-system, sans-serif"
+      }
+    },
+    {
+      "theme": "dark",
+      "width": 320,
+      "status": "passed",
+      "images": 6,
+      "errors": [],
+      "meta": {
+        "title": "Twiggy Genie — Meals That Fit Your Cravings",
+        "description": "Find food across six Indian cities. Explore menus, ask Genie for suggestions, and order with friends.",
+        "lang": "en",
+        "headings": 1,
+        "font": "\"Plus Jakarta Sans\", \"Plus Jakarta Sans Fallback\", system-ui, -apple-system, sans-serif"
+      }
+    }
+  ]
+}

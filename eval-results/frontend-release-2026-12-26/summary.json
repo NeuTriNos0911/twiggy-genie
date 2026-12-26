@@ -1,0 +1,58 @@
+{
+  "timestamp": "2026-12-26T15:56:11.088Z",
+  "baseUrl": "https://twiggy-genie-nine-chi.vercel.app",
+  "sourceSha": "548036ed00d9d0bd3f3c01e8e3860b7710ef74b9",
+  "releaseChecksCompleted": true,
+  "identity": {
+    "author": "neutrinos",
+    "committer": "neutrinos",
+    "githubAccount": "NeuTriNos0911"
+  },
+  "deployment": {
+    "state": "success",
+    "url": "https://vercel.com/twiggy6/twiggy-genie/CyedjbDf4GV2ficAyV9e1BWqUhqV"
+  },
+  "githubCi": {
+    "state": "success",
+    "url": "https://github.com/NeuTriNos0911/twiggy-genie/actions/runs/51970587763"
+  },
+  "local": {
+    "ci": "passed",
+    "unitPassed": 177,
+    "optInUnitSkipped": 5,
+    "browserPassed": 39,
+    "optInAuditsSkipped": 2
+  },
+  "production": {
+    "hostedUiPassed": 39,
+    "hostedUiApiMode": "mocked",
+    "liveAuditsPassed": 2,
+    "mcpTools": 12,
+    "mcpAdversarialScenarios": 11,
+    "landingFlowChecksPassed": 5,
+    "landingFlowApiMode": "live",
+    "publicInteractionChecksPassed": 4,
+    "responsiveCasesPassed": 6,
+    "responsiveViewports": [1440, 390, 320],
+    "responsiveThemes": ["light", "dark"],
+    "visualInspection": "All six production captures inspected",
+    "agentSafetyPassed": 8,
+    "deterministicGuardsPassed": 2,
+    "englishVoiceRecovery": "passed",
+    "hinglishVoiceRecovery": "passed",
+    "voiceFailureInjection": "First transcription upload returns synthetic HTTP 503; identical retry uses the real authenticated endpoint and Gemini",
+    "readAloud": "English speech dispatch observed after Send; audible playback suppressed",
+    "publicSmoke": "passed"
+  },
+  "cleanup": "All exact fresh-account scoped cleanups passed; owner and pre-existing records excluded",
+  "newReleaseBlockers": [],
+  "unverified": [
+    "Physical microphone and audible speaker playback",
+    "Safari and full screen-reader audit",
+    "Non-owner Google evaluator login",
+    "Old credential revocation and local environment synchronization",
+    "Assignment unlock date relative to public repository creation"
+  ],
+  "full40IntentEvaluationRepeated": false,
+  "configurationChanges": "No credentials, billing, dependencies, schema or migration changed"
+}

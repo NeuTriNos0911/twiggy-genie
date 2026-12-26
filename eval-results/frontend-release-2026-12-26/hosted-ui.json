@@ -1,0 +1,400 @@
+{
+  "timestamp": "2026-12-26T15:51:10.778Z",
+  "baseUrl": "https://twiggy-genie-nine-chi.vercel.app",
+  "sourceSha": "548036ed00d9d0bd3f3c01e8e3860b7710ef74b9",
+  "status": "passed",
+  "scope": "Production assets with intercepted API responses; distinct from live backend audits",
+  "passed": 39,
+  "tests": [
+    {
+      "name": "sun and moon theme switch remembers the choice across workspace pages and reload",
+      "status": "expected",
+      "results": [
+        {
+          "status": "passed",
+          "durationMs": 2536
+        }
+      ]
+    },
+    {
+      "name": "microphone detects language and turns spoken replies on without reading old replies",
+      "status": "expected",
+      "results": [
+        {
+          "status": "passed",
+          "durationMs": 2089
+        }
+      ]
+    },
+    {
+      "name": "voice recording stops at its limit, preserves the draft on failure and can retry",
+      "status": "expected",
+      "results": [
+        {
+          "status": "passed",
+          "durationMs": 2364
+        }
+      ]
+    },
+    {
+      "name": "a temporary voice 503 retries the same recording once and appends the transcript only once",
+      "status": "expected",
+      "results": [
+        {
+          "status": "passed",
+          "durationMs": 1946
+        }
+      ]
+    },
+    {
+      "name": "failed voice attempts keep the recording for manual retry at 390px",
+      "status": "expected",
+      "results": [
+        {
+          "status": "passed",
+          "durationMs": 1974
+        }
+      ]
+    },
+    {
+      "name": "failed voice attempts keep the recording for manual retry at 320px",
+      "status": "expected",
+      "results": [
+        {
+          "status": "passed",
+          "durationMs": 1345
+        }
+      ]
+    },
+    {
+      "name": "cancelling voice recovery clears the upload and prevents a delayed retry",
+      "status": "expected",
+      "results": [
+        {
+          "status": "passed",
+          "durationMs": 3041
+        }
+      ]
+    },
+    {
+      "name": "leaving chat during voice backoff cancels the retry and ignores the saved recording",
+      "status": "expected",
+      "results": [
+        {
+          "status": "passed",
+          "durationMs": 1211
+        }
+      ]
+    },
+    {
+      "name": "a pending microphone permission request can be cancelled and a late stream is released",
+      "status": "expected",
+      "results": [
+        {
+          "status": "passed",
+          "durationMs": 892
+        }
+      ]
+    },
+    {
+      "name": "host sees member notifications for join requests",
+      "status": "expected",
+      "results": [
+        {
+          "status": "passed",
+          "durationMs": 3592
+        }
+      ]
+    },
+    {
+      "name": "host sees member notifications for direct joins",
+      "status": "expected",
+      "results": [
+        {
+          "status": "passed",
+          "durationMs": 3363
+        }
+      ]
+    },
+    {
+      "name": "existing pending requests alert the host without notifying other members",
+      "status": "expected",
+      "results": [
+        {
+          "status": "passed",
+          "durationMs": 1271
+        }
+      ]
+    },
+    {
+      "name": "an interrupted model reply after adding still opens review without duplicating the dish",
+      "status": "expected",
+      "results": [
+        {
+          "status": "passed",
+          "durationMs": 1099
+        }
+      ]
+    },
+    {
+      "name": "selecting a recommendation opens the review popup at 1440px",
+      "status": "expected",
+      "results": [
+        {
+          "status": "passed",
+          "durationMs": 1198
+        }
+      ]
+    },
+    {
+      "name": "selecting a recommendation opens the review popup at 390px",
+      "status": "expected",
+      "results": [
+        {
+          "status": "passed",
+          "durationMs": 1479
+        }
+      ]
+    },
+    {
+      "name": "selecting a recommendation opens the review popup at 320px",
+      "status": "expected",
+      "results": [
+        {
+          "status": "passed",
+          "durationMs": 1196
+        }
+      ]
+    },
+    {
+      "name": "chat follows late reply growth, keeps review compact and respects scrollback",
+      "status": "expected",
+      "results": [
+        {
+          "status": "passed",
+          "durationMs": 1902
+        }
+      ]
+    },
+    {
+      "name": "all city restaurants stay in one swipe row without page controls",
+      "status": "expected",
+      "results": [
+        {
+          "status": "passed",
+          "durationMs": 1245
+        }
+      ]
+    },
+    {
+      "name": "an unavailable cuisine shows a simple empty state without searching other cities",
+      "status": "expected",
+      "results": [
+        {
+          "status": "passed",
+          "durationMs": 1289
+        }
+      ]
+    },
+    {
+      "name": "workspace navigation preserves the conversation and draft across meal, group and order panels",
+      "status": "expected",
+      "results": [
+        {
+          "status": "passed",
+          "durationMs": 1694
+        }
+      ]
+    },
+    {
+      "name": "meal suggestions sit above the chat composer",
+      "status": "expected",
+      "results": [
+        {
+          "status": "passed",
+          "durationMs": 738
+        }
+      ]
+    },
+    {
+      "name": "mobile workspace navigation closes the sidebar and preserves the draft",
+      "status": "expected",
+      "results": [
+        {
+          "status": "passed",
+          "durationMs": 2452
+        }
+      ]
+    },
+    {
+      "name": "restaurant cards support buttons, keyboard and native touch swipes",
+      "status": "expected",
+      "results": [
+        {
+          "status": "passed",
+          "durationMs": 2589
+        }
+      ]
+    },
+    {
+      "name": "long group and order histories scroll inside the workspace",
+      "status": "expected",
+      "results": [
+        {
+          "status": "passed",
+          "durationMs": 1712
+        }
+      ]
+    },
+    {
+      "name": "desktop chat keeps the cart on demand and collapses navigation without losing the draft",
+      "status": "expected",
+      "results": [
+        {
+          "status": "passed",
+          "durationMs": 1044
+        }
+      ]
+    },
+    {
+      "name": "mobile drawers contain focus, close with Escape and preserve the message draft",
+      "status": "expected",
+      "results": [
+        {
+          "status": "passed",
+          "durationMs": 1792
+        }
+      ]
+    },
+    {
+      "name": "chat composer preserves composing Enter and Shift+Enter, then sends on Enter",
+      "status": "expected",
+      "results": [
+        {
+          "status": "passed",
+          "durationMs": 944
+        }
+      ]
+    },
+    {
+      "name": "rejected cart edits keep the saved quantity and show the reason",
+      "status": "expected",
+      "results": [
+        {
+          "status": "passed",
+          "durationMs": 1361
+        }
+      ]
+    },
+    {
+      "name": "reconnects chat order SSE after a network failure",
+      "status": "expected",
+      "results": [
+        {
+          "status": "passed",
+          "durationMs": 2612
+        }
+      ]
+    },
+    {
+      "name": "home, health, and unauthenticated /chat redirect work cleanly",
+      "status": "expected",
+      "results": [
+        {
+          "status": "passed",
+          "durationMs": 2866
+        }
+      ]
+    },
+    {
+      "name": "landing food search preserves the dish and city through sign-in",
+      "status": "expected",
+      "results": [
+        {
+          "status": "passed",
+          "durationMs": 2367
+        }
+      ]
+    },
+    {
+      "name": "signup, login, and profile settings update end-to-end",
+      "status": "expected",
+      "results": [
+        {
+          "status": "passed",
+          "durationMs": 2593
+        }
+      ]
+    },
+    {
+      "name": "discover, chat ordering, live cart edits, explicit confirmation, tracking & cancellation work",
+      "status": "expected",
+      "results": [
+        {
+          "status": "passed",
+          "durationMs": 2308
+        }
+      ]
+    },
+    {
+      "name": "enforces high-value >₹2,000 confirmation step before placing order",
+      "status": "expected",
+      "results": [
+        {
+          "status": "passed",
+          "durationMs": 1736
+        }
+      ]
+    },
+    {
+      "name": "handles responsive mobile cart drawer and provider 503 failure with Retry control",
+      "status": "expected",
+      "results": [
+        {
+          "status": "passed",
+          "durationMs": 764
+        }
+      ]
+    },
+    {
+      "name": "supports voice transcription, permission error, unsupported fallback, and meal-time banner",
+      "status": "expected",
+      "results": [
+        {
+          "status": "passed",
+          "durationMs": 783
+        }
+      ]
+    },
+    {
+      "name": "group creation uses the shared restaurant cards and keeps setup in a drawer",
+      "status": "expected",
+      "results": [
+        {
+          "status": "passed",
+          "durationMs": 1145
+        }
+      ]
+    },
+    {
+      "name": "group ordering preserves approval, restaurant choice and explicit confirmation",
+      "status": "expected",
+      "results": [
+        {
+          "status": "passed",
+          "durationMs": 1290
+        }
+      ]
+    },
+    {
+      "name": "group ordering preserves approval, restaurant choice and budget and high-value confirmation",
+      "status": "expected",
+      "results": [
+        {
+          "status": "passed",
+          "durationMs": 1292
+        }
+      ]
+    }
+  ]
+}

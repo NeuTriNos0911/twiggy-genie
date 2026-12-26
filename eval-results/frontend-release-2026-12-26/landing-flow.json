@@ -1,0 +1,63 @@
+{
+  "timestamp": "2026-12-26T15:50:49.218Z",
+  "baseUrl": "https://twiggy-genie-nine-chi.vercel.app",
+  "sourceSha": "548036ed00d9d0bd3f3c01e8e3860b7710ef74b9",
+  "status": "passed",
+  "checks": [
+    {
+      "name": "food search and city survive the real sign-in redirect",
+      "status": "passed"
+    },
+    {
+      "name": "email sign-in resumes the selected city and query against the live catalogue",
+      "status": "passed"
+    },
+    {
+      "name": "hero cuisine photo carries the selected city into live discovery",
+      "status": "passed"
+    },
+    {
+      "name": "cuisine card submits the chosen city and cuisine to the live catalogue",
+      "status": "passed"
+    },
+    {
+      "name": "browsing never adds food or places an order",
+      "status": "passed"
+    }
+  ],
+  "searches": [
+    {
+      "status": 200,
+      "city": "Mumbai",
+      "query": "paneer",
+      "cuisine": null,
+      "responseCity": "Mumbai",
+      "results": 10
+    },
+    {
+      "status": 200,
+      "city": "Hyderabad",
+      "query": null,
+      "cuisine": "Biryani",
+      "responseCity": "Hyderabad",
+      "results": 4
+    },
+    {
+      "status": 200,
+      "city": "Chennai",
+      "query": null,
+      "cuisine": "South Indian",
+      "responseCity": "Chennai",
+      "results": 5
+    }
+  ],
+  "browserErrors": [],
+  "scope": "Real production UI, email sign-in and catalogue services. One exact fresh signup account. No intercepted API responses or model calls.",
+  "cleanup": {
+    "status": "passed",
+    "users": 1,
+    "orders": 0,
+    "groups": 0,
+    "scope": "Only exact accounts captured from this run; orders removed before users."
+  }
+}

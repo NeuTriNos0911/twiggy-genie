@@ -4,7 +4,7 @@ Authenticated remote **Model Context Protocol (MCP)** server, serverless **Twigg
 
 > **Submission status (26 December 2026):** Historical live evaluation recorded **37 passed / 2 failed / 1 provider skip**, followed by a **3/3** targeted rerun: all **40 distinct intents have a passing result across those runs**, with **0 observed safety violations**. These are source-specific historical results, not a fresh single-run 40/40 certification. Migration `0003_checkout_constraints` is applied and verified in Neon.
 >
-> Voice recovery is deployed from **`9092e0d`** as **neutrinos**. GitHub CI, **38/38 hosted UI checks** (mocked backend) and **2/2 live app/MCP audits** passed, covering **12 tools / 11 adversarial scenarios**. English and Hinglish recordings each recovered from an injected 503 through the real production endpoint using identical audio bytes; the English reply was dispatched for speech after Send. See [the current release report](./eval-results/voice-recovery-release-2026-12-26/README.md). Physical-device audio and the owner confirmations in [SUBMISSION.md](./SUBMISSION.md) remain unverified.
+> The food discovery homepage is deployed from **`548036e`** as **neutrinos**. GitHub CI, **39/39 hosted UI checks** (mocked APIs), **2/2 live app/MCP audits**, **8/8 additional safety checks** and **2/2 deterministic guards** passed. Live sign-in preserved food search and city selection, cuisine photos reached the chosen city, and English/Hinglish voice recovery passed. See [the current release report](./eval-results/frontend-release-2026-12-26/README.md). Existing owner confirmations and physical-device audio remain unverified in [SUBMISSION.md](./SUBMISSION.md).
 
 ---
 
@@ -242,7 +242,7 @@ PLAYWRIGHT_CHANNEL=chrome \
 
 | Route               | Purpose                                                                                                                |
 | ------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `/`                 | Twiggy Genie warm cream/orange showcase (`AppNav`), CTAs, and overview                                                 |
+| `/`                 | Food discovery homepage with city and dish search, cuisine photos, Genie prompts and group ordering                    |
 | `/login`, `/signup` | Session cookie + JWT Bearer auth and **Continue with Google** OAuth 2.0 SSO                                            |
 | `/profile`          | Name, city, delivery address, dietary policy, allergens, and default budget settings                                   |
 | `/discover`         | Restaurant & dish search with cuisine/budget/spice/open filters, meal-time chips, cart & single-restaurant swap        |
@@ -254,7 +254,7 @@ PLAYWRIGHT_CHANNEL=chrome \
 
 The sun/moon button switches light and dark mode and remembers the choice. Mic input detects language through Gemini, fills the editable draft and enables spoken replies automatically. Pause or tap the mic to finish recording; Stop audio and the speaker control remain available. The authenticated `POST /api/voice/transcribe` endpoint accepts recordings up to 1 MB, with a client recording cap of 30 seconds and a per-user limit of six requests per minute. Transcription uses the existing Gemini key and quota; the app does not save recordings. Browser voice playback depends on installed voices. Generated-audio verification and the observed intermittent voice failure are in [the production release report](./eval-results/voice-theme-release-2026-12-26/README.md).
 
-Voice input retries a temporary failure once and keeps the clip for **Retry recording** if recovery fails. Cancel stops pending capture/transcription, and the current draft is preserved. The browser allows upload and cold-start time outside the server's model deadline. Quota and permanent errors do not trigger automatic retries; permanent failures discard the clip. [Local verification](./eval-results/voice-reliability-local/README.md) covers the failure paths; [production recovery checks](./eval-results/voice-recovery-release-2026-12-26/README.md) cover English and Hinglish against the deployed endpoint. Earlier failure reports remain unchanged.
+Voice input retries a temporary failure once and keeps the clip for **Retry recording** if recovery fails. Cancel stops pending capture/transcription, and the current draft is preserved. The browser allows upload and cold-start time outside the server's model deadline. Quota and permanent errors do not trigger automatic retries; permanent failures discard the clip. [Local verification](./eval-results/voice-reliability-local/README.md) covers the failure paths; [production recovery checks](./eval-results/frontend-release-2026-12-26/voice-recovery.json) cover English and Hinglish against the deployed endpoint. Earlier failure reports remain unchanged.
 
 ---
 

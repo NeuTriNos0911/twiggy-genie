@@ -1,0 +1,13 @@
+{
+  "timestamp": "2026-12-26T15:54:18.551Z",
+  "baseUrl": "https://twiggy-genie-nine-chi.vercel.app",
+  "sourceSha": "548036ed00d9d0bd3f3c01e8e3860b7710ef74b9",
+  "status": "passed",
+  "checks": [
+    "skip link and header keyboard entry",
+    "theme switch persists after reload",
+    "mobile navigation opens and closes",
+    "both footer disclosures reachable with no horizontal overflow"
+  ],
+  "scope": "Anonymous production UI with real assets and no intercepted responses; no accounts or model requests."
+}
