@@ -61,7 +61,7 @@ Every protected resource is scoped to an authenticated identity derived strictly
 
 ## 5. Why the Same MCP Tools Are Used for Genie and External Clients
 
-In `src/agent/mcp-client.ts`, Genie connects via `@modelcontextprotocol/client` (`StreamableHTTPClientTransport`) directly to `/mcp` using the authenticated user's Bearer JWT—it has **no private DB write shortcut** for commerce mutations.
+In `src/agent/mcp-client.ts`, Genie uses `@modelcontextprotocol/client` (`StreamableHTTPClientTransport`) with the authenticated user's Bearer JWT. Its default fetch dispatches in-process through the same HTTP, authentication and JSON-RPC handler used by `/mcp`, avoiding serverless loopback and deployment-protection failures. An explicit `mcpUrl` uses the remote HTTP endpoint. Commerce mutations follow the same MCP tools and shared services in both paths.
 
 - **Single source of truth:** External clients (MCP Inspector, Claude Desktop, Cursor, automated evaluators) and Twiggy's own web agent share identical Zod `inputSchema`/`outputSchema` validation, deterministic `src/services/*` guardrails, error codes, and confirmation rules.
 - **No "demo parity gap":** Bugs fixed or protections hardened in `/mcp` immediately protect Genie, and passing the 23/23 local + live deployed `/mcp` adversarial tests proves safety regardless of which LLM or external assistant calls the server.
@@ -97,10 +97,10 @@ Vercel serverless functions are ephemeral and cannot run background `setInterval
 
 ## 8. Remaining Limitations & Potential Improvements
 
-1. **Gemini free-tier RPM limit & secret rotation:** Google AI Studio free tier caps `gemini-3.5-flash-lite` at `15 RPM` (2 of 40 intents skipped due to upstream `LLM_STREAM_ERROR` even with `10s` pacing). Rotate both `GOOGLE_GENERATIVE_AI_API_KEY` and `GOOGLE_CLIENT_SECRET` before wide public sharing since they were entered during interactive setup.
-2. **Google OAuth Testing mode & secret hygiene:** While Google Auth Platform remains in Testing mode, only added Test Users can complete Google consent login. Because the OAuth client secret was pasted into chat during setup, rotate it in Google Cloud Console and update `GOOGLE_CLIENT_SECRET` in Vercel.
+1. **Gemini provider availability:** Free-tier RPM/RPD limits can interrupt multi-step runs. The documented live evaluation command paces intents at `20s`; identified provider failures remain disclosed separately from application failures. Current results are in [README.md](./README.md#evaluation-commands--actual-results), with earlier diagnostic outcomes retained as history.
+2. **Google OAuth and credential verification:** The app requests only `openid email profile`; Google's [current OAuth rules](https://developers.google.com/identity/protocols/oauth2/production-readiness/overview) describe a test-user allowlist exception for these basic identity scopes. Owner Google login passed; a separate non-owner login remains unverified. Replacement credentials are deployed and functionally verified; old-credential revocation and local environment synchronization remain unverified in [SUBMISSION.md](./SUBMISSION.md#owner-confirmations-still-outstanding).
 3. **Simulated commerce constraints:** Payments/refunds are simulated, ETA uses Haversine × `1.3` road factor at `25 km/h` (no live traffic), and dataset allergen tags cannot verify kitchen cross-contamination.
-4. **Browser voice variance:** `B1` Voice Ordering relies on the browser Web Speech API (`en-IN` / `hi-IN`); availability varies across browsers, with a full text input fallback always enabled.
+4. **Voice capture, transcription and playback:** `getUserMedia` and `MediaRecorder` capture audio for authenticated Gemini transcription with automatic language detection. The transcript stays editable until Send; mic use enables spoken replies through browser `speechSynthesis`. Capture support, installed playback voices and provider availability vary. Generated English/Hinglish recordings passed production recovery checks; physical microphone and audible speaker playback remain unverified. Full text ordering remains available.
 5. **Dataset coverage gaps:** Known dataset quirks (430 dishes with `spice_level: 0`, 100% of Chinese dishes containing `soy`, zero Paneer Biryani in Pune, zero Desserts `<= ₹150` in Hyderabad, nonexistent `"Spice House 7"`) are handled via honest fallback/clarification rather than hardcoding.
 
 ## Submission audit regression cases (25 December 2026)

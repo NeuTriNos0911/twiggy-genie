@@ -138,9 +138,14 @@ node node_modules/@playwright/test/cli.js test tests/e2e/live-production-audit.s
 
 Direct Neon verification requires `$env:RUN_LIVE_NEON_TESTS = 'true'` before running the live test file. Never enable this flag in ordinary CI.
 
+## Repository eligibility and submission handoff
+
+Eligibility was checked on 26 December 2026 against the organizer's email, **"Round 2 is live. Your brief is ready"**, sent at `2026-12-21T07:49:23Z`, and GitHub repository metadata. The public repository was created at `2026-12-22T09:47:15Z`, after the brief was available. The private email is not included in the repository.
+
+The submission form requires the repository URL, production URL, a three-line project description and the owner's personal authorship/understanding declaration. Submission closes **27 December 2026 at 11:59 PM IST**. The organizer also requires a **20-minute AI walkthrough**: its link arrives within 24 hours of submission, with 48 hours to complete it. Submission and the walkthrough remain owner actions.
+
 ## Owner confirmations still outstanding
 
 - Replacement Google API/OAuth values are deployed and functionally verified. Old-credential revocation needs confirmation. Local `.env.local` still uses both original values and needs synchronization before their retirement. The owner accepted using the replacement Gemini key after its value appeared in a chat screenshot.
 - Complete Google login is verified for the project owner; a separate non-owner evaluator login is still unverified. The app requests only basic identity scopes (`openid email profile`); Google's [current OAuth rules](https://developers.google.com/identity/protocols/oauth2/production-readiness/overview) describe a Testing-mode allowlist exception for those scopes. Email/password signup and the evaluator-token flow are available independently.
-- The assignment unlock date was not provided. Confirm it precedes public repository creation (`2026-12-22T09:47:15Z`).
 - Continued hosting/quota availability through any required review deadline depends on the owner account and provider limits.

@@ -30,7 +30,7 @@ flowchart TB
       Chat["POST /api/chat\n(Vercel AI SDK v7)"]
     end
 
-    Auth["Auth & Isolation Layer\n(Cookie Sessions / SHA-256 Bearer Tokens)"]
+    Auth["Auth & Isolation Layer\n(Session Cookie / HS256 Bearer JWTs)"]
 
     subgraph Domain["Shared Commerce Domain (Single Source of Truth)"]
       Guardrails["Deterministic Guardrails\n(diet, allergen, is_open,\n>INR 2000, cart hash)"]
@@ -67,7 +67,7 @@ flowchart TB
 ### Trust Boundaries
 
 - **Client → Transport Boundary:** Every request payload is validated by Zod before touching services. Unauthenticated requests to protected routes or `/mcp` return `401`.
-- **Auth → Domain Boundary:** Services receive a verified `AuthContext { userId, role, isEval }` resolved from the session cookie or SHA-256-hashed Bearer token. Callers never supply `userId` in request bodies.
+- **Auth → Domain Boundary:** Services receive an `AuthenticatedContext { userId, jti, kind, isEval, expiresAt }` resolved from a verified HS256 JWT in the session cookie or Bearer header, with PostgreSQL revocation checks. Callers never supply `userId` in request bodies.
 - **LLM / Restaurant Data Boundary:** Dataset `description` fields are treated strictly as untrusted data. Even if a prompt injection coerces an LLM into calling `place_order` or changing an address, server-side code enforces confirmation IDs, high-value acknowledgment, user-bound addresses, allergen bans, and diet rules.
 
 ---
@@ -325,7 +325,7 @@ stateDiagram-v2
 
 1. **Same-Turn Preview + Place Blocked:** Whenever `preview_order` or any cart mutation (`add_to_cart`, `update_cart_item`, `remove_from_cart`, `replace_cart_item`) executes in a turn, `prepareStep` removes `place_order` from `activeTools` and `evaluatePlaceOrderGate` blocks `place_order`.
 2. **Explicit Preview-Bound Affirmation Required:** `classifyUserConfirmationIntent` treats unrelated `"yes"` turns, ambiguous turns, declines (`"no"`, `"cancel"`), and cart-editing phrases (`"yes, swap..."`) as non-confirming.
-3. **Ask-vs-Act Policy:** Genie asks **one** focused clarifying question only when missing/ambiguous intent materially blocks execution (e.g., `"Something nice"`, `"make it two"` on empty cart, or unavailable named restaurant); otherwise it acts directly with safe, profile-compliant dishes and explains constraints honestly when none qualify.
+3. **Ask-vs-Act Policy:** Genie asks **one** focused clarifying question when missing or ambiguous context blocks execution. Browsing requests return safe suggestions without changing the cart. A selected dish or explicit request to choose a meal authorizes the corresponding cart action; placement still requires a prior-turn preview and explicit confirmation. Infeasible constraints produce an honest explanation.
 4. **Redacted Observability:** Every turn logs and streams redacted `AgentObservabilityRecord` telemetry (`requestId`, `conversationId`, `provider`, `model`, `stateBefore`, `stateAfter`, `latencyMs`, token usage, estimated cost, per-tool duration and `success`/`errorCode`), stripping JWTs, API keys, passwords, emails, and addresses.
 
 ---
@@ -341,7 +341,7 @@ stateDiagram-v2
   - Current consumption period (`2026-12-22` to `2027-01-01`) resets monthly on the 1st, so compute-hour and data-transfer quotas refresh cleanly before 31 January 2027.
   - Co-located `sin1` ↔ `aws-ap-southeast-1` eliminates cross-region RTT (warm DB queries measured at ~164ms from India via `bom1::sin1`); cold starts after scale-to-zero still add ~0.5–1.5s on the first idle request.
 - **LLM Provider Quotas & Expiration Risk:**
-  - `LLM_PROVIDER=google` and `LLM_MODEL=gemini-2.5-flash` are configured on Vercel, while `GOOGLE_GENERATIVE_AI_API_KEY` must be supplied by the project owner. Free-tier Gemini API keys carry RPM/RPD caps; monitor usage before heavy evaluation bursts.
+  - The latest verified production runs use `LLM_PROVIDER=google` and `LLM_MODEL=gemini-3.5-flash-lite`, matching the application defaults. `GOOGLE_GENERATIVE_AI_API_KEY` is supplied through Vercel. Free-tier Gemini projects carry RPM/RPD caps; monitor usage before heavy evaluation bursts. [Release evidence](./eval-results/header-release-2026-12-26/README.md) records the observed configuration and provider limits.
 - **Google OAuth 2.0 SSO:**
   - Enabled in production via `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`. The request uses only `openid email profile`; Google's [current OAuth rules](https://developers.google.com/identity/protocols/oauth2/production-readiness/overview) describe an allowlist exception for these basic identity scopes in External Testing mode. Complete project-owner login is verified; a separate non-owner evaluator login remains unverified. Email/password signup and `POST /api/eval/token` provide independent access paths.
 
@@ -349,16 +349,17 @@ stateDiagram-v2
 
 ## 11. Failure Handling
 
-| Failure Mode                                    | Deterministic Behavior & Recovery                                                                                                                                    |
-| ----------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Missing/invalid/503 LLM provider on `/api/chat` | Returns structured `AgentConfigError` / redacted `LLM_STREAM_ERROR` message cleanly; commerce UI (`/discover`, cart, checkout, `/orders`, `/group`) keeps working.   |
-| Neon cold-start / transient connection drop     | Stateless `neon-http` driver avoids stale sockets; transactional `neon-serverless` Pool scopes connections strictly to interactive checkout/cart swaps.              |
-| Invalid, expired, replayed, or drifted confirm  | Atomic `FOR UPDATE` check returns explicit typed error (`INVALID_CONFIRMATION`, `CONFIRMATION_EXPIRED`, `CONFIRMATION_ALREADY_USED`, `CART_CHANGED_SINCE_PREVIEW`).  |
-| Restaurant closes after `preview_order`         | Re-checked at placement time inside the DB transaction; rolls back cleanly with `RESTAURANT_CLOSED` and zero order created.                                          |
-| Single-restaurant cart conflict                 | Returns `RESTAURANT_CONFLICT` without wiping existing items unless the user explicitly chooses `replace_cart: true` (`Replace cart & add`).                          |
-| Browser lacks Web Speech API (Voice B1)         | `VoiceControls` displays an explicit fallback notice and leaves full text ordering available.                                                                        |
-| SSE disconnect / Vercel duration limit          | `/api/orders/[id]/stream` sends bounded `reconnect` events; client automatically reconnects `EventSource` and falls back to 4s polling against persisted timestamps. |
-| Google OAuth errors or missing SSO config       | Redirects safely to `/login?error=<code>` with clear user-facing explanation; email/password sign-in and `/api/eval/token` remain unaffected.                        |
+| Failure Mode                                        | Deterministic Behavior & Recovery                                                                                                                                                             |
+| --------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Missing/invalid/503 LLM provider on `/api/chat`     | Returns structured `AgentConfigError` / redacted `LLM_STREAM_ERROR` message cleanly; commerce UI (`/discover`, cart, checkout, `/orders`, `/group`) keeps working.                            |
+| Neon cold-start / transient connection drop         | Stateless `neon-http` driver avoids stale sockets; transactional `neon-serverless` Pool scopes connections strictly to interactive checkout/cart swaps.                                       |
+| Invalid, expired, replayed, or drifted confirm      | Atomic `FOR UPDATE` check returns explicit typed error (`INVALID_CONFIRMATION`, `CONFIRMATION_EXPIRED`, `CONFIRMATION_ALREADY_USED`, `CART_CHANGED_SINCE_PREVIEW`).                           |
+| Restaurant closes after `preview_order`             | Re-checked at placement time inside the DB transaction; rolls back cleanly with `RESTAURANT_CLOSED` and zero order created.                                                                   |
+| Single-restaurant cart conflict                     | Returns `RESTAURANT_CONFLICT` without wiping existing items unless the user explicitly chooses `replace_cart: true` (`Replace cart & add`).                                                   |
+| Browser lacks microphone capture support (Voice B1) | Input requires `getUserMedia` and `MediaRecorder`; unsupported browsers retain text ordering. Speech playback separately requires browser `speechSynthesis`.                                  |
+| Transient voice transcription failure               | The authenticated Gemini transcription request retries once with the same recording. Recoverable failures retain the clip for manual retry; cancellation or permanent failure disposes of it. |
+| SSE disconnect / Vercel duration limit              | `/api/orders/[id]/stream` sends bounded `reconnect` events; client automatically reconnects `EventSource` and falls back to 4s polling against persisted timestamps.                          |
+| Google OAuth errors or missing SSO config           | Redirects safely to `/login?error=<code>` with clear user-facing explanation; email/password sign-in and `/api/eval/token` remain unaffected.                                                 |
 
 ## Submission safety update (25 December 2026)
 

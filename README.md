@@ -183,7 +183,7 @@ curl -s "https://twiggy-genie-nine-chi.vercel.app/api/profile" \
 # Offline deterministic adversarial /mcp security suite (23 cases; PGlite, no LLM key needed)
 npm run eval -- adversarial
 
-# Full 40-intent live dataset evaluation (auto-loads .env.local; 10s RPM pacing for Gemini free tier)
+# Full 40-intent live dataset evaluation (auto-loads .env.local; 20s pacing between intents)
 node node_modules/tsx/dist/cli.mjs src/eval/runner.ts --mode=live --limit 40 --delay-ms=20000 --out eval-results/live-next
 
 # Local full CI gate (format, lint, typecheck, Vitest, production build)
@@ -217,7 +217,7 @@ PLAYWRIGHT_CHANNEL=chrome \
 | ----- | --------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | M1    | Auth, profile and user isolation                                      | Implemented; local integration tests. Google OAuth access for reviewers needs confirmation.                                                                                        |
 | M2    | Commerce API, 120 restaurants and 3,000 dishes                        | Implemented; seeded PGlite integration tests and original dataset IDs.                                                                                                             |
-| M3    | Authenticated Streamable HTTP `/mcp`, 8 required + 4 additional tools | Official SDK client and loopback HTTP integration tests; repeat authenticated deployed checks after release.                                                                       |
+| M3    | Authenticated Streamable HTTP `/mcp`, 8 required + 4 additional tools | Official SDK client, loopback HTTP integration and deployed production audits passed; all 12 tools and 11 deployed adversarial scenarios are covered in the linked release report. |
 | M4    | Streaming agent, edits and explicit confirmation                      | Regression tests cover informational questions, conditional consent and stale conversations. Live full run and targeted follow-up cover all 40 intents; see the exact split above. |
 | M5    | Deterministic safety and budget rules                                 | Persistent checkout exclusions/caps shared by REST and MCP; migration 0003 applied and verified.                                                                                   |
 | M6    | Reproducible evaluation                                               | Corrected completion grading; full and targeted live reports published with failures/skips disclosed.                                                                              |
