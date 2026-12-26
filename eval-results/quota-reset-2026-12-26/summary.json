@@ -1,0 +1,43 @@
+{
+  "status": "passed",
+  "sourceSha": "153b02b4e6d4278f76809c9a388fee785012a4b8",
+  "applicationSourceSha": "a54e75782d89fd180456a6cc65fd74b4f2d1be0f",
+  "baseUrl": "https://twiggy-genie-nine-chi.vercel.app",
+  "verificationStartedAt": "2026-12-26T08:27:26.941Z",
+  "geminiSmoke": "passed",
+  "liveProductionAudits": {
+    "passed": 2,
+    "failed": 0,
+    "mcpTools": 12,
+    "adversarialScenarios": 11
+  },
+  "additionalAgentSafetyChecks": {
+    "passed": 8,
+    "failed": 0
+  },
+  "realModelBrowserSelections": {
+    "passed": 2,
+    "failed": 0,
+    "viewports": [1440, 390],
+    "dishId": "D0009",
+    "quantity": 1,
+    "totalInr": 228,
+    "browsingDoesNotAdd": true,
+    "reviewPopup": "passed",
+    "explicitPlacementTrackingCancellation": "passed in desktop scenario"
+  },
+  "deterministicChatGuards": {
+    "passed": 2,
+    "failed": 0,
+    "providerRequests": 0
+  },
+  "freshTestDataCleanup": "passed for every run in this report",
+  "billingChanges": false,
+  "credentialChanges": false,
+  "applicationCodeChanges": false,
+  "limits": [
+    "A fresh complete 40-intent evaluation was not run.",
+    "Earlier quota failures remain preserved in the previous release report.",
+    "These checks do not establish old-credential revocation, non-owner Google OAuth access, or future quota availability."
+  ]
+}

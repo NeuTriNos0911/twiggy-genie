@@ -1,0 +1,18 @@
+{
+  "timestamp": "2026-12-26T01:43:50.266Z",
+  "baseUrl": "https://twiggy-genie-nine-chi.vercel.app",
+  "sourceSha": "153b02b4e6d4278f76809c9a388fee785012a4b8",
+  "checks": [
+    {
+      "name": "production off-topic refusal uses no model tokens and does not change the cart",
+      "status": "passed"
+    },
+    {
+      "name": "production unsupported-allergen refusal uses no model tokens or order mutations",
+      "status": "passed"
+    }
+  ],
+  "status": "passed",
+  "cleanup": "passed",
+  "scope": "live production deterministic chat guards; no model requests"
+}

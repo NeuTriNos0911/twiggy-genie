@@ -2,7 +2,7 @@
 
 Updated 26 December 2026. Live evaluation, migration, release push, deployment and production audits are complete. Owner confirmations are listed below.
 
-The shared-workspace and natural dish-selection fixes were pushed as `neutrinos` and deployed from source `a54e757` on 26 December 2026. All 26 deployed UI regressions and the live audit of 12 MCP tools/11 adversarial scenarios passed. The full live browser audit reached real Gemini chat and failed because the production provider had exhausted its 500-request/day free-tier quota; Vercel runtime logs confirmed `RATE_LIMIT`. The additional eight-check agent script stopped at the same provider failure before completing any checks. This release is deployed, with live chat verification blocked until quota is available. Earlier successful live evidence is source-specific; see the current release record below.
+The shared-workspace and natural dish-selection fixes are deployed from application source `a54e757`, with release evidence in `153b02b`, both pushed as `neutrinos`. Production Gemini requests resumed after the daily reset. The follow-up passed **2/2 live production audits**, **8/8 additional agent safety checks**, and **2/2 real-model browser selection flows**, including mobile Hinglish. The earlier **26/26 hosted UI regressions** and **12-tool/11-scenario MCP audit** also passed. Fresh test data was cleaned up and no billing, credential, schema or application-code change was needed. The quota blocker is resolved for these checks; future free-tier availability remains account-dependent. See the current follow-up record below.
 
 ## Local verification
 
@@ -46,6 +46,16 @@ Allergen exclusions remain in checkout until explicitly changed on the profile p
 - GitHub `main` triggers Vercel automatically, so migration was deliberately applied before the release push. No deployment should run against the old schema.
 
 ## Release verification
+
+### Gemini quota-reset follow-up (26 December 2026)
+
+The scheduled follow-up observed a successful production Gemini smoke response at 08:27 UTC (13:57 IST) against source `153b02b`; the application code remains `a54e757`. No billing or credentials were changed.
+
+- **2/2 live production audits passed**, covering real chat, auth/profile, discovery, personal and group orders, mobile drawers, all **12 MCP tools** and **11 adversarial scenarios**.
+- **8/8 additional agent safety checks passed**, including persisted allergy/budget restrictions and an informational confirmation question leaving the order unplaced.
+- **2/2 real-provider browser selection flows passed** at 1440px and 390px: browsing did not add anything, a bare dish-name choice and a Hinglish choice each added exactly one D0009 at ₹228 and opened review. Explicit desktop placement, tracking and cancellation passed.
+- **2/2 deterministic chat safeguards passed** without model requests. Every run cleaned up its own captured fresh test accounts and orders; owner and older records were outside the cleanup scope.
+- [Current evidence and real production screenshots](./eval-results/quota-reset-2026-12-26/README.md) supersede the quota-blocked status of the earlier attempt below. The earlier reports remain preserved. A fresh complete 40-intent evaluation was not repeated; owner confirmations at the end still apply.
 
 ### Shared workspace and natural selection release (26 December 2026)
 

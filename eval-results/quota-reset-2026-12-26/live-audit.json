@@ -1,0 +1,18 @@
+{
+  "timestamp": "2026-12-26T08:30:47.052Z",
+  "sourceSha": "153b02b4e6d4278f76809c9a388fee785012a4b8",
+  "baseUrl": "https://twiggy-genie-nine-chi.vercel.app",
+  "status": "passed",
+  "testsPassed": 2,
+  "testsFailed": 0,
+  "mcpToolsExercised": 12,
+  "adversarialScenariosPassed": 11,
+  "durationSeconds": 26.732253,
+  "backend": "live production services and configured Gemini provider",
+  "cleanup": {
+    "status": "passed",
+    "freshAccountsDeleted": 4,
+    "freshOrdersDeleted": 3
+  },
+  "harness": "Existing production audit assertions unchanged; temporary wrapper records exact fresh account IDs and deletes their orders before account cleanup"
+}

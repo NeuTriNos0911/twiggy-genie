@@ -4,7 +4,7 @@ Authenticated remote **Model Context Protocol (MCP)** server, serverless **Twigg
 
 > **Submission status (26 December 2026):** Historical live evaluation recorded **37 passed / 2 failed / 1 provider skip**, followed by a **3/3** targeted rerun: all **40 distinct intents have a passing result across those runs**, with **0 observed safety violations**. These are source-specific historical results, not a fresh single-run 40/40 certification. Migration `0003_checkout_constraints` is applied and verified in Neon.
 >
-> The shared-workspace and natural dish-selection release is deployed from **`a54e757`** as **neutrinos**. GitHub CI, **26/26 deployed UI regressions** (mocked backend), and the live audit of **12 MCP tools / 11 adversarial scenarios** passed. The full live browser audit and additional agent checks are **blocked by Gemini's 500-request/day free-tier quota**, confirmed in production logs. Current evidence and remaining owner confirmations are in [SUBMISSION.md](./SUBMISSION.md).
+> The shared-workspace and natural dish-selection release is deployed from **`a54e757`** as **neutrinos**. GitHub CI, **26/26 deployed UI regressions** (mocked backend), and the live audit of **12 MCP tools / 11 adversarial scenarios** passed. After the daily quota reset, **2/2 live production audits**, **8/8 additional agent checks**, and **2/2 real-model browser selection flows**, including mobile Hinglish, also passed. Fresh test data was cleaned up; billing and credentials were unchanged. Current evidence and remaining owner confirmations are in [SUBMISSION.md](./SUBMISSION.md).
 
 ---
 

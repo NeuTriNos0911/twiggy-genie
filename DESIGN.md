@@ -1,6 +1,6 @@
 # Twiggy Genie UI direction
 
-Status: the shared-workspace and natural dish-selection revision was deployed from `a54e757` on 26 December 2026. Discover, groups, order history, tracking and profile share the conversation sidebar and header. All 26 deployed UI regressions and the live 12-tool MCP audit passed. Real production chat verification is blocked by Gemini's daily quota. Current release evidence is in [SUBMISSION.md](./SUBMISSION.md).
+Status: the shared-workspace and natural dish-selection revision was deployed from `a54e757` on 26 December 2026. Discover, groups, order history, tracking and profile share the conversation sidebar and header. All 26 deployed UI regressions and the live 12-tool MCP audit passed. After the Gemini quota reset, both live production audits, all eight additional agent safety checks, and desktop/mobile real-model selection flows passed. Current release evidence is in [SUBMISSION.md](./SUBMISSION.md).
 
 ## Product and journey
 

@@ -1,6 +1,6 @@
 # UI/UX skill selection and implementation brief
 
-Prepared 26 December 2026. Skill selection and implementation are complete. The shared-workspace and natural dish-selection revision was released as `neutrinos` from source `a54e757`. Production UI regressions passed 26/26 and the live MCP audit passed all 12 tools/11 adversarial scenarios; Gemini's daily quota blocks the remaining live chat checks. Current design direction is in [DESIGN.md](../DESIGN.md); release evidence and limits are recorded in [SUBMISSION.md](../SUBMISSION.md).
+Prepared 26 December 2026. Skill selection and implementation are complete. The shared-workspace and natural dish-selection revision was released as `neutrinos` from source `a54e757`. Production UI regressions passed 26/26 and the live MCP audit passed all 12 tools/11 adversarial scenarios; The quota-reset follow-up also passed both live audits, eight agent safety checks and desktop/mobile real-model selection flows. Current design direction is in [DESIGN.md](../DESIGN.md); release evidence and limits are recorded in [SUBMISSION.md](../SUBMISSION.md).
 
 ## Shared-workspace revision (released)
 

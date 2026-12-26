@@ -1,0 +1,26 @@
+{
+  "timestamp": "2026-12-26T08:27:26.941Z",
+  "baseUrl": "https://twiggy-genie-nine-chi.vercel.app",
+  "sourceSha": "153b02b4e6d4278f76809c9a388fee785012a4b8",
+  "checks": [
+    {
+      "name": "production Gemini greeting completes after daily reset",
+      "status": "passed"
+    }
+  ],
+  "providerSmoke": {
+    "httpStatus": 200,
+    "telemetryStatus": "completed",
+    "error": null,
+    "provider": "google",
+    "model": "gemini-3.5-flash-lite",
+    "usage": {
+      "inputTokens": 4407,
+      "outputTokens": 50,
+      "totalTokens": 4457
+    },
+    "reply": "Hello! Welcome to Twiggy. I'm Genie, your food ordering assistant in Bengaluru. What are you in the mood for today? I can help you find restaurants, check menus, or discover delicious vegetarian meals, snacks, and more!"
+  },
+  "status": "passed",
+  "cleanup": "passed"
+}

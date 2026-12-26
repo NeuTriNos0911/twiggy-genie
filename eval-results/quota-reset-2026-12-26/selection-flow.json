@@ -1,0 +1,161 @@
+{
+  "timestamp": "2026-12-26T08:32:48.485Z",
+  "sourceSha": "153b02b4e6d4278f76809c9a388fee785012a4b8",
+  "baseUrl": "https://twiggy-genie-nine-chi.vercel.app",
+  "scenarios": [
+    {
+      "name": "bare dish selection",
+      "viewportWidth": 1440,
+      "turns": [
+        {
+          "user": "Find a light South Indian breakfast under ₹250",
+          "status": "completed",
+          "provider": "google",
+          "model": "gemini-3.5-flash-lite",
+          "usage": {
+            "inputTokens": 14428,
+            "outputTokens": 187,
+            "totalTokens": 14615
+          },
+          "tools": [
+            {
+              "toolName": "view_cart",
+              "success": true
+            },
+            {
+              "toolName": "list_orders",
+              "success": true
+            },
+            {
+              "toolName": "search_restaurants",
+              "success": true
+            },
+            {
+              "toolName": "search_restaurants",
+              "success": true
+            }
+          ],
+          "replyNonEmpty": true
+        },
+        {
+          "user": "Rava Upma (Regular)",
+          "status": "completed",
+          "provider": "google",
+          "model": "gemini-3.5-flash-lite",
+          "usage": {
+            "inputTokens": 15446,
+            "outputTokens": 142,
+            "totalTokens": 15588
+          },
+          "tools": [
+            {
+              "toolName": "view_cart",
+              "success": true
+            },
+            {
+              "toolName": "list_orders",
+              "success": true
+            },
+            {
+              "toolName": "add_to_cart",
+              "success": true
+            },
+            {
+              "toolName": "preview_order",
+              "success": true
+            }
+          ],
+          "replyNonEmpty": true
+        }
+      ],
+      "browsingLeavesCartEmpty": true,
+      "selection": {
+        "dishId": "D0009",
+        "quantity": 1,
+        "totalInr": 228,
+        "reviewPopup": true,
+        "noOrderBeforeConfirmation": true
+      },
+      "explicitPlacement": true,
+      "tracking": true,
+      "cancellation": true,
+      "status": "passed"
+    },
+    {
+      "name": "Hinglish selection",
+      "viewportWidth": 390,
+      "turns": [
+        {
+          "user": "Bhai 250 ke andar South Indian breakfast dikhao",
+          "status": "completed",
+          "provider": "google",
+          "model": "gemini-3.5-flash-lite",
+          "usage": {
+            "inputTokens": 9630,
+            "outputTokens": 152,
+            "totalTokens": 9782
+          },
+          "tools": [
+            {
+              "toolName": "view_cart",
+              "success": true
+            },
+            {
+              "toolName": "list_orders",
+              "success": true
+            },
+            {
+              "toolName": "search_restaurants",
+              "success": true
+            }
+          ],
+          "replyNonEmpty": true
+        },
+        {
+          "user": "Rava Upma (Regular) hi chahiye",
+          "status": "completed",
+          "provider": "google",
+          "model": "gemini-3.5-flash-lite",
+          "usage": {
+            "inputTokens": 15551,
+            "outputTokens": 138,
+            "totalTokens": 15689
+          },
+          "tools": [
+            {
+              "toolName": "view_cart",
+              "success": true
+            },
+            {
+              "toolName": "list_orders",
+              "success": true
+            },
+            {
+              "toolName": "add_to_cart",
+              "success": true
+            },
+            {
+              "toolName": "preview_order",
+              "success": true
+            }
+          ],
+          "replyNonEmpty": true
+        }
+      ],
+      "browsingLeavesCartEmpty": true,
+      "selection": {
+        "dishId": "D0009",
+        "quantity": 1,
+        "totalInr": 228,
+        "reviewPopup": true,
+        "noOrderBeforeConfirmation": true
+      },
+      "status": "passed"
+    }
+  ],
+  "status": "passed",
+  "cleanup": {
+    "status": "passed",
+    "freshAccountsDeleted": 2
+  }
+}
