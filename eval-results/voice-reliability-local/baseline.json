@@ -1,0 +1,16 @@
+[
+  {
+    "fixture": "hinglish",
+    "status": "passed",
+    "durationMs": 1402,
+    "characters": 77,
+    "language": "hi-IN"
+  },
+  {
+    "fixture": "english",
+    "status": "passed",
+    "durationMs": 1262,
+    "characters": 54,
+    "language": "en"
+  }
+]

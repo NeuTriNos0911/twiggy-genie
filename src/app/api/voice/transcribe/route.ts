@@ -1,16 +1,18 @@
-import { APICallError } from "ai";
 import { connection, NextResponse, type NextRequest } from "next/server";
 import {
   readBoundedBinaryBody,
   requireAuthenticatedRequest,
   toApiErrorResponse,
 } from "@/lib/http-auth";
-import { MAX_VOICE_BYTES } from "@/lib/voice";
+import { MAX_VOICE_BYTES, VOICE_MODEL_TIMEOUT_MS } from "@/lib/voice";
 import { AuthServiceError, enforceEvalRateLimit } from "@/services/auth";
 import { CommerceError } from "@/services/errors";
-import { transcribeVoice, voiceMediaType } from "@/services/voice";
+import { classifyVoiceFailure, transcribeVoice, voiceMediaType } from "@/services/voice";
 
 export async function POST(request: NextRequest) {
+  const started = Date.now();
+  const requestId = crypto.randomUUID();
+  let providerSignal: AbortSignal | undefined;
   try {
     await connection();
     const auth = await requireAuthenticatedRequest(request);
@@ -26,9 +28,8 @@ export async function POST(request: NextRequest) {
       maxRequests: 6,
       windowSeconds: 60,
     });
-    const result = await transcribeVoice(audio, contentType, {
-      signal: AbortSignal.any([request.signal, AbortSignal.timeout(25_000)]),
-    });
+    providerSignal = AbortSignal.any([request.signal, AbortSignal.timeout(VOICE_MODEL_TIMEOUT_MS)]);
+    const result = await transcribeVoice(audio, contentType, { signal: providerSignal });
     return NextResponse.json(result, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     if (error instanceof CommerceError) return toApiErrorResponse(error);
@@ -44,17 +45,37 @@ export async function POST(request: NextRequest) {
           : error,
       );
     }
-    const limited = APICallError.isInstance(error) && error.statusCode === 429;
+    if (request.signal.aborted) {
+      return NextResponse.json(
+        { error: { code: "VOICE_CANCELLED", message: "Voice input cancelled.", retryable: false } },
+        { status: 499, headers: { "Cache-Control": "no-store" } },
+      );
+    }
+    const failure = classifyVoiceFailure(error, providerSignal);
+    // Never log audio, transcript text, provider error bodies, headers or credentials.
+    console.warn("[twiggy-genie][voice]", {
+      requestId,
+      code: failure.code,
+      errorType: failure.errorType,
+      providerStatus: failure.providerStatus,
+      durationMs: Date.now() - started,
+    });
     return NextResponse.json(
       {
         error: {
-          code: limited ? "RATE_LIMITED" : "VOICE_UNAVAILABLE",
-          message: limited
-            ? "Voice input has reached its limit. Try again later or type your message."
-            : "Couldn't transcribe that recording. Try again or type your message.",
+          code: failure.code,
+          message: failure.message,
+          retryable: failure.retryable,
         },
       },
-      { status: limited ? 429 : 503, headers: { "Cache-Control": "no-store" } },
+      {
+        status: failure.status,
+        headers: {
+          "Cache-Control": "no-store",
+          "X-Request-Id": requestId,
+          ...(failure.retryable ? { "Retry-After": "2" } : {}),
+        },
+      },
     );
   }
 }

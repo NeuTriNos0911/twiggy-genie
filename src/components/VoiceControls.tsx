@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { MAX_VOICE_BYTES, MAX_VOICE_DURATION_MS, VOICE_MIME_TYPES } from "@/lib/voice";
+import { transcribeRecording, VoiceTranscriptionError } from "@/lib/voice-client";
 import styles from "./VoiceControls.module.css";
 
 interface VoiceControlsProps {
@@ -36,14 +37,18 @@ export function VoiceControls({
 }: VoiceControlsProps) {
   const [supported, setSupported] = useState<boolean | null>(null);
   const [ttsSupported, setTtsSupported] = useState(false);
-  const [phase, setPhase] = useState<"idle" | "requesting" | "listening" | "transcribing">("idle");
+  const [phase, setPhase] = useState<
+    "idle" | "requesting" | "listening" | "transcribing" | "retrying"
+  >("idle");
   const [voiceError, setVoiceError] = useState<string | null>(null);
+  const [retryAvailable, setRetryAvailable] = useState(false);
   const recorderRef = useRef<MediaRecorder | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const audioContextRef = useRef<AudioContext | null>(null);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const silenceRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const requestRef = useRef<AbortController | null>(null);
+  const clipRef = useRef<Blob | null>(null);
   const captureIdRef = useRef(0);
   const pendingRef = useRef(false);
   const onTranscriptRef = useRef(onTranscript);
@@ -72,6 +77,7 @@ export function VoiceControls({
     }
     recorderRef.current = null;
     requestRef.current?.abort();
+    clipRef.current = null;
     releaseMicrophone();
     pendingRef.current = false;
   }, [releaseMicrophone]);
@@ -95,11 +101,62 @@ export function VoiceControls({
     releaseMicrophone();
   }
 
+  async function transcribeClip(clip: Blob, captureId: number) {
+    setPhase("transcribing");
+    setVoiceError(null);
+    setRetryAvailable(false);
+    const controller = new AbortController();
+    requestRef.current = controller;
+    try {
+      const result = await transcribeRecording(clip, {
+        signal: controller.signal,
+        onRetry: () => {
+          if (captureId === captureIdRef.current) setPhase("retrying");
+        },
+      });
+      if (captureId !== captureIdRef.current) return;
+      clipRef.current = null;
+      onTranscriptRef.current(result.text, result.language);
+    } catch (error) {
+      if (captureId === captureIdRef.current) {
+        const canRetry = error instanceof VoiceTranscriptionError && error.canRetry;
+        if (!canRetry) clipRef.current = null;
+        setVoiceError(
+          error instanceof Error ? error.message : "Couldn't transcribe your recording. Try again.",
+        );
+        setRetryAvailable(canRetry);
+      }
+    } finally {
+      if (captureId === captureIdRef.current) {
+        requestRef.current = null;
+        pendingRef.current = false;
+        setPhase("idle");
+      }
+    }
+  }
+
+  function retryRecording() {
+    const clip = clipRef.current;
+    if (!clip || pendingRef.current || disabled) return;
+    pendingRef.current = true;
+    onVoiceStart();
+    void transcribeClip(clip, ++captureIdRef.current);
+  }
+
+  function cancelTranscription() {
+    cancelCapture();
+    setPhase("idle");
+    setVoiceError(null);
+    setRetryAvailable(false);
+  }
+
   async function startListening() {
     if (pendingRef.current || disabled) return;
     pendingRef.current = true;
     const captureId = ++captureIdRef.current;
     setVoiceError(null);
+    setRetryAvailable(false);
+    clipRef.current = null;
     setPhase("requesting");
     onVoiceStart();
     try {
@@ -140,38 +197,8 @@ export function VoiceControls({
           setVoiceError("Record a shorter message and try again.");
           return;
         }
-        setPhase("transcribing");
-        const controller = new AbortController();
-        requestRef.current = controller;
-        try {
-          const response = await fetch("/api/voice/transcribe", {
-            method: "POST",
-            headers: { "Content-Type": clip.type },
-            body: clip,
-            signal: AbortSignal.any([controller.signal, AbortSignal.timeout(30_000)]),
-          });
-          const result = (await response.json()) as {
-            text?: string;
-            language?: string;
-            error?: { message?: string };
-          };
-          if (captureId !== captureIdRef.current) return;
-          if (!response.ok || !result.text?.trim())
-            throw new Error(result.error?.message ?? "No speech detected. Try again.");
-          onTranscriptRef.current(result.text.trim(), result.language ?? "en-IN");
-        } catch (error) {
-          if (captureId === captureIdRef.current)
-            setVoiceError(
-              error instanceof Error && error.name !== "TimeoutError"
-                ? error.message
-                : "Voice input timed out. Try again or type your message.",
-            );
-        } finally {
-          if (captureId === captureIdRef.current) {
-            pendingRef.current = false;
-            setPhase("idle");
-          }
-        }
+        clipRef.current = clip;
+        await transcribeClip(clip, captureId);
       };
       recorder.start(250);
       setPhase("listening");
@@ -218,6 +245,7 @@ export function VoiceControls({
   }
 
   const listening = phase === "listening";
+  const waiting = phase !== "idle" && !listening;
   return (
     <div className={styles.controls}>
       <button
@@ -238,12 +266,7 @@ export function VoiceControls({
               : "Speak in your language"
         }
         aria-pressed={listening}
-        disabled={
-          supported !== true ||
-          phase === "requesting" ||
-          phase === "transcribing" ||
-          (disabled && !listening)
-        }
+        disabled={supported !== true || waiting || (disabled && !listening)}
         onClick={listening ? stopListening : () => void startListening()}
         className={styles.icon}
         data-listening={listening}
@@ -299,12 +322,29 @@ export function VoiceControls({
             ? "Listening…"
             : phase === "requesting"
               ? "Allow microphone…"
-              : "Transcribing…"}
+              : phase === "retrying"
+                ? "Retrying…"
+                : "Transcribing…"}
         </span>
+      )}
+      {waiting && (
+        <button type="button" onClick={cancelTranscription} className={styles.stop}>
+          Cancel
+        </button>
       )}
       {voiceError && (
         <p role="alert" data-testid="voice-error-notice" className={styles.error}>
           {voiceError}
+          {retryAvailable && (
+            <button
+              type="button"
+              onClick={retryRecording}
+              disabled={disabled}
+              className={styles.retry}
+            >
+              Retry recording
+            </button>
+          )}
         </p>
       )}
     </div>

@@ -254,6 +254,8 @@ PLAYWRIGHT_CHANNEL=chrome \
 
 The sun/moon button switches light and dark mode and remembers the choice. Mic input detects language through Gemini, fills the editable draft and enables spoken replies automatically. Pause or tap the mic to finish recording; Stop audio and the speaker control remain available. The authenticated `POST /api/voice/transcribe` endpoint accepts recordings up to 1 MB, with a client recording cap of 30 seconds and a per-user limit of six requests per minute. Transcription uses the existing Gemini key and quota; the app does not save recordings. Browser voice playback depends on installed voices. Generated-audio verification and the observed intermittent voice failure are in [the production release report](./eval-results/voice-theme-release-2026-12-26/README.md).
 
+Local follow-up, awaiting deployment: voice input now retries a temporary failure once and keeps the clip for **Retry recording** if recovery fails. Cancel stops pending capture/transcription, and the current draft is preserved. The browser allows upload and cold-start time outside the server's model deadline. Quota and permanent errors do not trigger automatic retries. [Local verification](./eval-results/voice-reliability-local/README.md) covers the failure paths and live English/Hinglish recovery; the earlier production reports remain unchanged.
+
 ---
 
 ## AI Assistance Disclosure

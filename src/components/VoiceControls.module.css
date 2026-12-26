@@ -40,12 +40,28 @@
   color: var(--workspace-muted);
 }
 .status {
+  min-width: 0;
   max-width: 110px;
+  flex: 1 1 auto;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: 13px;
   color: var(--workspace-muted);
+}
+.retry {
+  display: block;
+  min-height: 44px;
+  margin-top: 8px;
+  border: 1px solid var(--error-border);
+  border-radius: 8px;
+  padding: 8px 12px;
+  background: var(--surface);
+  color: var(--workspace-text);
+  font-weight: 600;
+}
+.retry:disabled {
+  opacity: 0.5;
 }
 .error {
   position: absolute;

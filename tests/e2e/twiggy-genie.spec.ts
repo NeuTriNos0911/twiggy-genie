@@ -773,6 +773,181 @@ test.describe("Phase 6 Twiggy Genie Full-Stack Web UI E2E", () => {
     await expect(page.getByLabel("Message Genie")).toHaveValue("");
   });
 
+  test("a temporary voice 503 retries the same recording once and appends the transcript only once", async ({
+    page,
+  }) => {
+    await installStatefulBackendMock(page);
+    await installVoiceMock(page);
+    await page.clock.install();
+    const recordings: Buffer[] = [];
+    await page.route("**/api/voice/transcribe", (route) => {
+      recordings.push(route.request().postDataBuffer()!);
+      return recordings.length === 1
+        ? route.fulfill({
+            status: 503,
+            headers: { "Retry-After": "1" },
+            json: {
+              error: {
+                code: "VOICE_UNAVAILABLE",
+                message: "Voice is temporarily busy.",
+                retryable: true,
+              },
+            },
+          })
+        : route.fulfill({ json: { text: "dosa please", language: "en-IN" } });
+    });
+    await page.goto("/chat");
+    await page.getByLabel("Message Genie").fill("Keep my draft");
+    await page.getByRole("button", { name: "Start Voice", exact: true }).click();
+    await page.getByRole("button", { name: "Stop Voice", exact: true }).click();
+    await expect.poll(() => recordings.length).toBe(1);
+    await page.clock.runFor(2500);
+    await expect(page.getByLabel("Message Genie")).toHaveValue("Keep my draft dosa please");
+    expect(recordings).toHaveLength(2);
+    expect(recordings[1]).toEqual(recordings[0]);
+    await page.clock.runFor(30_000);
+    expect(recordings).toHaveLength(2);
+    await expect(page.getByLabel("Message Genie")).toHaveValue("Keep my draft dosa please");
+  });
+
+  for (const width of [390, 320]) {
+    test(`failed voice attempts keep the recording for manual retry at ${width}px`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 844 });
+      await installStatefulBackendMock(page);
+      await installVoiceMock(page);
+      await page.clock.install();
+      const uploads: Buffer[] = [];
+      await page.route("**/api/voice/transcribe", (route) => {
+        uploads.push(route.request().postDataBuffer()!);
+        return uploads.length <= 2
+          ? route.fulfill({
+              status: 503,
+              json: { error: { message: "Voice is temporarily busy.", retryable: true } },
+            })
+          : route.fulfill({ json: { text: "dosa please", language: "en-IN" } });
+      });
+      await page.goto("/chat");
+      await page.getByLabel("Message Genie").fill("Keep this draft");
+      await page.getByRole("button", { name: "Start Voice", exact: true }).click();
+      await page.getByRole("button", { name: "Stop Voice", exact: true }).click();
+      await expect(page.getByTestId("voice-transcript-banner")).toHaveText("Retrying…");
+      await page.clock.runFor(2000);
+      const retry = page.getByRole("button", { name: "Retry recording", exact: true });
+      await expect(retry).toBeVisible();
+      await expect(page.getByLabel("Message Genie")).toHaveValue("Keep this draft");
+      await page.getByLabel("Message Genie").fill("Updated draft");
+      await retry.click();
+      await expect(page.getByLabel("Message Genie")).toHaveValue("Updated draft dosa please");
+      expect(uploads).toHaveLength(3);
+      expect(uploads.every((upload) => upload.equals(uploads[0]!))).toBe(true);
+      expect(
+        await page.evaluate(
+          () => (window as unknown as { __voiceMock: { stopped: number } }).__voiceMock.stopped,
+        ),
+      ).toBe(1);
+      await expect(retry).toHaveCount(0);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(
+        false,
+      );
+      await expect(page.getByRole("button", { name: "Cart (0)", exact: true })).toBeVisible();
+    });
+  }
+
+  test("cancelling voice recovery clears the upload and prevents a delayed retry", async ({
+    page,
+  }) => {
+    await installStatefulBackendMock(page);
+    await installVoiceMock(page);
+    await page.clock.install();
+    let uploads = 0;
+    await page.route("**/api/voice/transcribe", (route) => {
+      uploads++;
+      return route.fulfill({
+        status: 504,
+        json: { error: { code: "VOICE_TIMEOUT", message: "Voice timed out.", retryable: true } },
+      });
+    });
+    await page.goto("/chat");
+    await page.getByLabel("Message Genie").fill("Keep my draft");
+    await page.getByRole("button", { name: "Start Voice", exact: true }).click();
+    await page.getByRole("button", { name: "Stop Voice", exact: true }).click();
+    await expect(page.getByTestId("voice-transcript-banner")).toHaveText("Retrying…");
+    await page.getByRole("button", { name: "Cancel", exact: true }).click();
+    await page.clock.runFor(120_000);
+    expect(uploads).toBe(1);
+    await expect(page.getByLabel("Message Genie")).toHaveValue("Keep my draft");
+    await expect(page.getByRole("button", { name: "Retry recording", exact: true })).toHaveCount(0);
+    await expect(page.getByTestId("voice-transcript-banner")).toHaveCount(0);
+  });
+
+  test("leaving chat during voice backoff cancels the retry and ignores the saved recording", async ({
+    page,
+  }) => {
+    await installStatefulBackendMock(page);
+    await installVoiceMock(page);
+    await page.clock.install();
+    let uploads = 0;
+    await page.route("**/api/voice/transcribe", (route) => {
+      uploads++;
+      return route.fulfill({ status: 503, json: { error: { retryable: true } } });
+    });
+    await page.goto("/chat");
+    await page.getByLabel("Message Genie").fill("Keep this draft");
+    await page.getByRole("button", { name: "Start Voice", exact: true }).click();
+    await page.getByRole("button", { name: "Stop Voice", exact: true }).click();
+    await expect(page.getByTestId("voice-transcript-banner")).toHaveText("Retrying…");
+    await page.getByRole("link", { name: "Orders", exact: true }).click();
+    await expect(page).toHaveURL(/\/orders$/);
+    await page.clock.runFor(120_000);
+    expect(uploads).toBe(1);
+    await page.getByRole("link", { name: "Back to chat", exact: true }).click();
+    await expect(page.getByLabel("Message Genie")).toHaveValue("Keep this draft");
+    await expect(page.getByRole("button", { name: "Retry recording", exact: true })).toHaveCount(0);
+  });
+
+  test("a pending microphone permission request can be cancelled and a late stream is released", async ({
+    page,
+  }) => {
+    await installStatefulBackendMock(page);
+    await installVoiceMock(page);
+    await page.goto("/chat");
+    await page.evaluate(() => {
+      navigator.mediaDevices.getUserMedia = () =>
+        new Promise((resolve) => {
+          Object.assign(window, {
+            __grantLateMic: () =>
+              resolve({
+                getTracks: () => [
+                  {
+                    stop: () => {
+                      (window as unknown as { __voiceMock: { stopped: number } }).__voiceMock
+                        .stopped++;
+                    },
+                  },
+                ],
+              } as unknown as MediaStream),
+          });
+        });
+    });
+    await page.getByRole("button", { name: "Start Voice", exact: true }).click();
+    await expect(page.getByTestId("voice-transcript-banner")).toHaveText("Allow microphone…");
+    await page.getByRole("button", { name: "Cancel", exact: true }).click();
+    await page.evaluate(() =>
+      (window as unknown as { __grantLateMic: () => void }).__grantLateMic(),
+    );
+    await expect
+      .poll(() =>
+        page.evaluate(
+          () => (window as unknown as { __voiceMock: { stopped: number } }).__voiceMock.stopped,
+        ),
+      )
+      .toBe(1);
+    await expect(page.getByRole("button", { name: "Start Voice", exact: true })).toBeEnabled();
+    await expect(page.getByTestId("voice-transcript-banner")).toHaveCount(0);
+  });
+
   for (const requireHostApproval of [true, false]) {
     test(`host sees member notifications for ${requireHostApproval ? "join requests" : "direct joins"}`, async ({
       page,

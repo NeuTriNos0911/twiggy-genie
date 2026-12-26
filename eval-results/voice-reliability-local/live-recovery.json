@@ -1,0 +1,35 @@
+{
+  "scope": "Local UI with mocked auth/catalogue; native Chrome fake microphone and actual Gemini transcription service. Each first attempt is deliberately failed with 503; only the retry calls Gemini. No database or production application mutations.",
+  "results": [
+    {
+      "sample": "english",
+      "provider": {
+        "status": "passed",
+        "latencyMs": 4219,
+        "language": "en-IN",
+        "characters": 78
+      },
+      "status": "passed",
+      "uploads": 2,
+      "modelCalls": 1,
+      "identicalRecording": true,
+      "draftPreserved": true,
+      "noAutomaticChatSend": true
+    },
+    {
+      "sample": "hinglish",
+      "provider": {
+        "status": "passed",
+        "latencyMs": 1695,
+        "language": "hi-IN",
+        "characters": 69
+      },
+      "status": "passed",
+      "uploads": 2,
+      "modelCalls": 1,
+      "identicalRecording": true,
+      "draftPreserved": true,
+      "noAutomaticChatSend": true
+    }
+  ]
+}

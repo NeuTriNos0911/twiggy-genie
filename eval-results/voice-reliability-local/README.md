@@ -1,0 +1,18 @@
+# Voice recovery follow-up — local verification
+
+This uncommitted follow-up is based on deployed source `d07c8d9` (application `a9346ef`). It has not been pushed or deployed.
+
+The previous browser abandoned its recording after one failed transcription. Its 30-second request deadline also left only five seconds beyond the server's 25-second model deadline for upload, authentication, cold start and delivery. Provider failures, malformed output and timeouts all returned a generic 503. The exact cause of the original production 503 and browser wait remains unverified; the historical reports are unchanged.
+
+The browser now keeps one clip in tab memory, waits up to 40 seconds per upload, and retries transient failures once after a short delay. There is one retry owner: the SDK retry loop stays disabled. An exhausted transient failure offers **Retry recording**, using the same bytes without acquiring the microphone again. Cancel, navigation and changing chats cancel pending work and discard the saved clip. Draft edits are preserved and a successful transcript is appended once. Quota, permission, invalid-input and configuration errors do not retry automatically. The server distinguishes timeout, quota, invalid recording, invalid provider output and configuration failures, and logs only a request ID, fixed error category, provider status and elapsed time.
+
+| Verification                | Result                                                                                                                                                                  |
+| --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Old behavior regression     | The new 503 browser regression and two API error-classification checks failed before implementation                                                                     |
+| `npm run ci`                | Passed: formatting, lint, types, 177 tests and production build; five opt-in tests skipped                                                                              |
+| Chrome browser suite        | 38 passed; two opt-in production audits skipped                                                                                                                         |
+| Controlled recovery         | Covered 502/503/504, network/non-JSON failures, hung requests, bounded retries, long Retry-After, manual reuse, cancellation, navigation and late microphone permission |
+| Live transcription recovery | English and Hinglish each passed after one deliberately injected 503; the retry used the identical native Chrome recording and one real Gemini call per sample          |
+| Small-screen rendering      | Light and dark at 390px and 320px; retry controls visible, no document horizontal overflow or browser errors                                                            |
+
+[Baseline service probes](./baseline.json) succeeded, so the old production failure was not consistently reproducible. [Live recovery evidence](./live-recovery.json) identifies the deliberate failure injection and the real service boundary. UI authentication/catalogue responses were mocked for this local check; successful transcription used the configured Gemini model and generated speech through Chrome's native fake microphone. This is not a live production app audit or a physical microphone test. No billing, credential, database or schema changes were made. Provider outages and exhausted quota can still prevent transcription; the clip remains recoverable for transient errors.
