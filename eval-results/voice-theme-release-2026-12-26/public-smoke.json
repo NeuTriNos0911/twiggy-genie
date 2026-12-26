@@ -1,0 +1,20 @@
+{
+  "timestamp": "2026-12-26T09:37:02.283Z",
+  "baseUrl": "https://twiggy-genie-nine-chi.vercel.app",
+  "sourceSha": "a9346efa8d840c271f03e216d2c304ef8c899245",
+  "status": "passed",
+  "homeStatus": 200,
+  "themeInitPresent": true,
+  "voiceUnauthStatus": 401,
+  "voiceCacheControl": "no-store",
+  "healthStatus": 200,
+  "checks": {
+    "env": "ok",
+    "database": "configured",
+    "auth": "configured",
+    "llm": {
+      "provider": "google",
+      "configured": true
+    }
+  }
+}

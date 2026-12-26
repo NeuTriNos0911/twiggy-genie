@@ -1,0 +1,63 @@
+{
+  "timestamp": "2026-12-26T10:02:58.526Z",
+  "sourceSha": "a9346efa8d840c271f03e216d2c304ef8c899245",
+  "baseUrl": "https://twiggy-genie-nine-chi.vercel.app",
+  "releaseChecksCompleted": true,
+  "deployment": {
+    "state": "success",
+    "url": "https://vercel.com/twiggy6/twiggy-genie/Dv1UpacpoCsKPZM2u3NYCY1ao9wG"
+  },
+  "githubCi": {
+    "state": "success",
+    "url": "https://github.com/NeuTriNos0911/twiggy-genie/actions/runs/51928869967"
+  },
+  "local": {
+    "ci": "passed",
+    "tests": 156,
+    "skippedOptInTests": 5,
+    "browserPassed": 32,
+    "skippedProductionAudits": 2
+  },
+  "production": {
+    "hostedUiPassed": 32,
+    "hostedUiApiMode": "mocked",
+    "liveAuditsPassed": 2,
+    "mcpTools": 12,
+    "mcpAdversarialScenarios": 11,
+    "agentSafetyPassed": 8,
+    "deterministicGuardsPassed": 2,
+    "theme": "passed",
+    "groupJoinRequests": "passed",
+    "groupDirectJoins": "passed",
+    "englishDetection": "passed",
+    "hinglishDetection": "passed in first feature run; later 503 retained",
+    "nativeMicAndReadAloud": "passed in focused final flow"
+  },
+  "observedFailures": [
+    {
+      "report": "new-features-harness-initial.json",
+      "kind": "test-wrapper property error",
+      "applicationChangeRequired": false
+    },
+    {
+      "report": "new-features-initial-native-timeout.json",
+      "kind": "browser draft timeout",
+      "rootCause": "unverified"
+    },
+    {
+      "report": "new-features.json",
+      "kind": "HTTP 503 VOICE_UNAVAILABLE for Hinglish clip",
+      "rootCause": "unverified"
+    }
+  ],
+  "voiceReliability": "Successful follow-ups do not erase the observed intermittent failure.",
+  "testDataCleanup": "All recorded scoped cleanups passed; pre-existing and owner records excluded.",
+  "unverified": [
+    "Physical microphone and audible speaker playback",
+    "Safari and full screen-reader audit",
+    "Non-owner Google evaluator login",
+    "Old credential revocation and local environment synchronization",
+    "Assignment unlock date relative to public repository creation"
+  ],
+  "full40IntentEvaluationRepeated": false
+}

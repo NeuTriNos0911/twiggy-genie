@@ -1,0 +1,170 @@
+{
+  "timestamp": "2026-12-26T09:40:10.157Z",
+  "baseUrl": "https://twiggy-genie-nine-chi.vercel.app",
+  "sourceSha": "a9346efa8d840c271f03e216d2c304ef8c899245",
+  "status": "passed",
+  "scope": "Production UI assets with intercepted API responses; separate from live-backend audits.",
+  "passed": 32,
+  "tests": [
+    {
+      "name": "sun and moon theme switch remembers the choice across workspace pages and reload",
+      "status": "expected",
+      "durationMs": 2279
+    },
+    {
+      "name": "microphone detects language and turns spoken replies on without reading old replies",
+      "status": "expected",
+      "durationMs": 2677
+    },
+    {
+      "name": "voice recording stops at its limit, preserves the draft on failure and can retry",
+      "status": "expected",
+      "durationMs": 2024
+    },
+    {
+      "name": "host sees member notifications for join requests",
+      "status": "expected",
+      "durationMs": 3816
+    },
+    {
+      "name": "host sees member notifications for direct joins",
+      "status": "expected",
+      "durationMs": 4025
+    },
+    {
+      "name": "existing pending requests alert the host without notifying other members",
+      "status": "expected",
+      "durationMs": 2806
+    },
+    {
+      "name": "an interrupted model reply after adding still opens review without duplicating the dish",
+      "status": "expected",
+      "durationMs": 1826
+    },
+    {
+      "name": "selecting a recommendation opens the review popup at 1440px",
+      "status": "expected",
+      "durationMs": 2723
+    },
+    {
+      "name": "selecting a recommendation opens the review popup at 390px",
+      "status": "expected",
+      "durationMs": 1151
+    },
+    {
+      "name": "selecting a recommendation opens the review popup at 320px",
+      "status": "expected",
+      "durationMs": 1140
+    },
+    {
+      "name": "chat follows late reply growth, keeps review compact and respects scrollback",
+      "status": "expected",
+      "durationMs": 1346
+    },
+    {
+      "name": "all city restaurants stay in one swipe row without page controls",
+      "status": "expected",
+      "durationMs": 1383
+    },
+    {
+      "name": "an unavailable cuisine shows a simple empty state without searching other cities",
+      "status": "expected",
+      "durationMs": 1933
+    },
+    {
+      "name": "workspace navigation preserves the conversation and draft across meal, group and order panels",
+      "status": "expected",
+      "durationMs": 1523
+    },
+    {
+      "name": "meal suggestions sit above the chat composer",
+      "status": "expected",
+      "durationMs": 794
+    },
+    {
+      "name": "mobile workspace navigation closes the sidebar and preserves the draft",
+      "status": "expected",
+      "durationMs": 1743
+    },
+    {
+      "name": "restaurant cards support buttons, keyboard and native touch swipes",
+      "status": "expected",
+      "durationMs": 2281
+    },
+    {
+      "name": "long group and order histories scroll inside the workspace",
+      "status": "expected",
+      "durationMs": 1494
+    },
+    {
+      "name": "desktop chat keeps the cart on demand and collapses navigation without losing the draft",
+      "status": "expected",
+      "durationMs": 1011
+    },
+    {
+      "name": "mobile drawers contain focus, close with Escape and preserve the message draft",
+      "status": "expected",
+      "durationMs": 1272
+    },
+    {
+      "name": "chat composer preserves composing Enter and Shift+Enter, then sends on Enter",
+      "status": "expected",
+      "durationMs": 999
+    },
+    {
+      "name": "rejected cart edits keep the saved quantity and show the reason",
+      "status": "expected",
+      "durationMs": 872
+    },
+    {
+      "name": "reconnects chat order SSE after a network failure",
+      "status": "expected",
+      "durationMs": 2465
+    },
+    {
+      "name": "home, health, and unauthenticated /chat redirect work cleanly",
+      "status": "expected",
+      "durationMs": 1532
+    },
+    {
+      "name": "signup, login, and profile settings update end-to-end",
+      "status": "expected",
+      "durationMs": 1389
+    },
+    {
+      "name": "discover, chat ordering, live cart edits, explicit confirmation, tracking & cancellation work",
+      "status": "expected",
+      "durationMs": 1864
+    },
+    {
+      "name": "enforces high-value >₹2,000 confirmation step before placing order",
+      "status": "expected",
+      "durationMs": 1519
+    },
+    {
+      "name": "handles responsive mobile cart drawer and provider 503 failure with Retry control",
+      "status": "expected",
+      "durationMs": 949
+    },
+    {
+      "name": "supports voice transcription, permission error, unsupported fallback, and meal-time banner",
+      "status": "expected",
+      "durationMs": 817
+    },
+    {
+      "name": "group creation uses the shared restaurant cards and keeps setup in a drawer",
+      "status": "expected",
+      "durationMs": 1378
+    },
+    {
+      "name": "group ordering preserves approval, restaurant choice and explicit confirmation",
+      "status": "expected",
+      "durationMs": 1215
+    },
+    {
+      "name": "group ordering preserves approval, restaurant choice and budget and high-value confirmation",
+      "status": "expected",
+      "durationMs": 1346
+    }
+  ]
+}

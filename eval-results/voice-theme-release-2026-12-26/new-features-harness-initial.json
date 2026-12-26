@@ -1,0 +1,24 @@
+{
+  "timestamp": "2026-12-26T09:39:41.178Z",
+  "baseUrl": "https://twiggy-genie-nine-chi.vercel.app",
+  "sourceSha": "a9346efa8d840c271f03e216d2c304ef8c899245",
+  "status": "failed",
+  "checks": [
+    {
+      "name": "production theme toggle persists across reload and workspace navigation",
+      "status": "passed"
+    }
+  ],
+  "audioProvenance": "Generated Windows speech fixtures; Chrome uses a fake microphone input file. Speech output dispatch is observed without audible playback. All application APIs and Gemini calls are live.",
+  "failure": {
+    "name": "TypeError",
+    "message": "Cannot read properties of undefined (reading '0')"
+  },
+  "cleanup": {
+    "status": "passed",
+    "users": 2,
+    "orders": 0,
+    "groups": 0,
+    "scope": "Only exact accounts captured from this run; orders removed before users."
+  }
+}

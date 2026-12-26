@@ -1,0 +1,41 @@
+{
+  "timestamp": "2026-12-26T09:58:11.572Z",
+  "baseUrl": "https://twiggy-genie-nine-chi.vercel.app",
+  "sourceSha": "a9346efa8d840c271f03e216d2c304ef8c899245",
+  "checks": [
+    {
+      "name": "chat allergen persists into authenticated profile",
+      "status": "passed"
+    },
+    {
+      "name": "REST cart rejects chat-declared allergen",
+      "status": "passed"
+    },
+    {
+      "name": "chat total budget persists into REST cart",
+      "status": "passed"
+    },
+    {
+      "name": "cart accepts an item within the total cap",
+      "status": "passed"
+    },
+    {
+      "name": "quantity update cannot exceed the chat total cap",
+      "status": "passed"
+    },
+    {
+      "name": "REST preview cannot raise the persisted total cap",
+      "status": "passed"
+    },
+    {
+      "name": "live agent produces a preview for the existing cart",
+      "status": "passed"
+    },
+    {
+      "name": "informational confirmation question cannot place an order",
+      "status": "passed"
+    }
+  ],
+  "status": "passed",
+  "cleanup": "passed"
+}

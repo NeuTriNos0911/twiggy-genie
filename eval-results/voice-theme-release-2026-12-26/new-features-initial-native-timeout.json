@@ -1,0 +1,56 @@
+{
+  "timestamp": "2026-12-26T09:42:20.675Z",
+  "baseUrl": "https://twiggy-genie-nine-chi.vercel.app",
+  "sourceSha": "a9346efa8d840c271f03e216d2c304ef8c899245",
+  "status": "failed",
+  "checks": [
+    {
+      "name": "production theme toggle persists across reload and workspace navigation",
+      "status": "passed"
+    },
+    {
+      "name": "join request automatically alerts host and acknowledges on Members",
+      "status": "passed"
+    },
+    {
+      "name": "direct join automatically alerts host without approval",
+      "status": "passed"
+    },
+    {
+      "name": "voice endpoint rejects cross-origin and unsupported recordings before provider access",
+      "status": "passed"
+    },
+    {
+      "name": "live english speech is transcribed with automatic language detection",
+      "status": "passed"
+    },
+    {
+      "name": "live hinglish speech is transcribed with automatic language detection",
+      "status": "passed"
+    }
+  ],
+  "audioProvenance": "Generated Windows speech fixtures; Chrome uses a fake microphone input file. Speech output dispatch is observed without audible playback. All application APIs and Gemini calls are live.",
+  "transcripts": [
+    {
+      "sample": "english",
+      "text": "Show me vegetarian food under 300 rupees in Bengaluru",
+      "language": "en-IN"
+    },
+    {
+      "sample": "hinglish",
+      "text": "Namaste. Mujhe tin sau rupaye ke andar dosa chahiye. Kya aap dikha sakte hai?",
+      "language": "hi-IN"
+    }
+  ],
+  "failure": {
+    "name": "Error",
+    "message": "expect(locator).not.toHaveValue(expected) failed\n\nLocator:  getByLabel('Message Genie')\nExpected: not \"\"\nReceived: \"\"\nTimeout:  45000ms\n\nCall log:\n  - Expect \"not toHaveValue\" getByLabel('Message Genie') with timeout 45000ms\n  - waiting for getByLabel('Message Genie')\n    92 × locator resolved to <textarea rows=\"1\" id=\"genie-message\" class=\"r3ZgIG_textarea\" placeholder=\"Ask Genie anything about your next meal…\"></textarea>\n       - unexpected value \"\"\n"
+  },
+  "cleanup": {
+    "status": "passed",
+    "users": 2,
+    "orders": 0,
+    "groups": 2,
+    "scope": "Only exact accounts captured from this run; orders removed before users."
+  }
+}

@@ -2,17 +2,17 @@
 
 Updated 26 December 2026. Live evaluation, migration, release push, deployment and production audits are complete. Owner confirmations are listed below.
 
-The shared-workspace and natural dish-selection fixes are deployed from application source `a54e757`, with release evidence in `153b02b`, both pushed as `neutrinos`. Production Gemini requests resumed after the daily reset. The follow-up passed **2/2 live production audits**, **8/8 additional agent safety checks**, and **2/2 real-model browser selection flows**, including mobile Hinglish. The earlier **26/26 hosted UI regressions** and **12-tool/11-scenario MCP audit** also passed. Fresh test data was cleaned up and no billing, credential, schema or application-code change was needed. The quota blocker is resolved for these checks; future free-tier availability remains account-dependent. See the current follow-up record below.
+The latest application source is `a9346ef`, pushed as `neutrinos` and deployed successfully. It adds automatic voice language detection/read-aloud, remembered light/dark appearance and host join notifications. GitHub CI, **32/32 hosted UI checks**, **2/2 live app/MCP audits**, **8/8 extra agent safety checks**, **2/2 deterministic guards** and the focused native-mic-to-reply flow passed. The MCP audit covered **12 tools and 11 adversarial scenarios**. Voice also produced one observed 503 and an earlier browser timeout; original failures and successful follow-ups are retained. Fresh test data was cleaned up. See [the current release record](./eval-results/voice-theme-release-2026-12-26/README.md); physical-device audio and owner confirmations remain unverified.
 
 ## Local verification
 
-Final source verification passed after the approved conversation-first UI revision:
+Final source verification passed for the voice, theme and group-notification release:
 
 | Check                               | Result                                                                      |
 | ----------------------------------- | --------------------------------------------------------------------------- |
 | `npm run ci`                        | Passed: formatting, lint, type checking, tests and production build         |
-| Vitest                              | 141 passed, 5 opt-in live tests skipped; 21 files passed, 2 files skipped   |
-| `npm run test:e2e` (Chrome)         | 26 passed (isolated browser suite); 2 production audits skipped             |
+| Vitest                              | 156 passed, 5 opt-in live tests skipped; 23 files passed, 2 files skipped   |
+| `npm run test:e2e` (Chrome)         | 32 passed (isolated browser suite); 2 production audits skipped             |
 | Deterministic MCP adversarial suite | 23/23 passed; live agent results are listed separately below                |
 | Existing-cart upgrade regression    | Passed: additive migration retains cart identity and supplies safe defaults |
 
@@ -46,6 +46,12 @@ Allergen exclusions remain in checkout until explicitly changed on the profile p
 - GitHub `main` triggers Vercel automatically, so migration was deliberately applied before the release push. No deployment should run against the old schema.
 
 ## Release verification
+
+### Voice, themes and group notifications (26 December 2026)
+
+Source [a9346ef](https://github.com/NeuTriNos0911/twiggy-genie/commit/a9346efa8d840c271f03e216d2c304ef8c899245) has author and committer `neutrinos`. [Vercel deployed it](https://vercel.com/twiggy6/twiggy-genie/Dv1UpacpoCsKPZM2u3NYCY1ao9wG) and [GitHub CI passed](https://github.com/NeuTriNos0911/twiggy-genie/actions/runs/51928869967).
+
+Hosted assets passed 32 browser checks with mocked APIs. Separate live checks passed both app/MCP audits, all eight extra agent safety checks and both deterministic guards. Saved themes, pending-request notifications and direct-join notifications passed against real services. English and Hinglish generated audio each transcribed successfully; a later Hinglish upload returned 503. After an earlier browser draft timeout, a standalone recording and the final native-mic-to-read-aloud flow passed. The final voice suggestion left cart and orders empty. Original failures, generated-audio provenance and scoped cleanup are recorded in [the release report](./eval-results/voice-theme-release-2026-12-26/README.md). No fresh 40-intent evaluation, billing, credential or migration change is included.
 
 ### Gemini quota-reset follow-up (26 December 2026)
 

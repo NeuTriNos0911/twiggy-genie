@@ -1,0 +1,30 @@
+{
+  "timestamp": "2026-12-26T09:44:10.021Z",
+  "baseUrl": "https://twiggy-genie-nine-chi.vercel.app",
+  "sourceSha": "a9346efa8d840c271f03e216d2c304ef8c899245",
+  "events": [
+    {
+      "event": "request",
+      "contentType": "audio/webm;codecs=opus"
+    },
+    {
+      "event": "response",
+      "status": 200,
+      "body": {
+        "text": "Show me vegetarian food under 300 rupees in Bengaluru. Show me vegetarian food under",
+        "language": "en-IN"
+      }
+    }
+  ],
+  "pageErrors": [],
+  "draft": "Show me vegetarian food under 300 rupees in Bengaluru. Show me vegetarian food under",
+  "voiceError": null,
+  "status": "passed",
+  "cleanup": {
+    "status": "passed",
+    "users": 1,
+    "orders": 0,
+    "groups": 0,
+    "scope": "Only exact accounts captured from this run; orders removed before users."
+  }
+}

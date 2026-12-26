@@ -1,0 +1,72 @@
+{
+  "timestamp": "2026-12-26T10:00:23.676Z",
+  "baseUrl": "https://twiggy-genie-nine-chi.vercel.app",
+  "sourceSha": "a9346efa8d840c271f03e216d2c304ef8c899245",
+  "status": "passed",
+  "checks": [
+    {
+      "name": "native microphone transcribes into editable draft and enables read-aloud",
+      "status": "passed"
+    },
+    {
+      "name": "new live Gemini reply is dispatched for speech automatically",
+      "status": "passed"
+    },
+    {
+      "name": "voice suggestion leaves cart empty and places no order",
+      "status": "passed"
+    }
+  ],
+  "voiceResponses": [
+    {
+      "status": 200,
+      "body": {
+        "text": "Show me vegetarian food under 300 rupees in Bengaluru. Show me vegetarian food under",
+        "language": "en-IN"
+      }
+    }
+  ],
+  "chatTelemetry": [
+    {
+      "httpStatus": 200,
+      "status": "completed",
+      "provider": "google",
+      "model": "gemini-3.5-flash-lite",
+      "usage": {
+        "inputTokens": 16728,
+        "outputTokens": 306,
+        "totalTokens": 17034
+      },
+      "tools": [
+        {
+          "name": "view_cart",
+          "success": true
+        },
+        {
+          "name": "list_orders",
+          "success": true
+        },
+        {
+          "name": "search_restaurants",
+          "success": true
+        }
+      ]
+    }
+  ],
+  "browserErrors": [],
+  "provenance": "Live production UI, services and Gemini; Chrome native capture fed a generated English WAV. Speech-synthesis dispatch is observed; physical speakers are unverified.",
+  "transcript": "Show me vegetarian food under 300 rupees in Bengaluru. Show me vegetarian food under",
+  "spokenReplies": [
+    {
+      "language": "en-IN",
+      "characters": 636
+    }
+  ],
+  "cleanup": {
+    "status": "passed",
+    "users": 1,
+    "orders": 0,
+    "groups": 0,
+    "scope": "Only exact accounts captured from this run; orders removed before users."
+  }
+}
