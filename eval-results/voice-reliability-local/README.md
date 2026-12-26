@@ -1,6 +1,6 @@
 # Voice recovery follow-up — local verification
 
-This uncommitted follow-up is based on deployed source `d07c8d9` (application `a9346ef`). It has not been pushed or deployed.
+This records local verification before source `9092e0d` was committed and deployed. It was based on `d07c8d9` (previous application `a9346ef`). Subsequent deployment checks are in [the production recovery report](../voice-recovery-release-2026-12-26/README.md).
 
 The previous browser abandoned its recording after one failed transcription. Its 30-second request deadline also left only five seconds beyond the server's 25-second model deadline for upload, authentication, cold start and delivery. Provider failures, malformed output and timeouts all returned a generic 503. The exact cause of the original production 503 and browser wait remains unverified; the historical reports are unchanged.
 

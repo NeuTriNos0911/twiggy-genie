@@ -1,0 +1,37 @@
+{
+  "timestamp": "2026-12-26T10:29:43.021Z",
+  "baseUrl": "https://twiggy-genie-nine-chi.vercel.app",
+  "sourceSha": "9092e0dc5bfdb873635a77024f1217a1c7b2a846",
+  "status": "passed",
+  "checks": [
+    {
+      "name": "homepage and theme initializer",
+      "status": 200
+    },
+    {
+      "name": "health",
+      "status": 200,
+      "body": {
+        "status": "ok",
+        "service": "twiggy-genie",
+        "version": "0.1.0",
+        "phase": "phase-6-frontend-live",
+        "timestamp": "2026-12-26T10:29:42.734Z",
+        "checks": {
+          "env": "ok",
+          "database": "configured",
+          "auth": "configured",
+          "llm": {
+            "provider": "google",
+            "configured": true
+          }
+        }
+      }
+    },
+    {
+      "name": "voice endpoint requires authentication",
+      "status": 401,
+      "noStore": true
+    }
+  ]
+}

@@ -1,0 +1,48 @@
+{
+  "timestamp": "2026-12-26T10:33:52.346Z",
+  "baseUrl": "https://twiggy-genie-nine-chi.vercel.app",
+  "sourceSha": "9092e0dc5bfdb873635a77024f1217a1c7b2a846",
+  "releaseChecksCompleted": true,
+  "deployment": {
+    "state": "success",
+    "url": "https://vercel.com/twiggy6/twiggy-genie/6Myx3XxF9op3mN8vZRpLvCjg9Y4q"
+  },
+  "githubCi": {
+    "state": "success",
+    "url": "https://github.com/NeuTriNos0911/twiggy-genie/actions/runs/51934679017"
+  },
+  "local": {
+    "ci": "passed",
+    "unitPassed": 177,
+    "optInUnitSkipped": 5,
+    "browserPassed": 38,
+    "optInAuditsSkipped": 2
+  },
+  "production": {
+    "hostedUiPassed": 38,
+    "hostedUiApiMode": "mocked",
+    "liveAuditsPassed": 2,
+    "mcpTools": 12,
+    "mcpAdversarialScenarios": 11,
+    "agentSafetyPassed": 8,
+    "deterministicGuardsPassed": 2,
+    "englishRecovery": "passed",
+    "hinglishRecovery": "passed",
+    "injectedFailure": "HTTP 503 on first voice upload only",
+    "recoveryBoundary": "Identical recording retried through authenticated production endpoint and real Gemini",
+    "readAloud": "English reply dispatch observed after Send; audible playback suppressed",
+    "publicSmoke": "passed"
+  },
+  "cleanup": "All scoped fresh-account cleanups passed; owner and pre-existing data excluded",
+  "historicalVoiceFailures": "Preserved in previous release reports; original cause unverified",
+  "observedHarnessIssue": "One local browser invocation started before its production build finished; subsequent final suite passed 38/38",
+  "unverified": [
+    "Physical microphone and audible speaker playback",
+    "Safari and full screen-reader audit",
+    "Non-owner Google evaluator login",
+    "Old credential revocation and local environment synchronization",
+    "Assignment unlock date relative to repository creation"
+  ],
+  "full40IntentEvaluationRepeated": false,
+  "configurationChanges": "No credential, billing, dependency, schema or migration change"
+}

@@ -1,0 +1,101 @@
+{
+  "timestamp": "2026-12-26T10:31:18.530Z",
+  "baseUrl": "https://twiggy-genie-nine-chi.vercel.app",
+  "sourceSha": "9092e0dc5bfdb873635a77024f1217a1c7b2a846",
+  "status": "passed",
+  "provenance": "Production assets, authenticated production endpoint, and real Gemini. Chrome native MediaRecorder receives generated WAV fixtures. Each first upload is deliberately answered with a synthetic 503; the identical retry goes to the production endpoint. Speech dispatch is observed with audible playback suppressed; physical devices remain unverified.",
+  "samples": [
+    {
+      "sample": "english",
+      "status": "passed",
+      "responses": [
+        {
+          "status": 503,
+          "errorCode": "TEST_OUTAGE",
+          "synthetic": true
+        },
+        {
+          "status": 200,
+          "language": "en",
+          "characters": 78,
+          "synthetic": false
+        }
+      ],
+      "checks": [
+        "automatic recovery uses identical bytes, preserves draft and appends once",
+        "native capture enables read-aloud and detects language",
+        "no automatic chat send",
+        "real Gemini reply is automatically dispatched for speech after Send",
+        "suggestion leaves cart empty and creates no order"
+      ],
+      "uploads": 2,
+      "identicalRecording": true,
+      "recordingBytes": 49374,
+      "chat": {
+        "httpStatus": 200,
+        "status": "completed",
+        "provider": "google",
+        "model": "gemini-3.5-flash-lite",
+        "usage": {
+          "inputTokens": 16736,
+          "outputTokens": 355,
+          "totalTokens": 17091
+        },
+        "tools": [
+          {
+            "name": "view_cart",
+            "success": true
+          },
+          {
+            "name": "list_orders",
+            "success": true
+          },
+          {
+            "name": "search_restaurants",
+            "success": true
+          }
+        ]
+      },
+      "spokenReplies": [
+        {
+          "language": "en",
+          "characters": 699
+        }
+      ]
+    },
+    {
+      "sample": "hinglish",
+      "status": "passed",
+      "responses": [
+        {
+          "status": 503,
+          "errorCode": "TEST_OUTAGE",
+          "synthetic": true
+        },
+        {
+          "status": 200,
+          "language": "hi-IN",
+          "characters": 61,
+          "synthetic": false
+        }
+      ],
+      "checks": [
+        "automatic recovery uses identical bytes, preserves draft and appends once",
+        "native capture enables read-aloud and detects language",
+        "no automatic chat send",
+        "suggestion leaves cart empty and creates no order"
+      ],
+      "uploads": 2,
+      "identicalRecording": true,
+      "recordingBytes": 47040
+    }
+  ],
+  "browserErrors": [],
+  "cleanup": {
+    "status": "passed",
+    "users": 2,
+    "orders": 0,
+    "groups": 0,
+    "scope": "Only exact accounts captured from this run; orders removed before users."
+  }
+}

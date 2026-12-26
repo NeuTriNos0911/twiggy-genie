@@ -2,17 +2,17 @@
 
 Updated 26 December 2026. Live evaluation, migration, release push, deployment and production audits are complete. Owner confirmations are listed below.
 
-The latest application source is `a9346ef`, pushed as `neutrinos` and deployed successfully. It adds automatic voice language detection/read-aloud, remembered light/dark appearance and host join notifications. GitHub CI, **32/32 hosted UI checks**, **2/2 live app/MCP audits**, **8/8 extra agent safety checks**, **2/2 deterministic guards** and the focused native-mic-to-reply flow passed. The MCP audit covered **12 tools and 11 adversarial scenarios**. Voice also produced one observed 503 and an earlier browser timeout; original failures and successful follow-ups are retained. Fresh test data was cleaned up. See [the current release record](./eval-results/voice-theme-release-2026-12-26/README.md); physical-device audio and owner confirmations remain unverified.
+The latest application source is `9092e0d`, pushed as `neutrinos` and deployed successfully. It adds bounded voice recovery, retained recordings for manual retry, cancellable permission/transcription waits and classified provider failures. GitHub CI, **38/38 hosted UI checks**, **2/2 live app/MCP audits**, **8/8 extra agent safety checks** and **2/2 deterministic guards** passed. The MCP audit covered **12 tools and 11 adversarial scenarios**. English and Hinglish each recovered from an injected 503 through the authenticated production endpoint; the English reply was dispatched for speech after Send. Historical failures are retained, and fresh test data was cleaned up. See [the current release record](./eval-results/voice-recovery-release-2026-12-26/README.md); physical-device audio and owner confirmations remain unverified.
 
 ## Local verification
 
-Final source verification passed for the voice, theme and group-notification release:
+Final source verification passed for the voice recovery release:
 
 | Check                               | Result                                                                      |
 | ----------------------------------- | --------------------------------------------------------------------------- |
 | `npm run ci`                        | Passed: formatting, lint, type checking, tests and production build         |
-| Vitest                              | 156 passed, 5 opt-in live tests skipped; 23 files passed, 2 files skipped   |
-| `npm run test:e2e` (Chrome)         | 32 passed (isolated browser suite); 2 production audits skipped             |
+| Vitest                              | 177 passed, 5 opt-in live tests skipped; 24 files passed, 2 files skipped   |
+| `npm run test:e2e` (Chrome)         | 38 passed (isolated browser suite); 2 production audits skipped             |
 | Deterministic MCP adversarial suite | 23/23 passed; live agent results are listed separately below                |
 | Existing-cart upgrade regression    | Passed: additive migration retains cart identity and supplies safe defaults |
 
