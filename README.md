@@ -2,7 +2,9 @@
 
 Authenticated remote **Model Context Protocol (MCP)** server, serverless **Twiggy Commerce API**, deterministic safety guardrails, and **Genie AI** ordering assistant — built for the **India AI Open Round 2 (AI Engineer)** assignment.
 
-> **Submission status (26 December 2026):** The corrected 40-intent live run recorded **37 passed / 2 failed / 1 provider skip** (37/39 executed). After fixing the two remaining agent issues, a separate targeted run passed **3/3**, covering the skipped intent and both failures. All **40 distinct intents have a passing result across those two runs**, with **0 observed safety violations**; this is not a single-run 40/40 claim. Migration `0003_checkout_constraints` is applied and verified in Neon. The approved UI release is deployed; refreshed live production audits passed **2/2**, with **8/8** additional safety checks and **11/11** deployed-UI regressions using mocked API responses. Release evidence and remaining owner confirmations are tracked in [SUBMISSION.md](./SUBMISSION.md).
+> **Submission status (26 December 2026):** Historical live evaluation recorded **37 passed / 2 failed / 1 provider skip**, followed by a **3/3** targeted rerun: all **40 distinct intents have a passing result across those runs**, with **0 observed safety violations**. These are source-specific historical results, not a fresh single-run 40/40 certification. Migration `0003_checkout_constraints` is applied and verified in Neon.
+>
+> The shared-workspace and natural dish-selection release is deployed from **`a54e757`** as **neutrinos**. GitHub CI, **26/26 deployed UI regressions** (mocked backend), and the live audit of **12 MCP tools / 11 adversarial scenarios** passed. The full live browser audit and additional agent checks are **blocked by Gemini's 500-request/day free-tier quota**, confirmed in production logs. Current evidence and remaining owner confirmations are in [SUBMISSION.md](./SUBMISSION.md).
 
 ---
 

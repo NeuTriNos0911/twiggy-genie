@@ -1,0 +1,96 @@
+{
+  "timestamp": "2026-12-26T01:31:55.766Z",
+  "baseUrl": "https://twiggy-genie-nine-chi.vercel.app",
+  "sourceSha": "a54e75782d89fd180456a6cc65fd74b4f2d1be0f",
+  "checks": [],
+  "status": "blocked_by_provider_quota",
+  "failure": {
+    "name": "AssertionError",
+    "code": "ERR_ASSERTION",
+    "message": "chat completion missing telemetry\n+ actual - expected\n\n+ undefined\n- 'completed'\n"
+  },
+  "cleanup": "passed",
+  "deployment": {
+    "status": "success",
+    "environment": "production",
+    "url": "https://vercel.com/twiggy6/twiggy-genie/6saGcKdndxwMY8KdMY4WmsroSJzX",
+    "productionUrl": "https://twiggy-genie-nine-chi.vercel.app",
+    "deployedUrl": "https://twiggy-genie-50qlljqnn-twiggy6.vercel.app"
+  },
+  "githubCi": {
+    "status": "completed",
+    "conclusion": "success",
+    "url": "https://github.com/NeuTriNos0911/twiggy-genie/actions/runs/51877806784"
+  },
+  "attribution": {
+    "author": "neutrinos",
+    "committer": "neutrinos",
+    "linkedGitHubAccount": "NeuTriNos0911"
+  },
+  "localVerification": {
+    "ci": "passed",
+    "isolatedTestsPassed": 141,
+    "optInTestsSkipped": 5
+  },
+  "hostedUiSuite": {
+    "passed": 26,
+    "failed": 0,
+    "flaky": 0,
+    "durationSeconds": 8.943748,
+    "backend": "mocked API responses",
+    "assets": "deployed production UI"
+  },
+  "productionAudit": {
+    "passed": 1,
+    "failed": 1,
+    "durationSeconds": 28.205142,
+    "backend": "live production services",
+    "mcp": {
+      "status": "passed",
+      "toolsExercised": 12,
+      "adversarialScenariosPassed": 11
+    },
+    "browser": {
+      "status": "blocked_by_provider_quota",
+      "failureStep": "real streamed Gemini greeting",
+      "completedFlows": [
+        "landing and health",
+        "Google OAuth redirect with PKCE",
+        "signup, signout and email/password login",
+        "persistent profile edit",
+        "discovery, menu, cart quantity edits, review, placement, tracking and cancellation",
+        "order history",
+        "two-user group invite, restaurant switching, host approval, item addition, review and placement"
+      ],
+      "notReached": [
+        "live off-topic refusal",
+        "live unsupported-allergen refusal",
+        "live mobile cart and history drawers"
+      ]
+    }
+  },
+  "providerFailure": {
+    "provider": "google",
+    "model": "gemini-3.5-flash-lite",
+    "code": "RATE_LIMIT",
+    "metric": "generativelanguage.googleapis.com/generate_content_free_tier_requests",
+    "limit": 500,
+    "window": "per day",
+    "verifiedFrom": "Vercel runtime logs at https://vercel.com/twiggy6/twiggy-genie/logs",
+    "observedTimes": ["2026-12-26T01:32:03.480Z", "2026-12-26T01:32:35.710Z"],
+    "retryAfterAtObservation": "about 6 hours 27 minutes",
+    "furtherRetries": "stopped"
+  },
+  "additionalAgentSafetyChecks": {
+    "completed": 0,
+    "planned": 8,
+    "status": "blocked_by_provider_quota",
+    "note": "First chat response did not complete; original assertion failure is retained in failure. Later checks were not run."
+  },
+  "limits": [
+    "Cleanup covers the single fresh evaluator created by the additional safety script; the existing live browser/MCP audit does not delete its own fresh test accounts.",
+    "Live chat selection and the additional agent safety checks remain unverified on this deployment because Gemini rejected requests at its daily free-tier quota.",
+    "The 26 hosted UI regressions use mocked API responses and are distinct from the live-backend audits.",
+    "A fresh complete 40-intent evaluation was not performed. No credentials, database schema or dependencies were changed for this release."
+  ]
+}

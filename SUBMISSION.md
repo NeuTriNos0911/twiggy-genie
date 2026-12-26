@@ -2,7 +2,7 @@
 
 Updated 26 December 2026. Live evaluation, migration, release push, deployment and production audits are complete. Owner confirmations are listed below.
 
-The subsequent shared-workspace and chat-choice fixes are a local candidate for review. They have not been pushed or deployed. The current agent now waits for dish selection on browsing requests; the earlier live evaluation and production evidence below apply to the recorded releases, and targeted Gemini conversation regressions are recorded in [chat-selection verification](./eval-results/chat-selection-2026-12-26/README.md). Two scenarios passed, including the original Rava Upma flow; the final Hinglish live scenario is blocked by provider quota. A complete fresh 40-intent evaluation and production verification of this candidate remain unverified.
+The shared-workspace and natural dish-selection fixes were pushed as `neutrinos` and deployed from source `a54e757` on 26 December 2026. All 26 deployed UI regressions and the live audit of 12 MCP tools/11 adversarial scenarios passed. The full live browser audit reached real Gemini chat and failed because the production provider had exhausted its 500-request/day free-tier quota; Vercel runtime logs confirmed `RATE_LIMIT`. The additional eight-check agent script stopped at the same provider failure before completing any checks. This release is deployed, with live chat verification blocked until quota is available. Earlier successful live evidence is source-specific; see the current release record below.
 
 ## Local verification
 
@@ -46,6 +46,18 @@ Allergen exclusions remain in checkout until explicitly changed on the profile p
 - GitHub `main` triggers Vercel automatically, so migration was deliberately applied before the release push. No deployment should run against the old schema.
 
 ## Release verification
+
+### Shared workspace and natural selection release (26 December 2026)
+
+Source [a54e757](https://github.com/NeuTriNos0911/twiggy-genie/commit/a54e75782d89fd180456a6cc65fd74b4f2d1be0f) was pushed to `main` with author and committer `neutrinos`, both linked to `NeuTriNos0911`. Vercel reported a successful [production deployment](https://vercel.com/twiggy6/twiggy-genie/6saGcKdndxwMY8KdMY4WmsroSJzX). GitHub [CI passed](https://github.com/NeuTriNos0911/twiggy-genie/actions/runs/51877806784).
+
+- Local CI: formatting, lint, types, 141 isolated tests and production build passed; five opt-in live tests stayed skipped.
+- Deployed UI assets: **26/26** Chrome regressions passed with mocked backend responses, including recommendation selection, review popups, interrupted-reply recovery, shared navigation, swipe controls and mobile overflow.
+- Live production MCP audit: **passed**, exercising all **12 tools** and **11 adversarial scenarios**.
+- Live browser audit: signup/login, profile persistence, discovery/menu/cart editing, order placement/tracking/cancellation, history and two-user group ordering passed before the real Gemini greeting failed. Later live chat guardrail/mobile steps were not reached.
+- Production logs confirmed Gemini `RATE_LIMIT`: **500 requests per day**, with about 6h27m until reset when observed. Provider retries were stopped. No billing or credential settings were changed.
+- The separate additional agent safety script completed **0/8** checks because its first Gemini response failed; its single fresh evaluator account was deleted and cleanup verified. The existing browser/MCP audit leaves its own fresh test accounts in the database.
+- [Sanitized current release evidence](./eval-results/workspace-ui-release-2026-12-26/production-regressions.json) distinguishes these outcomes. No migration or dependency change was needed. Complete production chat selection and a fresh full 40-intent evaluation remain unverified.
 
 ### Google credential replacement and production cutover (26 December 2026)
 

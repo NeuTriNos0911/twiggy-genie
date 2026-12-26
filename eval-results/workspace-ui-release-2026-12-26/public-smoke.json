@@ -1,0 +1,45 @@
+{
+  "sourceSha": "a54e75782d89fd180456a6cc65fd74b4f2d1be0f",
+  "baseUrl": "https://twiggy-genie-nine-chi.vercel.app",
+  "timestamp": "2026-12-26T01:36:59.778Z",
+  "status": "passed",
+  "checks": [
+    {
+      "name": "health",
+      "status": "passed"
+    },
+    {
+      "name": "restaurant photo 1",
+      "status": "passed"
+    },
+    {
+      "name": "restaurant photo 2",
+      "status": "passed"
+    },
+    {
+      "name": "restaurant photo 3",
+      "status": "passed"
+    },
+    {
+      "name": "restaurant photo 4",
+      "status": "passed"
+    },
+    {
+      "name": "restaurant photo 5",
+      "status": "passed"
+    },
+    {
+      "name": "restaurant photo 6",
+      "status": "passed"
+    },
+    {
+      "name": "restaurant photo 7",
+      "status": "passed"
+    },
+    {
+      "name": "Google OAuth redirect and PKCE",
+      "status": "passed",
+      "note": "No Google account login performed"
+    }
+  ]
+}
