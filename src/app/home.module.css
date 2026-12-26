@@ -1,0 +1,707 @@
+.page {
+  --home-bg: #ffffff;
+  --home-ink: #22251f;
+  --home-muted: #64675e;
+  --home-line: #d4d7cd;
+  --home-soft: #fff1e7;
+  --home-field: #ffffff;
+  background: var(--home-bg);
+  color: var(--home-ink);
+}
+:global([data-theme="dark"]) .page {
+  --home-bg: #171715;
+  --home-ink: #f4f3ec;
+  --home-muted: #bdbfb3;
+  --home-line: #66695e;
+  --home-soft: #30261e;
+  --home-field: #24251f;
+}
+.page > header {
+  background: var(--home-bg);
+  border-color: var(--home-line);
+}
+.page > header a {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  font-size: 14px;
+}
+.container {
+  width: min(100% - 64px, 1240px);
+  margin-inline: auto;
+}
+.skipLink {
+  position: fixed;
+  top: 8px;
+  left: 8px;
+  z-index: 50;
+  transform: translateY(-160%);
+  border-radius: 8px;
+  padding: 12px 18px;
+  background: var(--home-ink);
+  color: var(--home-bg);
+}
+.skipLink:focus {
+  transform: translateY(0);
+}
+.hero {
+  display: grid;
+  grid-template-columns: 1.08fr 1fr;
+  align-items: center;
+  gap: 48px;
+  padding-block: 58px 64px;
+}
+.heroCopy {
+  min-width: 0;
+}
+.hero h1 {
+  margin-bottom: 24px;
+  font-size: clamp(48px, 5.5vw, 80px);
+  line-height: 1.04;
+  font-weight: 800;
+  letter-spacing: -0.045em;
+}
+.intro {
+  max-width: 470px;
+  color: var(--home-muted);
+  font-size: 17px;
+  line-height: 1.8;
+}
+.search {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 12px;
+  margin-top: 30px;
+  border: 1px solid var(--control-border);
+  border-radius: 18px;
+  padding: 12px;
+  background: var(--home-field);
+}
+.location {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border-bottom: 1px solid var(--home-line);
+  padding: 0 4px 11px;
+}
+.location > svg {
+  width: 22px;
+  height: 22px;
+  color: var(--accent);
+}
+.location > div {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 12px;
+}
+.location label {
+  color: var(--home-muted);
+  font-size: 13px;
+}
+.location select {
+  min-height: 44px;
+  min-width: 0;
+  flex: 1;
+  border-radius: 4px;
+  background: var(--home-field);
+  color: var(--home-ink);
+  font-size: 16px;
+  font-weight: 650;
+}
+.query {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 9px;
+  padding-left: 5px;
+}
+.query svg {
+  width: 19px;
+  height: 19px;
+  flex-shrink: 0;
+  color: var(--home-muted);
+}
+.query input {
+  width: 100%;
+  min-width: 0;
+  min-height: 46px;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--home-ink);
+  font-size: 16px;
+}
+.query input::placeholder {
+  color: var(--home-muted);
+  opacity: 1;
+}
+.findButton,
+.primaryLink {
+  display: inline-flex;
+  min-height: 46px;
+  align-items: center;
+  justify-content: center;
+  gap: 20px;
+  border-radius: 10px;
+  padding: 12px 20px;
+  background: var(--action);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 700;
+  transition: background-color 150ms;
+}
+.findButton:hover,
+.primaryLink:hover {
+  background: var(--action-hover);
+}
+.genieEntry {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin-top: 16px;
+  font-size: 14px;
+}
+.genieEntry > span {
+  color: var(--home-muted);
+}
+.genieEntry a,
+.textLink {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+  font-weight: 700;
+}
+.genieEntry a {
+  color: var(--accent);
+}
+.genieEntry svg,
+.textLink svg,
+.primaryLink svg,
+.groupButton svg {
+  width: 19px;
+  height: 19px;
+}
+.genieEntry a:hover,
+.textLink:hover {
+  text-decoration: underline;
+  text-underline-offset: 5px;
+}
+.heroFacts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 22px;
+  margin-top: 24px;
+  font-size: 13px;
+  color: var(--home-muted);
+}
+.heroFacts strong {
+  color: var(--home-ink);
+  font-weight: 750;
+}
+.heroFood {
+  position: relative;
+  display: block;
+  width: 100%;
+  text-align: left;
+  min-width: 0;
+  aspect-ratio: 1.06;
+  overflow: hidden;
+  border-radius: 28px;
+  background: #573c24;
+}
+.foodImage {
+  object-fit: cover;
+  transition: transform 280ms;
+}
+.heroFood:hover .foodImage,
+.cuisine:hover .foodImage {
+  transform: scale(1.035);
+}
+.photoCaption {
+  position: absolute;
+  inset: auto 0 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 64px 26px 26px;
+  background: linear-gradient(transparent, rgb(0 0 0 / 80%));
+  color: #fff;
+}
+.photoCaption strong {
+  font-size: clamp(24px, 2.4vw, 34px);
+  font-weight: 750;
+  letter-spacing: -0.04em;
+  line-height: 1.2;
+}
+.photoArrow {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  place-items: center;
+  border: 1px solid #fff;
+  border-radius: 50%;
+}
+.photoArrow svg {
+  width: 23px;
+  height: 23px;
+}
+.sectionHeading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 25px;
+}
+.sectionHeading h2,
+.cities h2 {
+  font-size: 29px;
+  font-weight: 750;
+  letter-spacing: -0.04em;
+  line-height: 1.3;
+}
+.textLink {
+  flex-shrink: 0;
+}
+.cuisines {
+  padding-bottom: 64px;
+}
+.cuisineGrid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 24px;
+}
+.cuisine {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  min-width: 0;
+  text-align: left;
+}
+.cuisineImage {
+  display: block;
+  position: relative;
+  aspect-ratio: 1.35;
+  overflow: hidden;
+  border-radius: 16px;
+  background: var(--home-soft);
+}
+.cuisineName {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 16px;
+}
+.cuisineName strong {
+  font-size: 18px;
+  font-weight: 750;
+  letter-spacing: -0.025em;
+}
+.cuisineName svg {
+  width: 19px;
+  height: 19px;
+  flex-shrink: 0;
+}
+.cuisineDescription {
+  display: block;
+  margin-top: 5px;
+  color: var(--home-muted);
+  font-size: 14px;
+  line-height: 1.65;
+}
+.genieSection {
+  display: grid;
+  grid-template-columns: 1.1fr 1fr;
+  align-items: center;
+  gap: 80px;
+  border-radius: 24px;
+  padding: 42px 48px;
+  background: var(--home-soft);
+}
+.spark {
+  width: 32px;
+  height: 32px;
+  margin-bottom: 18px;
+  color: var(--accent);
+}
+.genieCopy h2,
+.groupCopy h2 {
+  font-size: clamp(30px, 3vw, 42px);
+  line-height: 1.2;
+  font-weight: 750;
+  letter-spacing: -0.045em;
+}
+.genieCopy > p {
+  max-width: 390px;
+  margin-block: 16px 24px;
+  color: var(--home-muted);
+  font-size: 15px;
+  line-height: 1.8;
+}
+.promptList > p {
+  margin-bottom: 16px;
+  color: var(--home-muted);
+  font-size: 14px;
+}
+.promptList a {
+  display: flex;
+  min-height: 60px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  border-bottom: 1px solid var(--home-line);
+  padding-block: 15px;
+  font-size: 16px;
+  font-weight: 600;
+}
+.promptList a:hover {
+  color: var(--accent);
+}
+.promptList svg {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+}
+.groupSection {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  overflow: hidden;
+  margin-top: 40px;
+  border-radius: 24px;
+  background: #173e2e;
+  color: #fff;
+}
+.groupImage {
+  position: relative;
+  min-height: 340px;
+  background: #363b20;
+}
+.groupCopy {
+  align-self: center;
+  padding: 40px 44px;
+}
+.groupCopy > p {
+  max-width: 360px;
+  margin-block: 18px 28px;
+  color: #dbe8df;
+  font-size: 15px;
+  line-height: 1.8;
+}
+.groupButton {
+  display: inline-flex;
+  min-height: 46px;
+  align-items: center;
+  justify-content: center;
+  gap: 22px;
+  border-radius: 10px;
+  padding: 12px 20px;
+  background: #fff;
+  color: #173e2e;
+  font-size: 14px;
+  font-weight: 750;
+}
+.groupButton:hover {
+  background: #e8f0e5;
+}
+.groupButton:focus-visible {
+  outline-color: #fff;
+}
+.cities {
+  padding-block: 64px;
+}
+.cityLinks {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0 32px;
+  margin-top: 20px;
+}
+.cityLinks a {
+  display: flex;
+  min-height: 60px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-bottom: 1px solid var(--home-line);
+  font-size: 15px;
+  font-weight: 600;
+}
+.cityLinks a:hover {
+  color: var(--accent);
+}
+.cityLinks svg {
+  width: 18px;
+  height: 18px;
+}
+.footer {
+  border-top: 1px solid var(--home-line);
+  padding-block: 32px;
+}
+.footerTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+}
+.footerTop > p {
+  font-size: 20px;
+  font-weight: 750;
+  letter-spacing: -0.035em;
+}
+.footerTop nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 25px;
+}
+.footerTop nav a {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  font-size: 14px;
+  color: var(--home-muted);
+}
+.footer a:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.footerDetails {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 28px;
+  margin-top: 18px;
+}
+.footerDetails details {
+  min-width: 0;
+  max-width: 100%;
+  font-size: 14px;
+}
+.footerDetails summary {
+  min-height: 44px;
+  align-content: center;
+  color: var(--home-muted);
+}
+.developerDetails,
+.credits {
+  max-width: 750px;
+  padding-block: 10px;
+  font-size: 14px;
+  line-height: 1.8;
+  overflow-wrap: anywhere;
+}
+.developerDetails > a,
+.credits a {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.toolList {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  margin-top: 12px;
+}
+.toolList code {
+  font-size: 13px;
+}
+.footerNote {
+  max-width: 800px;
+  margin-top: 15px;
+  color: var(--home-muted);
+  font-size: 13px;
+  line-height: 1.8;
+}
+@media (min-width: 1500px) {
+  .hero {
+    padding-block: 68px 76px;
+  }
+}
+@media (max-width: 1100px) {
+  .hero {
+    gap: 32px;
+  }
+  .hero h1 {
+    font-size: 60px;
+  }
+  .heroFood {
+    aspect-ratio: 0.88;
+  }
+  .cuisineGrid {
+    gap: 18px;
+  }
+  .genieSection {
+    gap: 40px;
+    padding: 36px;
+  }
+}
+@media (max-width: 760px) {
+  .container {
+    width: calc(100% - 40px);
+  }
+  .hero {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 32px;
+    padding-block: 32px 40px;
+  }
+  .hero h1 {
+    font-size: clamp(46px, 10vw, 64px);
+    margin-bottom: 18px;
+  }
+  .intro {
+    font-size: 16px;
+    line-height: 1.75;
+  }
+  .search {
+    margin-top: 24px;
+  }
+  .heroFacts {
+    margin-top: 16px;
+    gap: 8px 18px;
+  }
+  .heroFood {
+    aspect-ratio: 1.35;
+    border-radius: 20px;
+  }
+  .photoCaption {
+    padding: 45px 20px 20px;
+  }
+  .sectionHeading h2,
+  .cities h2 {
+    font-size: 25px;
+  }
+  .sectionHeading {
+    align-items: flex-start;
+    gap: 12px;
+    margin-bottom: 18px;
+  }
+  .textLink {
+    gap: 5px;
+  }
+  .textLink svg {
+    width: 16px;
+  }
+  .cuisines {
+    padding-bottom: 40px;
+  }
+  .cuisineGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 24px 16px;
+  }
+  .cuisineName {
+    margin-top: 12px;
+    gap: 3px;
+  }
+  .cuisineName strong {
+    font-size: 16px;
+  }
+  .cuisineName svg {
+    width: 16px;
+  }
+  .cuisineDescription {
+    font-size: 13px;
+  }
+  .genieSection {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 28px;
+    border-radius: 20px;
+    padding: 28px 24px;
+  }
+  .genieCopy h2,
+  .groupCopy h2 {
+    font-size: 32px;
+  }
+  .spark {
+    width: 27px;
+    height: 27px;
+    margin-bottom: 15px;
+  }
+  .genieCopy > p {
+    font-size: 14px;
+  }
+  .promptList > p {
+    margin-bottom: 8px;
+  }
+  .promptList a {
+    min-height: 56px;
+    font-size: 14px;
+  }
+  .groupSection {
+    grid-template-columns: minmax(0, 1fr);
+    margin-top: 28px;
+    border-radius: 20px;
+  }
+  .groupImage {
+    min-height: 200px;
+  }
+  .groupCopy {
+    padding: 30px 24px;
+  }
+  .groupCopy > p {
+    font-size: 14px;
+  }
+  .cities {
+    padding-block: 40px;
+  }
+  .cityLinks {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0 22px;
+  }
+  .cityLinks a {
+    font-size: 14px;
+  }
+  .footerTop {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .footerTop nav {
+    gap: 6px 22px;
+  }
+  .footerDetails {
+    flex-direction: column;
+    gap: 4px;
+  }
+}
+@media (max-width: 370px) {
+  .container {
+    width: calc(100% - 32px);
+  }
+  .hero h1 {
+    font-size: 44px;
+  }
+  .findButton {
+    padding-inline: 12px;
+  }
+  .query {
+    gap: 5px;
+    padding-left: 0;
+  }
+  .query svg {
+    width: 16px;
+  }
+  .sectionHeading {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .cuisineGrid {
+    gap: 22px 12px;
+  }
+  .cuisineName strong {
+    font-size: 15px;
+  }
+  .genieSection {
+    padding-inline: 20px;
+  }
+  .genieCopy h2,
+  .groupCopy h2 {
+    font-size: 29px;
+  }
+  .groupCopy {
+    padding-inline: 20px;
+  }
+}

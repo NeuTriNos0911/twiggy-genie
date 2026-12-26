@@ -1,6 +1,6 @@
 # Twiggy Genie UI direction
 
-Status: voice detection, remembered light/dark appearance and group member notifications were deployed from `a9346ef` on 26 December 2026. All 32 hosted UI regressions, both live app/MCP audits and eight extra agent safety checks passed. The native-mic-to-read-aloud flow passed after earlier voice failures; the original timeout and HTTP 503 remain disclosed in [the release record](./eval-results/voice-theme-release-2026-12-26/README.md). Current submission evidence is in [SUBMISSION.md](./SUBMISSION.md).
+Status: a food-focused landing-page refresh is local and pending owner review. Production still runs application source `9092e0d`, with voice recovery, themes and group notifications. Its verification is in [the release record](./eval-results/voice-recovery-release-2026-12-26/README.md). Current submission evidence is in [SUBMISSION.md](./SUBMISSION.md).
 
 ## Product and journey
 
@@ -31,6 +31,14 @@ Keep Fraunces for page headings and Plus Jakarta Sans for body text and controls
 These ratios are calculations for solid colours, not a complete accessibility audit. Verify actual rendered hover, focus, disabled and error states during implementation.
 
 Use 15px chat replies with 28px line height, 16px input text, 14px navigation and controls, and 13px short metadata. Use larger headings only for the empty-state greeting and commerce hierarchy. Use the existing spacing scale with clear 8/16/24px relationships. Send and sidebar toggles have 44px targets; the cart and voice triggers are at least 40px. Quantity controls retain their existing touch sizing.
+
+## Public landing page
+
+Lead with food discovery: a bold Plus Jakarta Sans headline, a city and dish search, and a large biryani photograph. Keep the existing brand mark and orange action colour. Use white (`#FFFFFF`) with dark green-black text (`#22251F`) in light mode, and the existing near-black canvas (`#171715`) with pale text (`#F4F3EC`) in dark mode. Use peach (`#FFF1E7`, dark `#30261E`) for the Genie section and forest green (`#173E2E`) for shared ordering. Avoid inverted global text/background tokens, which made the previous feature band lose contrast in dark mode. Use the existing strong control border for the search form.
+
+The search uses a native GET form to `/discover`, carrying a selected city and bounded query through existing sign-in continuation. Cuisine photo buttons submit that same form with their cuisine, preserving the chosen city and current search. Discovery initializes its query from that URL and keeps the existing eligibility checks. The public form chooses a browsing city, not a delivery address or automatic location. Six city links, Genie prompts and group entry points navigate to their corresponding real flows. Show no invented discounts, ratings, delivery promises, cart contents or customer testimonials. Technical endpoint details and photo attribution remain in footer disclosures.
+
+Use a four-column cuisine row on desktop and a two-column grid on phones. Stack the hero and group feature at 760px, retain visible focus and at least 44px action targets, and keep the theme control in the public header. Hero photography uses Next Image preloading and responsive image sizes; secondary images remain lazy-loaded. Source and licence details are in [image credits](./docs/image-credits.md). These choices apply to the public landing page. The conversation workspace keeps its existing typography and interactions.
 
 ## Chat workspace
 

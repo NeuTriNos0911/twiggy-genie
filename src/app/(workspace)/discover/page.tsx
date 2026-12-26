@@ -55,6 +55,8 @@ export default function DiscoverPage() {
       const urlParams = new URLSearchParams(window.location.search);
       const initialCity = urlParams.get("city");
       const initialCuisine = urlParams.get("cuisine");
+      const initialQuery = urlParams.get("query");
+      if (initialQuery) setQuery(initialQuery.slice(0, 120));
       if (initialCity && (CITIES as readonly string[]).includes(initialCity)) {
         setCity(initialCity);
       }

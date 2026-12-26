@@ -1644,7 +1644,7 @@ test.describe("Phase 6 Twiggy Genie Full-Stack Web UI E2E", () => {
     await expect(
       page.getByRole("heading", {
         level: 1,
-        name: "Tell Genie what you're craving.",
+        name: "Good food. Great mood.",
       }),
     ).toBeVisible();
     await expect(page.getByRole("link", { name: "Browse menus" })).toBeVisible();
@@ -1660,6 +1660,55 @@ test.describe("Phase 6 Twiggy Genie Full-Stack Web UI E2E", () => {
     await page.waitForURL(
       (url) => url.pathname === "/login" && url.searchParams.get("next") === requestedPath,
     );
+  });
+
+  test("landing food search preserves the dish and city through sign-in", async ({ page }) => {
+    await installStatefulBackendMock(page);
+    let signedIn = false;
+    await page.route(/\/api\/(?:profile|cart|orders)(?:\?|$)/, async (route) => {
+      if (signedIn) return route.fallback();
+      await route.fulfill({ status: 401, json: { error: { message: "Sign in" } } });
+    });
+    await page.route("**/api/auth/login", async (route) => {
+      signedIn = true;
+      await route.fallback();
+    });
+    const searches: URLSearchParams[] = [];
+    page.on("request", (request) => {
+      const url = new URL(request.url());
+      if (url.pathname === "/api/restaurants") searches.push(url.searchParams);
+    });
+    await page.goto("/");
+    await page.getByLabel("Your city", { exact: true }).selectOption("Mumbai");
+    await page.getByLabel("Search food or restaurants").fill("biryani");
+    await page.getByRole("button", { name: "Find food", exact: true }).click();
+    await page.waitForURL((url) => {
+      const next = new URL(url.searchParams.get("next") ?? "/", url.origin);
+      return (
+        url.pathname === "/login" &&
+        next.pathname === "/discover" &&
+        next.searchParams.get("city") === "Mumbai" &&
+        next.searchParams.get("query") === "biryani"
+      );
+    });
+    await page.getByLabel("Email").fill("asha@example.com");
+    await page.getByLabel("Password", { exact: true }).fill("StrongPassword123!");
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
+    await expect(page.getByLabel("Search dish or restaurant")).toHaveValue("biryani");
+    await expect(page.getByLabel("City filter")).toHaveValue("Mumbai");
+    await expect
+      .poll(() =>
+        searches.some(
+          (params) => params.get("city") === "Mumbai" && params.get("query") === "biryani",
+        ),
+      )
+      .toBe(true);
+    await expect(page.getByRole("button", { name: "Cart (0)", exact: true })).toBeVisible();
+    await page.goto("/");
+    await page.getByLabel("Your city", { exact: true }).selectOption("Hyderabad");
+    await page.getByRole("button", { name: "Explore biryani", exact: true }).click();
+    await expect(page.getByLabel("City filter")).toHaveValue("Hyderabad");
+    await expect(page.getByLabel("Cuisine filter")).toHaveValue("Biryani");
   });
 
   test("signup, login, and profile settings update end-to-end", async ({ page }) => {

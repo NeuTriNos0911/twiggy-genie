@@ -23,7 +23,7 @@ const jetbrainsMono = JetBrains_Mono({
 export const metadata: Metadata = {
   title: "Twiggy Genie — Meals That Fit Your Cravings",
   description:
-    "Order from 120 restaurants across 6 Indian cities with conversational AI and code-enforced diet, allergen, and budget guardrails.",
+    "Find food across six Indian cities. Explore menus, ask Genie for suggestions, and order with friends.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

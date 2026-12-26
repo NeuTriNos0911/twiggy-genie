@@ -1,4 +1,12 @@
-# Restaurant image credits
+# Image credits
+
+## Landing-page biryani
+
+`public/images/cuisine-biryani.jpg` is [Chicken Biryani](https://commons.wikimedia.org/wiki/File:Chicken_Biryani.jpg), by Shehal Joseph (Shehal), with a later version uploaded by Jbarta. The Wikimedia Commons image metadata identifies the [CC BY-SA 3.0 licence](https://creativecommons.org/licenses/by-sa/3.0/). Downloaded 26 December 2026 as the source's 1920px thumbnail. The local file is unchanged, and the responsive layout crops it with `object-fit: cover`. Attribution and licence links are also available in the landing page's Photo credits disclosure. The image illustrates a cuisine, not a verified catalogue dish or outlet.
+
+Existing dosa, paneer and dessert images retain their prior Wikimedia Commons attribution in the page's Photo credits disclosure.
+
+## Restaurant photographs
 
 These stock photographs illustrate the fictional catalogue's restaurant cards and group rooms. They are not photographs of the named catalogue outlets. Each image is assigned consistently by restaurant ID, independently of cuisine.
 
