@@ -700,11 +700,26 @@ export default function ChatWorkspace({ children }: { children: ReactNode }) {
                 {isBusy ? "Genie is replying" : ""}
               </span>
             </div>
-            <div className={styles.headerGroup}>
+            <div className={`${styles.headerGroup} ${styles.headerActions}`}>
               <ThemeToggle />
               {profile && (
-                <Link href="/profile" className={styles.location}>
-                  {profile.city}
+                <Link
+                  href="/profile"
+                  className={styles.location}
+                  title="Change delivery city"
+                  aria-label={`Delivery city: ${profile.city}`}
+                >
+                  <svg
+                    aria-hidden="true"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.6"
+                  >
+                    <path d="M20 10c0 6-8 11-8 11S4 16 4 10a8 8 0 0 1 16 0Z" />
+                    <circle cx="12" cy="10" r="2.5" />
+                  </svg>
+                  <span>{profile.city}</span>
                 </Link>
               )}
               <button

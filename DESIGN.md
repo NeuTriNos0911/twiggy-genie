@@ -43,6 +43,7 @@ Use a four-column cuisine row on desktop and a two-column grid on phones. Stack 
 ## Chat workspace
 
 - Use one conversation column, capped at 820px including its gutters. Assistant messages have no outer card; user messages use a quiet rounded bubble.
+- Give the workspace header a 76px desktop height, 20px gaps between its action controls and matching 44px theme/cart targets. The city uses a location icon and padded profile link. On phones, use a 72px header and 12px action gaps, retaining the existing desktop-only city label.
 - At 768px and wider, show a collapsible 256px sidebar containing New chat, discovery, groups, orders, recent chats and account actions. Keep history titles on a single line, without repeated state badges. At smaller widths, open that navigation in a left modal drawer.
 - Keep the cart closed by default on every viewport. The header always exposes Cart with its item count; the right modal drawer preserves the draft and transcript position. Recent orders are reached through Orders. Show one compact tracking strip only when an order is active.
 - Center one meal-time greeting in an empty conversation. Show up to two eligible usual dishes as quiet links, followed by three short starter chips directly above the composer. Once messages exist, move the composer to the bottom and remove the welcome content.
