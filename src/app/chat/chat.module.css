@@ -200,6 +200,29 @@
   flex-direction: column;
   overflow: hidden;
 }
+.body[hidden] {
+  display: none;
+}
+.panel {
+  min-height: 0;
+  min-width: 0;
+  flex: 1;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.backToChat {
+  display: inline-flex;
+  min-width: 44px;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9px;
+  color: var(--chat-muted);
+  font-size: 22px;
+}
+.backToChat:hover {
+  background: #edeae3;
+}
 .emptyBody {
   justify-content: center;
   overflow-y: auto;
@@ -210,6 +233,29 @@
   flex: 1;
   overflow-y: auto;
   overscroll-behavior: contain;
+}
+.jumpDock {
+  position: relative;
+  z-index: 1;
+  height: 0;
+  flex-shrink: 0;
+}
+.jumpButton {
+  position: absolute;
+  bottom: 12px;
+  left: 50%;
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  gap: 8px;
+  transform: translateX(-50%);
+  border: 1px solid #d8d3c9;
+  border-radius: 24px;
+  padding: 8px 16px;
+  background: white;
+  color: var(--chat-text);
+  font-size: 13px;
+  box-shadow: 0 2px 8px #29282410;
 }
 .messages {
   width: 100%;
@@ -371,7 +417,7 @@
   justify-content: center;
   gap: 8px;
   margin: 0 auto;
-  padding: 0 24px 10px;
+  padding: 12px 24px 4px;
 }
 .starter {
   min-height: 38px;
@@ -388,7 +434,7 @@
   width: 100%;
   max-width: 760px;
   flex-shrink: 0;
-  margin: 10px auto 0;
+  margin: 0 auto 6px;
   padding: 0 24px;
   text-align: center;
   font-size: 13px;

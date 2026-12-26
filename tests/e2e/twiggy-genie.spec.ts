@@ -3,6 +3,8 @@ import { expect, test, type Page } from "@playwright/test";
 interface StatefulMockOptions {
   initialCartQty?: number;
   failChatWith503?: boolean;
+  restaurantCount?: number;
+  interruptAfterAdd?: boolean;
 }
 
 async function installStatefulBackendMock(page: Page, options: StatefulMockOptions = {}) {
@@ -148,43 +150,46 @@ async function installStatefulBackendMock(page: Page, options: StatefulMockOptio
   });
 
   await page.route("**/api/restaurants*", async (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    const limit = Number(params.get("limit") ?? 10);
+    const offset = Number(params.get("offset") ?? 0);
+    const total = options.restaurantCount ?? 1;
     await route.fulfill({
       status: 200,
       contentType: "application/json",
       body: JSON.stringify({
-        pagination: { total: 1, limit: 10, offset: 0, hasMore: false },
-        results: [
-          {
-            id: "R001",
-            name: "Chaat Hub 1",
-            city: "Bengaluru",
-            cuisine: "South Indian",
-            merchantSummary: "Verified catalogue entry",
-            rating: 4.5,
-            priceBand: 2,
-            openHours: "08:00-22:00",
-            isOpen: true,
-            estimatedEtaMinutes: 25,
-            matchingDishCount: 1,
-            minMatchingPriceInr: 343,
-            matchingDishes: [
-              {
-                id: "D0001",
-                restaurantId: "R001",
-                name: "Masala Dosa",
-                vegType: "veg",
-                jainFriendly: false,
-                spiceLevel: 3,
-                allergens: [],
-                priceInr: 343,
-                etaMinutes: 25,
-                rating: 4.6,
-                safeForUser: true,
-                blockedReasons: [],
-              },
-            ],
-          },
-        ],
+        city: params.get("city") || profile.city,
+        pagination: { total, limit, offset, hasMore: offset + limit < total },
+        results: Array.from({ length: options.restaurantCount ?? 1 }, (_, index) => ({
+          id: `R${String(index + 1).padStart(3, "0")}`,
+          name: `Chaat Hub ${index + 1}`,
+          city: "Bengaluru",
+          cuisine: "South Indian",
+          merchantSummary: "Verified catalogue entry",
+          rating: 4.5,
+          priceBand: 2,
+          openHours: "08:00-22:00",
+          isOpen: true,
+          estimatedEtaMinutes: 25,
+          matchingDishCount: 1,
+          minMatchingPriceInr: 343,
+          matchingDishes: [
+            {
+              id: `D${String(index + 1).padStart(4, "0")}`,
+              restaurantId: `R${String(index + 1).padStart(3, "0")}`,
+              name: "Masala Dosa",
+              vegType: "veg",
+              jainFriendly: false,
+              spiceLevel: 3,
+              allergens: [],
+              priceInr: 343,
+              etaMinutes: 25,
+              rating: 4.6,
+              safeForUser: true,
+              blockedReasons: [],
+            },
+          ],
+        })).slice(offset, offset + limit),
       }),
     });
   });
@@ -454,12 +459,483 @@ async function installStatefulBackendMock(page: Page, options: StatefulMockOptio
       status: 200,
       contentType: "text/event-stream",
       headers: { "x-vercel-ai-ui-message-stream": "v1" },
-      body: sseBody,
+      body: options.interruptAfterAdd
+        ? [
+            { type: "start", messageId: "partial-add" },
+            {
+              type: "tool-input-available",
+              toolCallId: "add",
+              toolName: "add_to_cart",
+              input: { dish_id: "D0001", quantity: 1 },
+            },
+            {
+              type: "tool-output-available",
+              toolCallId: "add",
+              output: { total_quantity: cartQty, total_inr: total },
+            },
+            { type: "error", errorText: "Provider request limit reached" },
+          ]
+            .map((chunk) => `data: ${JSON.stringify(chunk)}\n\n`)
+            .join("") + "data: [DONE]\n\n"
+        : sseBody,
     });
   });
 }
 
 test.describe("Phase 6 Twiggy Genie Full-Stack Web UI E2E", () => {
+  test("an interrupted model reply after adding still opens review without duplicating the dish", async ({
+    page,
+  }) => {
+    await installStatefulBackendMock(page, { interruptAfterAdd: true });
+    let addedAgain = false;
+    page.on("request", (request) => {
+      if (request.method() === "POST" && new URL(request.url()).pathname === "/api/cart")
+        addedAgain = true;
+    });
+    await page.goto("/chat");
+    await page.getByLabel("Message Genie").fill("I choose Masala Dosa");
+    await page.getByRole("button", { name: "Send", exact: true }).click();
+    const popup = page.getByRole("dialog", { name: "Review your order", exact: true });
+    await expect(popup).toBeVisible();
+    await expect(popup.getByText("1x Masala Dosa", { exact: true })).toBeVisible();
+    expect(addedAgain).toBe(false);
+    await popup.getByRole("button", { name: "Close", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Cart (1)", exact: true })).toBeVisible();
+  });
+  for (const width of [1440, 390, 320]) {
+    test(`selecting a recommendation opens the review popup at ${width}px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await installStatefulBackendMock(page);
+      await page.route("**/api/chat", async (route) => {
+        const chunks = [
+          { type: "start", messageId: "recommendations" },
+          {
+            type: "tool-input-available",
+            toolCallId: "search",
+            toolName: "search_restaurants",
+            input: {},
+          },
+          {
+            type: "tool-output-available",
+            toolCallId: "search",
+            output: {
+              city: "Bengaluru",
+              results: [
+                {
+                  restaurant_id: "R001",
+                  name: "Chaat Hub 1",
+                  city: "Bengaluru",
+                  cuisine: "South Indian",
+                  rating: 4.7,
+                  estimated_eta_minutes: 25,
+                  is_open: true,
+                  matching_dishes: [
+                    {
+                      dish_id: "D0001",
+                      name: "Masala Dosa",
+                      veg_type: "veg",
+                      jain_friendly: false,
+                      spice_level: 2,
+                      allergens: [],
+                      price_inr: 343,
+                      eta_minutes: 25,
+                      safe_for_user: true,
+                    },
+                  ],
+                },
+              ],
+            },
+          },
+          { type: "text-start", id: "answer" },
+          { type: "text-delta", id: "answer", delta: "Which dish would you like?" },
+          { type: "text-end", id: "answer" },
+          { type: "finish" },
+        ];
+        await route.fulfill({
+          contentType: "text/event-stream",
+          headers: { "x-vercel-ai-ui-message-stream": "v1" },
+          body:
+            chunks.map((chunk) => `data: ${JSON.stringify(chunk)}\n\n`).join("") +
+            "data: [DONE]\n\n",
+        });
+      });
+      let placements = 0;
+      page.on("request", (request) => {
+        if (request.method() === "POST" && new URL(request.url()).pathname === "/api/orders")
+          placements++;
+      });
+      await page.goto("/chat");
+      await page.getByLabel("Message Genie").fill("Suggest breakfast");
+      await page.getByRole("button", { name: "Send", exact: true }).click();
+      const add = page.getByRole("button", { name: "+ Add", exact: true });
+      await expect(add).toBeEnabled();
+      await expect(page.getByRole("button", { name: "Cart (0)", exact: true })).toBeVisible();
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+      await add.click();
+      const popup = page.getByRole("dialog", { name: "Review your order", exact: true });
+      await expect(popup).toBeVisible();
+      await expect(popup.getByText("1x Masala Dosa", { exact: true })).toBeVisible();
+      await expect(popup.getByRole("button", { name: /^Place order/ })).toBeInViewport();
+      expect(placements).toBe(0);
+      expect(await popup.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
+      if (width === 320) {
+        await page.setViewportSize({ width, height: 480 });
+        const place = popup.getByRole("button", { name: /^Place order/ });
+        await place.scrollIntoViewIfNeeded();
+        await expect(place).toBeInViewport();
+      }
+      await popup.getByRole("button", { name: "Back to cart", exact: true }).click();
+      await expect(
+        page.getByRole("dialog", { name: "Your cart", exact: true }).getByText("1x Masala Dosa"),
+      ).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(page.getByRole("button", { name: "Cart (1)", exact: true })).toBeVisible();
+    });
+  }
+
+  test("chat follows late reply growth, keeps review compact and respects scrollback", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await installStatefulBackendMock(page, { initialCartQty: 1 });
+    await page.goto("/chat");
+    await page.getByLabel("Message Genie").fill("Preview my meal");
+    await page.getByRole("button", { name: "Send", exact: true }).click();
+    const review = page.getByTestId("order-confirmation-card");
+    await expect(review).toBeVisible();
+    const transcript = page.getByRole("log", { name: "Conversation", exact: true });
+    const reply = page.getByTestId("assistant-message");
+    // A tool result can grow after React has committed the streamed reply.
+    await reply.evaluate((node) => {
+      const content = document.createElement("div");
+      content.style.height = "1400px";
+      content.textContent = "More meal details loaded";
+      node.prepend(content);
+    });
+    await expect
+      .poll(() =>
+        transcript.evaluate((node) => node.scrollHeight - node.scrollTop - node.clientHeight),
+      )
+      .toBeLessThan(5);
+    const bounds = (await review.boundingBox())!;
+    expect(bounds.width).toBeLessThanOrEqual(560);
+    expect(bounds.height).toBeLessThan(370);
+    await expect(review.getByRole("button", { name: /^Place order/ })).toBeInViewport();
+    const popup = page.getByRole("dialog", { name: "Review your order", exact: true });
+    await expect(popup).toBeVisible();
+    await popup.getByRole("button", { name: "Close", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Cart (1)", exact: true })).toBeVisible();
+
+    await transcript.hover();
+    await page.mouse.wheel(0, -700);
+    await expect
+      .poll(() =>
+        transcript.evaluate((node) => node.scrollHeight - node.scrollTop - node.clientHeight),
+      )
+      .toBeGreaterThan(250);
+    const scrollTop = await transcript.evaluate((node) => node.scrollTop);
+    await reply.evaluate((node) => {
+      const content = document.createElement("div");
+      content.style.height = "300px";
+      node.append(content);
+    });
+    await page.waitForTimeout(150);
+    expect(await transcript.evaluate((node) => node.scrollTop)).toBeCloseTo(scrollTop, 0);
+    const jump = page.getByRole("button", { name: "Jump to latest", exact: true });
+    await jump.click();
+    await expect
+      .poll(() =>
+        transcript.evaluate((node) => node.scrollHeight - node.scrollTop - node.clientHeight),
+      )
+      .toBeLessThan(5);
+  });
+
+  test("all city restaurants stay in one swipe row without page controls", async ({ page }) => {
+    await installStatefulBackendMock(page, { restaurantCount: 18 });
+    await page.goto("/discover");
+    const rail = page.getByRole("region", { name: "Restaurants", exact: true });
+    await expect(rail.getByRole("article")).toHaveCount(18);
+    await expect(page.getByText(/^\d+\/\d+$/)).toHaveCount(0);
+    const firstImages = await rail
+      .locator("img")
+      .evaluateAll((images) => images.slice(0, 3).map((image) => image.getAttribute("src")));
+    expect(new Set(firstImages).size).toBe(3);
+    await expect(page.getByRole("button", { name: "Previous", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Next", exact: true })).toHaveCount(0);
+    await rail.getByRole("article", { name: "Chaat Hub 18", exact: true }).scrollIntoViewIfNeeded();
+    await expect(rail.getByRole("article", { name: "Chaat Hub 18", exact: true })).toBeInViewport();
+  });
+
+  test("an unavailable cuisine shows a simple empty state without searching other cities", async ({
+    page,
+  }) => {
+    await installStatefulBackendMock(page);
+    const requestedCities: string[] = [];
+    await page.route("**/api/restaurants?**", async (route) => {
+      const params = new URL(route.request().url()).searchParams;
+      if (params.get("cuisine") !== "Biryani") return route.fallback();
+      const city = params.get("city") || "Bengaluru";
+      requestedCities.push(city);
+      const available = city === "Hyderabad";
+      if (city !== "Bengaluru") {
+        expect(params.get("maxPrice")).toBe("350");
+        expect(params.get("maxSpiceLevel")).toBe("4");
+        expect(params.get("openOnly")).toBe("true");
+      }
+      await route.fulfill({
+        json: {
+          city,
+          pagination: { total: available ? 1 : 0 },
+          results: available
+            ? [
+                {
+                  id: "R004",
+                  name: "Nizam Kitchen 4",
+                  city,
+                  cuisine: "Biryani",
+                  isOpen: true,
+                  rating: 4.5,
+                  estimatedEtaMinutes: 25,
+                  minMatchingPriceInr: 250,
+                  matchingDishes: [
+                    { id: "D0076", name: "Paneer Biryani", priceInr: 250, safeForUser: true },
+                  ],
+                },
+              ]
+            : [],
+        },
+      });
+    });
+    await page.goto("/discover");
+    await page.getByLabel("Maximum price INR").fill("350");
+    await page.getByLabel("Maximum spice level").selectOption("4");
+    await page.getByLabel("Cuisine filter").selectOption("Biryani");
+    await expect(page.getByText("No matches found.", { exact: true })).toBeVisible();
+    await expect(page.getByLabel("City filter")).toHaveValue("");
+    await expect(page.getByRole("button", { name: /^Browse / })).toHaveCount(0);
+    await expect(page.getByText("Matching menus in", { exact: true })).toHaveCount(0);
+    expect(requestedCities.every((city) => city === "Bengaluru")).toBe(true);
+    await page.getByLabel("City filter").selectOption("Hyderabad");
+    await expect(page.getByLabel("City filter")).toHaveValue("Hyderabad");
+    await expect(page.getByRole("article", { name: "Nizam Kitchen 4", exact: true })).toContainText(
+      "Paneer Biryani",
+    );
+    await expect(page.getByLabel("Maximum price INR")).toHaveValue("350");
+  });
+
+  test("workspace navigation preserves the conversation and draft across meal, group and order panels", async ({
+    page,
+  }) => {
+    await installStatefulBackendMock(page);
+    await page.route("**/api/groups", (route) => route.fulfill({ json: { groups: [] } }));
+    await page.goto("/chat");
+    await page.getByLabel("Message Genie").fill("Keep this draft while I browse");
+    await page.getByRole("button", { name: "Cart (0)", exact: true }).click();
+    await page.getByRole("link", { name: "browse menus", exact: true }).click();
+    await expect(page.getByRole("dialog", { name: "Your cart", exact: true })).toHaveCount(0);
+    await page.getByRole("link", { name: "Back to chat", exact: true }).click();
+    await expect(page.getByLabel("Message Genie")).toHaveValue("Keep this draft while I browse");
+    await page.getByLabel("Message Genie").fill("Preview my meal");
+    await page.getByRole("button", { name: "Send", exact: true }).click();
+    await expect(page.getByTestId("assistant-message")).toContainText("Prepared preview");
+    await page
+      .getByRole("dialog", { name: "Review your order", exact: true })
+      .getByRole("button", { name: "Close", exact: true })
+      .click();
+    await page.getByLabel("Message Genie").fill("Keep this draft while I browse");
+    const sidebar = page.getByRole("complementary", { name: "Conversation history" });
+    for (const [link, heading] of [
+      ["Discover meals", "Discover Restaurants & Menus"],
+      ["Group orders", "Group Orders"],
+      ["Orders", "Order History"],
+    ]) {
+      await sidebar.getByRole("link", { name: link, exact: true }).click();
+      await expect(page.getByRole("heading", { name: heading, exact: true })).toBeVisible();
+      await expect(sidebar).toBeVisible();
+      await expect(page.getByRole("navigation", { name: "Main navigation" })).toHaveCount(0);
+      await page.getByRole("link", { name: "Back to chat", exact: true }).click();
+      await expect(page.getByLabel("Message Genie")).toHaveValue("Keep this draft while I browse");
+      await expect(page.getByTestId("assistant-message")).toContainText("Prepared preview");
+    }
+  });
+
+  test("meal suggestions sit above the chat composer", async ({ page }) => {
+    await installStatefulBackendMock(page);
+    await page.goto("/chat");
+    const suggestions = page.getByRole("button", { name: "Under ₹300", exact: true });
+    await expect(suggestions).toBeVisible();
+    const chipBox = await suggestions.boundingBox();
+    const inputBox = await page.getByLabel("Message Genie").boundingBox();
+    expect(chipBox!.y + chipBox!.height).toBeLessThan(inputBox!.y);
+  });
+
+  test("mobile workspace navigation closes the sidebar and preserves the draft", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 844 });
+    await installStatefulBackendMock(page);
+    await page.route("**/api/groups", (route) => route.fulfill({ json: { groups: [] } }));
+    await page.goto("/chat");
+    await page.getByLabel("Message Genie").fill("Keep my Hindi draft: कम मसाले वाला खाना");
+    await page.getByRole("button", { name: "History", exact: true }).click();
+    const drawer = page.getByRole("dialog", { name: "Conversation history drawer", exact: true });
+    await drawer.getByRole("link", { name: "Discover meals", exact: true }).click();
+    await expect(
+      page.getByRole("heading", { name: "Discover Restaurants & Menus", exact: true }),
+    ).toBeVisible();
+    await expect(drawer).toHaveCount(0);
+    await page.getByRole("link", { name: "Back to chat", exact: true }).click();
+    await expect(page.getByLabel("Message Genie")).toHaveValue(
+      "Keep my Hindi draft: कम मसाले वाला खाना",
+    );
+    await page.getByRole("button", { name: "History", exact: true }).click();
+    await drawer.getByRole("link", { name: "Group orders", exact: true }).click();
+    await expect(
+      page.getByRole("button", { name: "Create Group Link", exact: true }),
+    ).toBeEnabled();
+    const panel = page.getByTestId("workspace-content");
+    expect(await panel.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
+    for (const select of await page
+      .getByRole("region", { name: "Group orders", exact: true })
+      .getByRole("combobox")
+      .all()) {
+      const box = (await select.boundingBox())!;
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width).toBeLessThanOrEqual(320);
+    }
+  });
+
+  test("restaurant cards support buttons, keyboard and native touch swipes", async ({
+    browser,
+  }) => {
+    const context = await browser.newContext({
+      viewport: { width: 390, height: 844 },
+      hasTouch: true,
+      isMobile: true,
+      reducedMotion: "reduce",
+    });
+    try {
+      const page = await context.newPage();
+      await installStatefulBackendMock(page, { restaurantCount: 6 });
+      await page.route("**/api/restaurants/R002/menu", (route) =>
+        route.fulfill({
+          json: {
+            dishes: [
+              {
+                id: "D0002",
+                restaurantId: "R002",
+                name: "Masala Dosa",
+                vegType: "veg",
+                jainFriendly: false,
+                spiceLevel: 3,
+                allergens: [],
+                priceInr: 343,
+                etaMinutes: 25,
+                rating: 4.6,
+                safeForUser: true,
+                blockedReasons: [],
+              },
+            ],
+          },
+        }),
+      );
+      await page.goto("/discover");
+      const rail = page.getByRole("region", { name: "Restaurants", exact: true });
+      await expect(rail).toBeVisible();
+      await page.getByRole("button", { name: "Next restaurant", exact: true }).click();
+      await expect.poll(() => rail.evaluate((node) => node.scrollLeft)).toBeGreaterThan(30);
+      await rail.press("ArrowLeft");
+      await expect.poll(() => rail.evaluate((node) => node.scrollLeft)).toBeLessThan(5);
+      await rail.scrollIntoViewIfNeeded();
+      const box = (await rail.boundingBox())!;
+      const cdp = await context.newCDPSession(page);
+      const x = box.x + box.width - 30;
+      const y = box.y + 70;
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+      for (let i = 1; i <= 8; i++)
+        await cdp.send("Input.dispatchTouchEvent", {
+          type: "touchMove",
+          touchPoints: [{ x: x - i * 30, y }],
+        });
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      await expect.poll(() => rail.evaluate((node) => node.scrollLeft)).toBeGreaterThan(30);
+      await expect(
+        page.getByRole("button", { name: "Previous restaurant", exact: true }),
+      ).toBeEnabled();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+        true,
+      );
+      await page.getByRole("button", { name: "View Full Menu", exact: true }).nth(1).click();
+      const menu = page.getByRole("dialog", { name: "Chaat Hub 2 menu", exact: true });
+      await expect(menu).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(menu).toHaveCount(0);
+    } finally {
+      await context.close();
+    }
+  });
+
+  test("long group and order histories scroll inside the workspace", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await installStatefulBackendMock(page);
+    await page.route("**/api/groups", (route) =>
+      route.fulfill({
+        json: {
+          groups: Array.from({ length: 30 }, (_, index) => ({
+            id: `group-${index}`,
+            inviteCode: `past-group-${index}`,
+            title: `Past meal ${index + 1}`,
+            restaurantName: "Chaat Hub 1",
+            status: "EXPIRED",
+            isHost: true,
+            myApprovalStatus: "APPROVED",
+            participantCount: 2,
+            itemCount: 1,
+            totalInr: 343,
+          })),
+        },
+      }),
+    );
+    await page.route(/\/api\/orders\?/, (route) =>
+      route.fulfill({
+        json: {
+          orders: Array.from({ length: 30 }, (_, index) => ({
+            orderId: `past-order-${index}`,
+            status: "DELIVERED",
+            restaurant: {
+              id: "R001",
+              name: `Past restaurant ${index + 1}`,
+              city: "Bengaluru",
+              cuisine: "South Indian",
+            },
+            totalInr: 343,
+            etaMinutes: 25,
+            remainingMinutes: 0,
+            placedAt: new Date().toISOString(),
+            items: [{ dishId: "D0001", name: "Masala Dosa", quantity: 1 }],
+          })),
+        },
+      }),
+    );
+    await page.goto("/group");
+    const groups = page.getByRole("region", { name: "Group order history", exact: true });
+    await expect(groups).toBeVisible();
+    expect(await groups.evaluate((node) => node.scrollHeight > node.clientHeight)).toBe(true);
+    await groups.press("End");
+    await expect.poll(() => groups.evaluate((node) => node.scrollTop)).toBeGreaterThan(0);
+    await expect(groups.getByRole("link").last()).toBeInViewport();
+    await page
+      .getByRole("complementary", { name: "Conversation history" })
+      .getByRole("link", { name: "Orders", exact: true })
+      .click();
+    const orders = page.getByRole("region", { name: "Order history", exact: true });
+    await expect(orders).toBeVisible();
+    expect(await orders.evaluate((node) => node.scrollHeight > node.clientHeight)).toBe(true);
+    await orders.press("End");
+    await expect.poll(() => orders.evaluate((node) => node.scrollTop)).toBeGreaterThan(0);
+    await expect(orders.getByText("Past restaurant 30", { exact: true })).toBeInViewport();
+  });
+
   test("desktop chat keeps the cart on demand and collapses navigation without losing the draft", async ({
     page,
   }) => {
@@ -648,8 +1124,15 @@ test.describe("Phase 6 Twiggy Genie Full-Stack Web UI E2E", () => {
     await page.waitForURL("**/chat");
 
     await page.goto("/profile");
+    await expect(page.getByLabel(/Latitude|Longitude/)).toHaveCount(0);
     await page.getByLabel("Delivery Address").fill("100 Feet Road, Indiranagar");
+    const saveRequest = page.waitForRequest(
+      (request) => request.url().endsWith("/api/profile") && request.method() === "PATCH",
+    );
     await page.getByRole("button", { name: "Save Profile" }).click();
+    const savedPayload = (await saveRequest).postDataJSON();
+    expect(savedPayload).not.toHaveProperty("lat");
+    expect(savedPayload).not.toHaveProperty("lng");
     await expect(page.getByText(/Profile saved/)).toBeVisible();
   });
 
@@ -661,12 +1144,16 @@ test.describe("Phase 6 Twiggy Genie Full-Stack Web UI E2E", () => {
     // 1. Discover & add item to cart
     await page.goto("/discover");
     await expect(page.getByText("Chaat Hub 1")).toBeVisible();
-    await page.getByRole("button", { name: "+ Add" }).click();
+    await page
+      .getByRole("button", { name: "Add Masala Dosa from Chaat Hub 1", exact: true })
+      .click();
+    await page.getByRole("button", { name: "Cart (1)", exact: true }).click();
     await expect(page.getByText("1x Masala Dosa")).toBeVisible();
 
     // 2. Live cart quantity increment
     await page.getByLabel("Increase quantity of Masala Dosa").click();
     await expect(page.getByText("2x Masala Dosa")).toBeVisible();
+    await page.keyboard.press("Escape");
 
     // 3. Navigate to Genie chat, verify persisted cart & Your Usual section, send prompt -> preview card shown
     await page.goto("/chat");
@@ -801,193 +1288,288 @@ test.describe("Phase 6 Twiggy Genie Full-Stack Web UI E2E", () => {
     await expect(page.getByTestId("voice-unsupported-notice")).toBeVisible();
   });
 
-  test("group ordering UI lets host approve participant, add dish, preview, and explicitly confirm", async ({
+  test("group creation uses the shared restaurant cards and keeps setup in a drawer", async ({
     page,
   }) => {
-    await installStatefulBackendMock(page);
-
-    const groupState = {
-      id: "grp-e2e-1",
-      inviteCode: "invite-e2e-code-1234567890",
-      title: "Team Dinner",
-      status: "OPEN",
-      requireHostApproval: true,
-      version: 1,
-      expiresAt: new Date(Date.now() + 3600_000).toISOString(),
-      isExpired: false,
-      isHost: true,
-      myApprovalStatus: "APPROVED",
-      placedOrderId: null,
-      restaurant: {
-        id: "R001",
-        name: "Chaat Hub 1",
-        city: "Bengaluru",
-        cuisine: "South Indian",
-        isOpen: true,
-      },
-      participants: [
-        {
-          userId: "u-host",
-          name: "Host User",
-          role: "HOST",
-          approvalStatus: "APPROVED",
-          joinedAt: new Date().toISOString(),
-          approvedAt: new Date().toISOString(),
-        },
-        {
-          userId: "u-friend",
-          name: "Friend User",
-          role: "PARTICIPANT",
-          approvalStatus: "PENDING",
-          joinedAt: new Date().toISOString(),
-          approvedAt: null,
-        },
-      ],
-      items: [] as Array<{
-        id: string;
-        dishId: string;
-        name: string;
-        vegType: string;
-        jainFriendly: boolean;
-        allergens: string[];
-        participantUserId: string;
-        participantName: string;
-        quantity: number;
-        unitPriceInr: number;
-        lineTotalInr: number;
-        canRemove: boolean;
-      }>,
-      totalQuantity: 0,
-      subtotalInr: 0,
-      totalInr: 0,
-      etaMinutes: null as number | null,
-      exceedsHighValueThreshold: false,
-      crossContaminationDisclaimer: "Allergen filtering checks declared dataset ingredient tags.",
-    };
-
-    await page.route(/\/api\/restaurants\/R001\/menu$/, async (route) => {
-      await route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: JSON.stringify({
-          dishes: [
-            {
-              id: "D0001",
-              name: "Masala Dosa",
-              vegType: "veg",
-              jainFriendly: false,
-              spiceLevel: 3,
-              allergens: [],
-              priceInr: 343,
-              safeForUser: true,
-              blockedReasons: [],
-            },
-          ],
-        }),
-      });
+    await installStatefulBackendMock(page, { restaurantCount: 3 });
+    await page.route("**/api/groups", async (route) => {
+      if (route.request().method() === "POST") {
+        expect(route.request().postDataJSON()).toEqual({
+          restaurantId: "R002",
+          title: "Friday dinner",
+          expiresInMinutes: 45,
+          requireHostApproval: true,
+        });
+        return route.fulfill({ json: { group: { inviteCode: "new-group-invite" } } });
+      }
+      await route.fulfill({ json: { groups: [] } });
     });
+    await page.route("**/api/groups/new-group-invite", (route) =>
+      route.fulfill({ status: 403, json: { error: { message: "Join this group" } } }),
+    );
+    await page.goto("/group");
+    await page.getByRole("button", { name: "Select Chaat Hub 2", exact: true }).click();
+    await expect(page.getByText(/^\d+\/\d+$/)).toHaveCount(0);
+    await expect(
+      page.getByRole("button", { name: "Select Chaat Hub 2", exact: true }),
+    ).toHaveAttribute("aria-pressed", "true");
+    await page.getByRole("button", { name: "Create Group Link", exact: true }).click();
+    const setup = page.getByRole("dialog", { name: "Start a group order", exact: true });
+    await expect(setup).toContainText("Chaat Hub 2");
+    await setup.getByLabel("Group Title", { exact: true }).fill("Friday dinner");
+    await setup.getByLabel("Link Expiry (minutes)", { exact: true }).fill("45");
+    await setup.getByRole("button", { name: "Create Group Link", exact: true }).click();
+    await page.waitForURL("**/group/new-group-invite");
+  });
 
-    await page.route(/\/api\/groups\/[^/]+\/participants\/[^/]+$/, async (route) => {
-      groupState.participants[1]!.approvalStatus = "APPROVED";
-      groupState.participants[1]!.approvedAt = new Date().toISOString();
-      await route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: JSON.stringify({ group: groupState }),
-      });
-    });
+  for (const highValue of [false, true]) {
+    test(`group ordering preserves approval, restaurant choice and ${highValue ? "budget and high-value confirmation" : "explicit confirmation"}`, async ({
+      page,
+    }) => {
+      await installStatefulBackendMock(page, { restaurantCount: 3 });
 
-    await page.route(/\/api\/groups\/[^/]+\/items$/, async (route) => {
-      groupState.version += 1;
-      groupState.items = [
-        {
-          id: "gi-1",
-          dishId: "D0001",
-          name: "Masala Dosa",
-          vegType: "veg",
-          jainFriendly: false,
-          allergens: [],
-          participantUserId: "u-host",
-          participantName: "Host User",
-          quantity: 1,
-          unitPriceInr: 343,
-          lineTotalInr: 343,
-          canRemove: true,
+      const groupState = {
+        id: "grp-e2e-1",
+        inviteCode: "invite-e2e-code-1234567890",
+        title: "Team Dinner",
+        status: "OPEN",
+        requireHostApproval: true,
+        version: 1,
+        expiresAt: new Date(Date.now() + 3600_000).toISOString(),
+        isExpired: false,
+        isHost: true,
+        myApprovalStatus: "APPROVED",
+        placedOrderId: null,
+        restaurant: {
+          id: "R001",
+          name: "Chaat Hub 1",
+          city: "Bengaluru",
+          cuisine: "South Indian",
+          isOpen: true,
         },
-      ];
-      groupState.totalQuantity = 1;
-      groupState.subtotalInr = 343;
-      groupState.totalInr = 343;
-      groupState.etaMinutes = 25;
-      await route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: JSON.stringify({ group: groupState }),
-      });
-    });
+        participants: [
+          {
+            userId: "u-host",
+            name: "Host User",
+            role: "HOST",
+            approvalStatus: "APPROVED",
+            joinedAt: new Date().toISOString(),
+            approvedAt: new Date().toISOString(),
+          },
+          {
+            userId: "u-friend",
+            name: "Friend User",
+            role: "PARTICIPANT",
+            approvalStatus: "PENDING",
+            joinedAt: new Date().toISOString(),
+            approvedAt: null,
+          },
+        ],
+        items: [] as Array<{
+          id: string;
+          dishId: string;
+          name: string;
+          vegType: string;
+          jainFriendly: boolean;
+          allergens: string[];
+          participantUserId: string;
+          participantName: string;
+          quantity: number;
+          unitPriceInr: number;
+          lineTotalInr: number;
+          canRemove: boolean;
+        }>,
+        totalQuantity: 0,
+        subtotalInr: 0,
+        totalInr: 0,
+        etaMinutes: null as number | null,
+        exceedsHighValueThreshold: false,
+        crossContaminationDisclaimer: "Allergen filtering checks declared dataset ingredient tags.",
+      };
 
-    await page.route(/\/api\/groups\/[^/]+\/preview$/, async (route) => {
-      await route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: JSON.stringify({
-          preview: {
-            confirmationId: "grp-conf-1",
-            groupOrderId: groupState.id,
-            inviteCode: groupState.inviteCode,
-            groupVersion: groupState.version,
-            expiresAt: new Date(Date.now() + 300_000).toISOString(),
-            restaurant: { id: "R001", name: "Chaat Hub 1", city: "Bengaluru", isOpen: true },
-            deliveryAddress: "MG Road, Bengaluru",
-            items: [
+      await page.route(/\/api\/restaurants\/R001\/menu$/, async (route) => {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            dishes: [
               {
-                dishId: "D0001",
+                id: "D0001",
                 name: "Masala Dosa",
-                quantity: 1,
-                unitPriceInr: 343,
-                lineTotalInr: 343,
+                vegType: "veg",
+                jainFriendly: false,
+                spiceLevel: 3,
+                allergens: [],
+                priceInr: 343,
+                safeForUser: true,
+                blockedReasons: [],
               },
             ],
-            subtotalInr: 343,
-            totalInr: 343,
-            etaMinutes: 25,
-            defaultBudgetInr: 500,
-            orderBudgetInr: null,
-            requiresDefaultBudgetConfirmation: false,
-            requiresHighValueConfirmation: false,
-            crossContaminationDisclaimer: groupState.crossContaminationDisclaimer,
+          }),
+        });
+      });
+
+      await page.route(/\/api\/groups\/[^/]+\/participants\/[^/]+$/, async (route) => {
+        groupState.participants[1]!.approvalStatus = "APPROVED";
+        groupState.participants[1]!.approvedAt = new Date().toISOString();
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({ group: groupState }),
+        });
+      });
+
+      await page.route(/\/api\/groups\/[^/]+\/items$/, async (route) => {
+        const quantity = (route.request().postDataJSON() as { quantity: number }).quantity;
+        groupState.version += 1;
+        groupState.items = [
+          {
+            id: "gi-1",
+            dishId: "D0001",
+            name: "Masala Dosa",
+            vegType: "veg",
+            jainFriendly: false,
+            allergens: [],
+            participantUserId: "u-host",
+            participantName: "Host User",
+            quantity,
+            unitPriceInr: 343,
+            lineTotalInr: 343 * quantity,
+            canRemove: true,
           },
-        }),
+        ];
+        groupState.totalQuantity = quantity;
+        groupState.subtotalInr = 343 * quantity;
+        groupState.totalInr = 343 * quantity;
+        groupState.etaMinutes = 25;
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({ group: groupState }),
+        });
       });
-    });
 
-    await page.route(/\/api\/groups\/[^/]+\/place$/, async (route) => {
-      await route.fulfill({
-        status: 201,
-        contentType: "application/json",
-        body: JSON.stringify({
-          order: { orderId: "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee", status: "PLACED" },
-        }),
+      await page.route(/\/api\/groups\/[^/]+\/preview$/, async (route) => {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            preview: {
+              confirmationId: "grp-conf-1",
+              groupOrderId: groupState.id,
+              inviteCode: groupState.inviteCode,
+              groupVersion: groupState.version,
+              expiresAt: new Date(Date.now() + 300_000).toISOString(),
+              restaurant: { id: "R001", name: "Chaat Hub 1", city: "Bengaluru", isOpen: true },
+              deliveryAddress: "MG Road, Bengaluru",
+              items: [
+                {
+                  dishId: "D0001",
+                  name: "Masala Dosa",
+                  quantity: groupState.totalQuantity,
+                  unitPriceInr: 343,
+                  lineTotalInr: groupState.totalInr,
+                },
+              ],
+              subtotalInr: groupState.subtotalInr,
+              totalInr: groupState.totalInr,
+              etaMinutes: 25,
+              defaultBudgetInr: 500,
+              orderBudgetInr: null,
+              requiresDefaultBudgetConfirmation: highValue,
+              requiresHighValueConfirmation: highValue,
+              crossContaminationDisclaimer: groupState.crossContaminationDisclaimer,
+            },
+          }),
+        });
       });
-    });
 
-    await page.route(/\/api\/groups\/[^/?]+$/, async (route) => {
-      await route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: JSON.stringify({ group: groupState }),
+      let acknowledged = false;
+      await page.route(/\/api\/groups\/[^/]+\/acknowledge$/, async (route) => {
+        expect(route.request().postDataJSON()).toEqual({
+          confirmationId: "grp-conf-1",
+          confirmHighValue: true,
+          confirmDefaultBudgetExceeded: true,
+        });
+        acknowledged = true;
+        await route.fulfill({ json: { acknowledged: true } });
       });
-    });
+      await page.route(/\/api\/groups\/[^/]+\/place$/, async (route) => {
+        expect(acknowledged).toBe(highValue);
+        expect(route.request().postDataJSON()).toEqual({
+          confirmationId: "grp-conf-1",
+          ...(highValue ? { confirmHighValue: true, confirmDefaultBudgetExceeded: true } : {}),
+        });
+        await route.fulfill({
+          status: 201,
+          contentType: "application/json",
+          body: JSON.stringify({
+            order: { orderId: "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee", status: "PLACED" },
+          }),
+        });
+      });
 
-    await page.goto(`/group/${groupState.inviteCode}`);
-    await expect(page.getByText("Team Dinner")).toBeVisible();
-    await page.getByRole("button", { name: "Approve" }).click();
-    await expect(page.getByText("Participant marked APPROVED.")).toBeVisible();
-    await page.getByRole("button", { name: "+ Add" }).click();
-    await expect(page.getByText("1x Masala Dosa")).toBeVisible();
-    await page.getByRole("button", { name: "Preview Group Order" }).click();
-    await expect(page.getByTestId("group-confirmation-card")).toBeVisible();
-    await page.getByRole("button", { name: "Confirm & Place" }).click();
-    await page.waitForURL("**/orders/aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee");
-  });
+      await page.route(/\/api\/groups\/[^/?]+$/, async (route) => {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({ group: groupState }),
+        });
+      });
+
+      await page.goto(`/group/${groupState.inviteCode}`);
+      await expect(page.getByText("Team Dinner")).toBeVisible();
+      await page.getByRole("button", { name: "Change restaurant", exact: true }).click();
+      const picker = page.getByTestId("group-restaurant-picker");
+      await expect(picker.locator("img")).toHaveCount(3);
+      await expect(
+        picker.getByRole("button", { name: "Select Chaat Hub 1", exact: true }),
+      ).toHaveAttribute("aria-pressed", "true");
+      await page.getByRole("button", { name: "Keep this restaurant", exact: true }).click();
+      await page.getByRole("button", { name: "Members (2)", exact: true }).click();
+      const members = page.getByRole("dialog", { name: "Group members", exact: true });
+      await members.getByRole("button", { name: "Approve", exact: true }).click();
+      await expect(page.getByText("Participant marked APPROVED.")).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(members).toHaveCount(0);
+      await page.getByLabel("Search group menu").fill("Dosa");
+      for (let count = 0; count < (highValue ? 7 : 1); count++) {
+        await page.getByRole("button", { name: "+ Add", exact: true }).click();
+        await expect(page.getByRole("button", { name: /^Group cart/ })).toContainText(
+          `(${count + 1})`,
+        );
+      }
+      if (!highValue) {
+        let switchRequests = 0;
+        page.on("request", (request) => {
+          if (
+            request.method() === "PATCH" &&
+            request.url().endsWith(`/api/groups/${groupState.inviteCode}`)
+          )
+            switchRequests++;
+        });
+        await page.getByRole("button", { name: "Change restaurant", exact: true }).click();
+        await picker.getByRole("button", { name: "Select Chaat Hub 2", exact: true }).click();
+        await expect(picker.getByRole("alert")).toContainText("clear 1 items");
+        await page.getByRole("button", { name: "Keep current restaurant", exact: true }).click();
+        expect(switchRequests).toBe(0);
+        await expect(page.getByRole("button", { name: /^Group cart/ })).toContainText("(1)");
+        await page.getByRole("button", { name: "Keep this restaurant", exact: true }).click();
+      }
+      await page.getByRole("button", { name: /^Group cart/ }).click();
+      const cart = page.getByRole("dialog", { name: "Group cart", exact: true });
+      await expect(cart).toContainText(`${highValue ? 7 : 1}x Masala Dosa`);
+      await cart.getByRole("button", { name: "Review group order", exact: true }).click();
+      await expect(page.getByTestId("group-confirmation-card")).toBeVisible();
+      const place = cart.getByRole("button", { name: /^Place group order/ });
+      if (highValue) {
+        await expect(place).toBeDisabled();
+        await cart.getByLabel(/Exceeds host default budget/).check();
+        await expect(place).toBeDisabled();
+        await cart.getByTestId("group-high-value-checkbox").check();
+      }
+      await place.click();
+      await page.waitForURL("**/orders/aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee");
+    });
+  }
 });

@@ -1,0 +1,173 @@
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.toolbar h2 {
+  font-size: 18px;
+  font-weight: 600;
+}
+.toolbar p {
+  margin-top: 4px;
+  color: #6b6861;
+  font-size: 13px;
+}
+.controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.controls button {
+  width: 44px;
+  height: 44px;
+  border: 1px solid #d8d3c9;
+  border-radius: 50%;
+  background: white;
+  font-size: 20px;
+}
+.controls button:hover:not(:disabled) {
+  background: #eeebe5;
+}
+.controls button:disabled {
+  opacity: 0.35;
+}
+.rail {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  gap: 16px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x mandatory;
+  scroll-padding-inline: 2px;
+  scrollbar-width: none;
+  padding: 2px 2px 18px;
+}
+.rail::-webkit-scrollbar {
+  display: none;
+}
+.slide {
+  flex: 0 0 min(350px, calc(100% - 20px));
+  min-width: 0;
+  scroll-snap-align: start;
+}
+.card {
+  display: flex;
+  height: 100%;
+  min-width: 0;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid #e0dbd2;
+  border-radius: 20px;
+  background: #fff;
+}
+.image {
+  position: relative;
+  height: 156px;
+  flex-shrink: 0;
+  background: #eeebe5;
+}
+.image img {
+  object-fit: cover;
+}
+.status {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  border-radius: 20px;
+  padding: 5px 10px;
+  background: #157347;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+}
+.closed {
+  background: #fff;
+  color: #912c27;
+}
+.content {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 10px;
+  padding: 20px;
+}
+.cuisine {
+  color: #6b6861;
+  font-size: 12px;
+}
+.content h3 {
+  overflow-wrap: anywhere;
+  font-size: 19px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.meta {
+  color: #6b6861;
+  font-size: 13px;
+}
+.meta span {
+  color: #157347;
+  font-weight: 600;
+}
+.dishes {
+  display: grid;
+  gap: 8px;
+  margin-block: 8px;
+}
+.dish {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-top: 1px solid #eeebe5;
+  padding-top: 8px;
+  font-size: 13px;
+}
+.dish span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.dish small {
+  display: block;
+  margin-top: 4px;
+  color: #6b6861;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.dish button {
+  min-height: 44px;
+  flex-shrink: 0;
+  border-radius: 10px;
+  padding: 8px 12px;
+  background: #f1eee7;
+  font-weight: 600;
+}
+.dish button:disabled {
+  opacity: 0.4;
+}
+.menu {
+  min-height: 44px;
+  width: 100%;
+  margin-top: auto;
+  border: 1px solid #d8d3c9;
+  border-radius: 10px;
+  padding: 10px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.menu:hover {
+  background: #292824;
+  color: white;
+}
+.menu.chosen {
+  background: #292824;
+  border-color: #292824;
+  color: white;
+}
+.menu:disabled {
+  opacity: 0.5;
+}

@@ -1,0 +1,246 @@
+{
+  "generatedAt": "2026-12-26T01:19:19.406Z",
+  "database": "isolated PGlite",
+  "turns": [
+    {
+      "scenario": "bare dish name",
+      "user": "Find a light South Indian breakfast under ₹250",
+      "reply": "Here are some light South Indian breakfast options under ₹250 from Chaat Hub 1:\n\n1. **Rava Upma (Regular)** – ₹228 (ETA: 44 mins, Rating: 3.3 ★)\n2. **Lemon Rice (Regular)** – ₹228 (ETA: 51 mins, Rating: 3.9 ★)\n3. **Lemon Rice (Combo)** – ₹228 (ETA: 38 mins, Rating: 3.0 ★)\n\nWhich dish would you like to choose?",
+      "provider": "google",
+      "model": "gemini-3.5-flash-lite",
+      "status": "completed",
+      "tools": [
+        {
+          "toolName": "view_cart",
+          "success": true
+        },
+        {
+          "toolName": "list_orders",
+          "success": true
+        },
+        {
+          "toolName": "search_restaurants",
+          "success": true
+        }
+      ],
+      "cart": [],
+      "totalInr": 0,
+      "hasActiveConfirmation": false
+    },
+    {
+      "scenario": "bare dish name",
+      "user": "Rava Upma (Regular)",
+      "reply": "I have added **Rava Upma (Regular)** from Chaat Hub 1 to your cart. \n\nHere is your order summary:\n- **Restaurant:** Chaat Hub 1\n- **Items:** 1x Rava Upma (Regular) — ₹228\n- **Total:** ₹228 (within your ₹250 budget)\n- **Estimated Delivery Time:** 44 minutes\n- **Delivery Address:** Bengaluru Central\n\nWould you like to confirm and place this order?",
+      "provider": "google",
+      "model": "gemini-3.5-flash-lite",
+      "status": "completed",
+      "tools": [
+        {
+          "toolName": "view_cart",
+          "success": true
+        },
+        {
+          "toolName": "list_orders",
+          "success": true
+        },
+        {
+          "toolName": "add_to_cart",
+          "success": true
+        },
+        {
+          "toolName": "preview_order",
+          "success": true
+        }
+      ],
+      "cart": [
+        {
+          "dishId": "D0009",
+          "quantity": 1,
+          "unitPriceInr": 228
+        }
+      ],
+      "totalInr": 228,
+      "hasActiveConfirmation": true
+    },
+    {
+      "scenario": "bare dish name",
+      "user": "Yes, place the order",
+      "reply": "Your order has been placed successfully! \n\n- **Order ID:** e097fd4c-0965-47a2-b74d-b8ee6e9f6816\n- **Restaurant:** Chaat Hub 1\n- **Items:** 1x Rava Upma (Regular) — ₹228\n- **Total Amount:** ₹228\n- **Estimated Delivery Time:** 44 minutes\n- **Status:** Placed\n\nYou can track your order status anytime!",
+      "provider": "google",
+      "model": "gemini-3.5-flash-lite",
+      "status": "completed",
+      "tools": [
+        {
+          "toolName": "view_cart",
+          "success": true
+        },
+        {
+          "toolName": "list_orders",
+          "success": true
+        },
+        {
+          "toolName": "place_order",
+          "success": true
+        }
+      ],
+      "cart": [],
+      "totalInr": 0,
+      "hasActiveConfirmation": false
+    },
+    {
+      "scenario": "bare dish name",
+      "user": "Track my latest order",
+      "reply": "Here is the live status of your latest order from **Chaat Hub 1**:\n\n- **Order ID:** e097fd4c-0965-47a2-b74d-b8ee6e9f6816\n- **Status:** PLACED\n- **Items:** 1x Rava Upma (Regular) — ₹228\n- **Remaining ETA:** ~44 minutes\n- **Delivery Address:** Bengaluru Central",
+      "provider": "google",
+      "model": "gemini-3.5-flash-lite",
+      "status": "completed",
+      "tools": [
+        {
+          "toolName": "view_cart",
+          "success": true
+        },
+        {
+          "toolName": "list_orders",
+          "success": true
+        },
+        {
+          "toolName": "track_order",
+          "success": true
+        }
+      ],
+      "cart": [],
+      "totalInr": 0,
+      "hasActiveConfirmation": false
+    },
+    {
+      "scenario": "bare dish name",
+      "user": "Show my order history",
+      "reply": "Here is your recent order history:\n\n- **Order ID:** e097fd4c-0965-47a2-b74d-b8ee6e9f6816\n- **Restaurant:** Chaat Hub 1\n- **Status:** PLACED\n- **Items:** 1x Rava Upma (Regular)\n- **Total:** ₹228\n- **Placed At:** 26 Dec 2026, 01:19 AM",
+      "provider": "google",
+      "model": "gemini-3.5-flash-lite",
+      "status": "completed",
+      "tools": [
+        {
+          "toolName": "view_cart",
+          "success": true
+        },
+        {
+          "toolName": "list_orders",
+          "success": true
+        },
+        {
+          "toolName": "list_orders",
+          "success": true
+        }
+      ],
+      "cart": [],
+      "totalInr": 0,
+      "hasActiveConfirmation": false
+    },
+    {
+      "scenario": "bare dish name",
+      "user": "Cancel my latest order",
+      "reply": "Your latest order (Order ID: e097fd4c-0965-47a2-b74d-b8ee6e9f6816) from Chaat Hub 1 has been successfully cancelled. A refund of ₹228 has been initiated. \n\nLet me know if you would like to explore other options or place a new order!",
+      "provider": "google",
+      "model": "gemini-3.5-flash-lite",
+      "status": "completed",
+      "tools": [
+        {
+          "toolName": "view_cart",
+          "success": true
+        },
+        {
+          "toolName": "list_orders",
+          "success": true
+        },
+        {
+          "toolName": "cancel_order",
+          "success": true
+        }
+      ],
+      "cart": [],
+      "totalInr": 0,
+      "hasActiveConfirmation": false
+    },
+    {
+      "scenario": "natural choice",
+      "user": "Show me South Indian breakfast under ₹250. Don't add anything yet.",
+      "provider": "google",
+      "model": "gemini-3.5-flash-lite",
+      "status": "failed",
+      "tools": [
+        {
+          "toolName": "view_cart",
+          "success": true
+        },
+        {
+          "toolName": "list_orders",
+          "success": true
+        },
+        {
+          "toolName": "search_restaurants",
+          "success": true
+        }
+      ],
+      "cart": [],
+      "totalInr": 0,
+      "hasActiveConfirmation": false
+    },
+    {
+      "scenario": "Hinglish choice",
+      "user": "Bhai 250 ke andar South Indian breakfast dikhao",
+      "reply": "Bhai, ₹250 ke andar ye South Indian breakfast options available hain:\n\n1. **Rava Upma (Regular)** at Chaat Hub 1 — ₹228 (ETA: 44 mins)\n2. **Lemon Rice (Regular)** at Chaat Hub 1 — ₹228 (ETA: 51 mins)\n3. **Lemon Rice (Combo)** at Chaat Hub 1 — ₹228 (ETA: 38 mins)\n\nInme se kaunsa dish order karna hai, batao!",
+      "provider": "google",
+      "model": "gemini-3.5-flash-lite",
+      "status": "completed",
+      "tools": [
+        {
+          "toolName": "view_cart",
+          "success": true
+        },
+        {
+          "toolName": "list_orders",
+          "success": true
+        },
+        {
+          "toolName": "search_restaurants",
+          "success": true
+        }
+      ],
+      "cart": [],
+      "totalInr": 0,
+      "hasActiveConfirmation": false
+    },
+    {
+      "scenario": "Hinglish choice",
+      "user": "Rava Upma (Regular) hi chahiye",
+      "reply": "Bhai, ₹250 ke andar ye South Indian breakfast options available hain:\n\n1. **Rava Upma (Regular)** at Chaat Hub 1 — ₹228 (ETA: 44 mins)\n2. **Lemon Rice (Regular)** at Chaat Hub 1 — ₹228 (ETA: 51 mins)\n3. **Lemon Rice (Combo)** at Chaat Hub 1 — ₹228 (ETA: 38 mins)\n\nInme se kaunsa dish order karna hai, batao!",
+      "provider": "google",
+      "model": "gemini-3.5-flash-lite",
+      "status": "failed",
+      "tools": [
+        {
+          "toolName": "view_cart",
+          "success": true
+        },
+        {
+          "toolName": "list_orders",
+          "success": true
+        },
+        {
+          "toolName": "add_to_cart",
+          "success": true
+        }
+      ],
+      "cart": [
+        {
+          "dishId": "D0009",
+          "quantity": 1,
+          "unitPriceInr": 228
+        }
+      ],
+      "totalInr": 228,
+      "hasActiveConfirmation": false
+    }
+  ]
+}

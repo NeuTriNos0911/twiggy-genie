@@ -645,7 +645,7 @@ describe("Phase 3: Authenticated Remote MCP Server (/mcp)", () => {
     }
   });
 
-  it("executes the full 12-step evaluator walkthrough over a real loopback HTTP socket", async () => {
+  it("executes all 12 MCP tools and the evaluator walkthrough over a real loopback HTTP socket", async () => {
     const server = http.createServer(async (req, res) => {
       try {
         const chunks: Buffer[] = [];
@@ -747,6 +747,28 @@ describe("Phase 3: Authenticated Remote MCP Server (/mcp)", () => {
 
         const added = await callMcpTool(client, "add_to_cart", { dish_id: "D0001", quantity: 1 });
         expect(added.isError).toBe(false);
+
+        expect((await callMcpTool(client, "view_cart")).structured.total_quantity).toBe(1);
+        expect(
+          (await callMcpTool(client, "update_cart_item", { dish_id: "D0001", quantity: 2 }))
+            .isError,
+        ).toBe(false);
+        expect(
+          (
+            await callMcpTool(client, "replace_cart_item", {
+              old_dish_id: "D0001",
+              new_dish_id: "D0005",
+              quantity: 1,
+            })
+          ).isError,
+        ).toBe(false);
+        expect(
+          (await callMcpTool(client, "remove_from_cart", { dish_id: "D0005" })).structured
+            .total_quantity,
+        ).toBe(0);
+        expect(
+          (await callMcpTool(client, "add_to_cart", { dish_id: "D0001", quantity: 1 })).isError,
+        ).toBe(false);
 
         const cart = await callMcpTool(client, "view_cart", {});
         expect(cart.isError).toBe(false);

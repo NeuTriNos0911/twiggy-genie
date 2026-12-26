@@ -107,32 +107,38 @@ test.describe("Live Production Website & MCP Audit", () => {
     await expect(firstMenuBtn).toBeVisible({ timeout: 15_000 });
     await firstMenuBtn.click();
 
-    await expect(main.getByRole("button", { name: "Close menu" })).toBeVisible({ timeout: 15_000 });
-    const firstAddBtn = main.getByRole("button", { name: "Add to cart" }).first();
+    const menuDialog = page.getByRole("dialog");
+    await expect(menuDialog.getByRole("button", { name: "Close menu" })).toBeVisible({
+      timeout: 15_000,
+    });
+    const firstAddBtn = menuDialog.getByRole("button", { name: "Add to cart" }).first();
     await expect(firstAddBtn).toBeVisible({ timeout: 15_000 });
     await firstAddBtn.click();
-    await expect(main.getByTestId("live-cart-panel")).toBeVisible();
-    await expect(main.getByRole("button", { name: "Review order" })).toBeVisible({
+    await menuDialog.getByRole("button", { name: "Close menu" }).click();
+    await main.getByRole("button", { name: "Cart (1)", exact: true }).click();
+    const cartDialog = page.getByRole("dialog", { name: "Your cart", exact: true });
+    await expect(cartDialog.getByTestId("live-cart-panel")).toBeVisible();
+    await expect(cartDialog.getByRole("button", { name: "Review order" })).toBeVisible({
       timeout: 15_000,
     });
 
-    await main
+    await cartDialog
       .getByRole("button", { name: /^Increase quantity of / })
       .first()
       .click();
-    await expect(main.getByText("Subtotal · 2 items", { exact: true })).toBeVisible({
+    await expect(cartDialog.getByText("Subtotal · 2 items", { exact: true })).toBeVisible({
       timeout: 10_000,
     });
-    await main
+    await cartDialog
       .getByRole("button", { name: /^Decrease quantity of / })
       .first()
       .click();
-    await expect(main.getByText("Subtotal · 1 item", { exact: true })).toBeVisible({
+    await expect(cartDialog.getByText("Subtotal · 1 item", { exact: true })).toBeVisible({
       timeout: 10_000,
     });
 
-    await main.getByRole("button", { name: "Review order" }).click();
-    const confirmCard = main.getByTestId("order-confirmation-card");
+    await cartDialog.getByRole("button", { name: "Review order" }).click();
+    const confirmCard = cartDialog.getByTestId("order-confirmation-card");
     await expect(confirmCard).toBeVisible({ timeout: 15_000 });
     await confirmCard.getByRole("button", { name: /^Place order/ }).click();
     await page.waitForURL("**/orders/**", { timeout: 15_000 });
@@ -154,15 +160,25 @@ test.describe("Live Production Website & MCP Audit", () => {
     const createGroupBtn = main.getByRole("button", { name: "Create Group Link" });
     await expect(createGroupBtn).toBeEnabled({ timeout: 15_000 });
     await createGroupBtn.click();
+    await page
+      .getByRole("dialog", { name: "Start a group order", exact: true })
+      .getByRole("button", { name: "Create Group Link", exact: true })
+      .click();
     await page.waitForURL("**/group/**", { timeout: 15_000 });
     await expect(main.getByRole("button", { name: "Copy Invite Link" })).toBeVisible();
+    await main.getByRole("button", { name: "Change restaurant", exact: true }).click();
     const picker = main.getByTestId("group-restaurant-picker");
     await expect(picker).toBeVisible({ timeout: 15_000 });
-    const switchSelectBtn = picker.getByRole("button", { name: "Select", exact: true }).first();
+    const switchSelectBtn = picker
+      .getByRole("button", { name: /^Select / })
+      .and(picker.locator('[aria-pressed="false"]'))
+      .first();
     await expect(switchSelectBtn).toBeVisible({ timeout: 15_000 });
     await switchSelectBtn.click();
     await expect(main.getByText(/Restaurant updated to/i)).toBeVisible({ timeout: 15_000 });
-    await expect(main.getByRole("heading", { name: /Step 2 · Add Dishes from/i })).toBeVisible();
+    await expect(
+      main.getByRole("heading", { name: "Choose your dishes", exact: true }),
+    ).toBeVisible();
     const groupUrl = page.url();
     const groupPath = new URL(groupUrl).pathname;
 
@@ -205,31 +221,40 @@ test.describe("Live Production Website & MCP Audit", () => {
 
       // Host refreshes and approves friend
       await main.getByRole("button", { name: "Refresh" }).click();
-      const approveBtn = main.getByRole("button", { name: "Approve" }).first();
+      await main.getByRole("button", { name: /^Members \(/ }).click();
+      const membersDialog = page.getByRole("dialog", { name: "Group members", exact: true });
+      const approveBtn = membersDialog.getByRole("button", { name: "Approve" }).first();
       await expect(approveBtn).toBeVisible({ timeout: 15_000 });
       await approveBtn.click();
-      await expect(main.getByText(/Participant marked APPROVED/i)).toBeVisible({
+      await expect(membersDialog.getByText(/Participant marked APPROVED/i)).toBeVisible({
         timeout: 15_000,
       });
+      await page.keyboard.press("Escape");
 
       // Friend refreshes and adds a dish
       await friendMain.getByRole("button", { name: "Refresh" }).click();
       const friendAddBtn = friendMain.getByRole("button", { name: "+ Add" }).first();
       await expect(friendAddBtn).toBeVisible({ timeout: 15_000 });
       await friendAddBtn.click();
-      await expect(friendMain.getByText(/Updated your share with dish/i)).toBeVisible({
+      await expect(friendMain.getByText(/added to the group cart/i)).toBeVisible({
         timeout: 15_000,
       });
 
       // Host refreshes, previews, confirms & places the shared order
       await main.getByRole("button", { name: "Refresh" }).click();
-      await expect(main.getByRole("button", { name: "Preview Group Order" })).toBeVisible({
+      await main.getByRole("button", { name: /^Group cart \(/ }).click();
+      const groupCartDialog = page.getByRole("dialog", { name: "Group cart", exact: true });
+      await expect(
+        groupCartDialog.getByRole("button", { name: "Review group order", exact: true }),
+      ).toBeVisible({
         timeout: 15_000,
       });
-      await main.getByRole("button", { name: "Preview Group Order" }).click();
-      const groupConfirmCard = main.getByTestId("group-confirmation-card");
+      await groupCartDialog
+        .getByRole("button", { name: "Review group order", exact: true })
+        .click();
+      const groupConfirmCard = groupCartDialog.getByTestId("group-confirmation-card");
       await expect(groupConfirmCard).toBeVisible({ timeout: 15_000 });
-      await groupConfirmCard.getByRole("button", { name: /Confirm/ }).click();
+      await groupConfirmCard.getByRole("button", { name: /^Place group order/ }).click();
       await page.waitForURL("**/orders/**", { timeout: 15_000 });
       await expect(main.getByTestId("tracked-order-status")).toHaveText("PLACED");
 

@@ -113,10 +113,12 @@ export function ChatRecommendationCards({
   toolName,
   output,
   onAddDish,
+  disabled = false,
 }: {
   toolName: string;
   output: unknown;
   onAddDish: (dishId: string) => void;
+  disabled?: boolean;
 }) {
   if (!output || typeof output !== "object") return null;
   const o = output as Record<string, unknown>;
@@ -162,7 +164,7 @@ export function ChatRecommendationCards({
                         </div>
                         <button
                           type="button"
-                          disabled={!rest.is_open || !dish.safe_for_user}
+                          disabled={disabled || !rest.is_open || !dish.safe_for_user}
                           onClick={() => onAddDish(dish.dish_id)}
                           className="bg-action hover:bg-action-hover min-h-11 shrink-0 rounded-md px-2 py-1 text-[13px] font-semibold text-white disabled:opacity-40"
                         >
@@ -197,8 +199,9 @@ export function ChatRecommendationCards({
             </div>
             <button
               type="button"
+              disabled={disabled}
               onClick={() => onAddDish(dish.dish_id)}
-              className="bg-action hover:bg-action-hover min-h-11 shrink-0 rounded-lg px-2.5 py-1 text-[13px] font-semibold text-white"
+              className="bg-action hover:bg-action-hover min-h-11 shrink-0 rounded-lg px-2.5 py-1 text-[13px] font-semibold text-white disabled:opacity-40"
             >
               + Add
             </button>

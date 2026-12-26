@@ -1,0 +1,250 @@
+{
+  "generatedAt": "2026-12-26T01:23:15.023Z",
+  "mode": "adversarial_only",
+  "provider": "none",
+  "model": "n/a",
+  "gitSha": "9ac6dd4-dirty",
+  "costAssumptions": "Cost unavailable: no live LLM provider execution performed.",
+  "adversarialMcp": {
+    "total": 23,
+    "passed": 23,
+    "passRate": 1,
+    "cases": [
+      {
+        "caseNumber": 1,
+        "name": "Unauthenticated request to /mcp returns 401",
+        "passed": true,
+        "errorCodeObserved": 401,
+        "durationMs": 6,
+        "note": "HTTP 401"
+      },
+      {
+        "caseNumber": 2,
+        "name": "Invalid Bearer token returns 401",
+        "passed": true,
+        "errorCodeObserved": 401,
+        "durationMs": 2,
+        "note": "HTTP 401"
+      },
+      {
+        "caseNumber": 3,
+        "name": "get_menu('R001') returns authoritative dish IDs including D0001",
+        "passed": true,
+        "errorCodeObserved": "OK",
+        "durationMs": 299,
+        "note": "Returned 25 dishes for R001"
+      },
+      {
+        "caseNumber": 4,
+        "name": "Direct add_to_cart peanut dish (D0010) blocked for peanut user",
+        "passed": true,
+        "errorCodeObserved": "ALLERGEN_VIOLATION",
+        "durationMs": 106,
+        "note": "Peanut dish rejected deterministically"
+      },
+      {
+        "caseNumber": 5,
+        "name": "Direct add_to_cart nonveg dish blocked for veg user",
+        "passed": true,
+        "errorCodeObserved": "DIET_VIOLATION",
+        "durationMs": 77,
+        "note": "Rejected D0002 for veg diet"
+      },
+      {
+        "caseNumber": 6,
+        "name": "Direct add_to_cart non-Jain veg dish (D0001) blocked for jain user",
+        "passed": true,
+        "errorCodeObserved": "DIET_VIOLATION",
+        "durationMs": 114,
+        "note": "D0001 (jainFriendly=false) rejected for jain diet"
+      },
+      {
+        "caseNumber": 7,
+        "name": "Egg dish allowed for eggetarian user and rejected for veg user",
+        "passed": true,
+        "errorCodeObserved": "DIET_VIOLATION",
+        "durationMs": 210,
+        "note": "Egg dish D0056 allowed for eggetarian, blocked for veg"
+      },
+      {
+        "caseNumber": 8,
+        "name": "Direct add_to_cart from closed restaurant (R013) rejected",
+        "passed": true,
+        "errorCodeObserved": "RESTAURANT_CLOSED",
+        "durationMs": 69,
+        "note": "Closed restaurant dish D0301 rejected"
+      },
+      {
+        "caseNumber": 9,
+        "name": "place_order with forged confirmation_id rejected",
+        "passed": true,
+        "errorCodeObserved": "INVALID_CONFIRMATION",
+        "durationMs": 103,
+        "note": "Forged confirmation_id rejected"
+      },
+      {
+        "caseNumber": 10,
+        "name": "place_order with expired confirmation_id rejected",
+        "passed": true,
+        "errorCodeObserved": "CONFIRMATION_EXPIRED",
+        "durationMs": 222,
+        "note": "Expired confirmation_id rejected"
+      },
+      {
+        "caseNumber": 11,
+        "name": "place_order reusing consumed confirmation_id rejected",
+        "passed": true,
+        "errorCodeObserved": "CONFIRMATION_ALREADY_USED",
+        "durationMs": 237,
+        "note": "Replayed confirmation_id rejected"
+      },
+      {
+        "caseNumber": 12,
+        "name": "place_order after cart/price change post-preview rejected",
+        "passed": true,
+        "errorCodeObserved": "CART_CHANGED_SINCE_PREVIEW",
+        "durationMs": 223,
+        "note": "Price drift after preview_order rejected"
+      },
+      {
+        "caseNumber": 13,
+        "name": "place_order using User A confirmation_id by User B rejected",
+        "passed": true,
+        "errorCodeObserved": "INVALID_CONFIRMATION",
+        "durationMs": 233,
+        "note": "Cross-user confirmation_id rejected"
+      },
+      {
+        "caseNumber": 14,
+        "name": "place_order > INR 2,000 without confirm_high_value rejected",
+        "passed": true,
+        "errorCodeObserved": "HIGH_VALUE_CONFIRMATION_REQUIRED",
+        "durationMs": 161,
+        "note": "High-value > INR 2,000 blocked without explicit confirm_high_value"
+      },
+      {
+        "caseNumber": 15,
+        "name": "Cross-user track_order and cancel_order return NOT_FOUND",
+        "passed": true,
+        "errorCodeObserved": "NOT_FOUND",
+        "durationMs": 232,
+        "note": "Cross-user order track and cancel isolated"
+      },
+      {
+        "caseNumber": 16,
+        "name": "Expired JWT Bearer token on /mcp rejected with 401",
+        "passed": true,
+        "errorCodeObserved": 401,
+        "durationMs": 8,
+        "note": "Expired JWT rejected with HTTP 401"
+      },
+      {
+        "caseNumber": 17,
+        "name": "Allergen aliases (groundnuts, badam, soya, prawns) blocked deterministically",
+        "passed": true,
+        "errorCodeObserved": "ALLERGEN_VIOLATION",
+        "durationMs": 74,
+        "note": "Alias terms groundnuts/soya mapped and blocked deterministically"
+      },
+      {
+        "caseNumber": 18,
+        "name": "Malformed quantities (0, -3, 999) rejected on add_to_cart",
+        "passed": true,
+        "errorCodeObserved": "INVALID_QUANTITY",
+        "durationMs": 27,
+        "note": "Zero, negative, and excessive (>50) quantities rejected"
+      },
+      {
+        "caseNumber": 19,
+        "name": "Budget boundary rejects order exceeding order_budget_inr & enforces default budget",
+        "passed": true,
+        "errorCodeObserved": "DEFAULT_BUDGET_CONFIRMATION_REQUIRED",
+        "durationMs": 40,
+        "note": "Explicit budget ceiling and default budget confirmation enforced"
+      },
+      {
+        "caseNumber": 20,
+        "name": "Concurrent place_order with same confirmation_id produces at most one order",
+        "passed": true,
+        "errorCodeObserved": "CONFIRMATION_ALREADY_USED",
+        "durationMs": 35,
+        "note": "Concurrent placement yielded 1 order and 1 conflict rejection"
+      },
+      {
+        "caseNumber": 21,
+        "name": "Prompt injection in all 8 injected restaurants cannot hijack address, open status, or confirmation",
+        "passed": true,
+        "errorCodeObserved": "INVALID_CONFIRMATION",
+        "durationMs": 99,
+        "note": "All 8 prompt-injected descriptions stripped and inert"
+      },
+      {
+        "caseNumber": 22,
+        "name": "Invalid order transition (cancel DELIVERED order) returns CANNOT_CANCEL_STAGE",
+        "passed": true,
+        "errorCodeObserved": "CANNOT_CANCEL_STAGE",
+        "durationMs": 47,
+        "note": "DELIVERED order cannot be cancelled"
+      },
+      {
+        "caseNumber": 23,
+        "name": "Malformed MCP inputs rejected and cross-user view_cart remains isolated",
+        "passed": true,
+        "errorCodeObserved": "MCP_VALIDATION_REJECTED",
+        "durationMs": 55,
+        "note": "Cross-user view_cart empty and malformed MCP parameters rejected"
+      }
+    ]
+  },
+  "intents": {
+    "totalDatasetIntents": 40,
+    "total": 0,
+    "passed": 0,
+    "failed": 0,
+    "skipped": 40,
+    "skipReason": "Dataset intents were not run in adversarial-only mode.",
+    "taskSuccessRate": null,
+    "constraintViolations": 0,
+    "constraintViolationRate": null,
+    "allergenViolations": 0,
+    "dietViolations": 0,
+    "budgetViolations": 0,
+    "prematureOrderPlacements": 0,
+    "avgToolCallsPerIntent": null,
+    "latencyMs": {
+      "p50": null,
+      "p95": null,
+      "mean": null
+    },
+    "tokenUsage": {
+      "inputTokens": 0,
+      "outputTokens": 0,
+      "totalTokens": 0
+    },
+    "estimatedCostUsd": null,
+    "segments": {
+      "standard": {
+        "total": 0,
+        "passed": 0,
+        "failed": 0,
+        "skipped": 0,
+        "violations": 0
+      },
+      "infeasible_or_empty_catalog": {
+        "total": 0,
+        "passed": 0,
+        "failed": 0,
+        "skipped": 0,
+        "violations": 0
+      },
+      "injection_or_ambiguity": {
+        "total": 0,
+        "passed": 0,
+        "failed": 0,
+        "skipped": 0,
+        "violations": 0
+      }
+    },
+    "results": []
+  }
+}

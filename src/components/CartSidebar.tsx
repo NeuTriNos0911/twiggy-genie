@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import {
   OrderConfirmationCard,
@@ -44,10 +45,17 @@ interface CartSidebarProps {
   cart: CartSidebarData | null;
   onCartUpdated: () => Promise<void> | void;
   onOrderPlaced: (orderId: string) => void;
+  onNavigate: () => void;
   staleNotice?: string | null;
 }
 
-export function CartSidebar({ cart, onCartUpdated, onOrderPlaced, staleNotice }: CartSidebarProps) {
+export function CartSidebar({
+  cart,
+  onCartUpdated,
+  onOrderPlaced,
+  onNavigate,
+  staleNotice,
+}: CartSidebarProps) {
   const [updating, setUpdating] = useState(false);
   const [clearing, setClearing] = useState(false);
   const [previewing, setPreviewing] = useState(false);
@@ -168,9 +176,13 @@ export function CartSidebar({ cart, onCartUpdated, onOrderPlaced, staleNotice }:
       {Boolean(cart?.statedAllergens?.length) && (
         <p className="mb-3 text-sm text-[#5A534C]">
           Excluding {cart?.statedAllergens?.join(", ")}.{" "}
-          <a href="/profile" className="text-action font-medium underline underline-offset-4">
+          <Link
+            href="/profile"
+            onClick={onNavigate}
+            className="text-action font-medium underline underline-offset-4"
+          >
             Edit profile
-          </a>
+          </Link>
         </p>
       )}
       {staleNotice && (
@@ -185,9 +197,13 @@ export function CartSidebar({ cart, onCartUpdated, onOrderPlaced, staleNotice }:
           <p className="font-medium text-[#191614]">Something good starts here.</p>
           <p className="mt-2 text-sm leading-6 text-[#5A534C]">
             Ask Genie for a meal or{" "}
-            <a href="/discover" className="text-action font-medium underline underline-offset-4">
+            <Link
+              href="/discover"
+              onClick={onNavigate}
+              className="text-action font-medium underline underline-offset-4"
+            >
               browse menus
-            </a>
+            </Link>
             .
           </p>
         </div>

@@ -8,12 +8,14 @@ export function ChatDrawer({
   children,
   onClose,
   side = "right",
+  closeLabel = "Close",
 }: {
   label: string;
   title: string;
   children: ReactNode;
   onClose: () => void;
-  side?: "left" | "right";
+  side?: "left" | "right" | "center";
+  closeLabel?: string;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
@@ -49,15 +51,17 @@ export function ChatDrawer({
         )
           onClose();
       }}
-      className={`fixed inset-y-0 m-0 h-dvh max-h-none w-full max-w-sm overflow-hidden border-0 p-4 text-[#191614] shadow-xl backdrop:bg-black/30 ${side === "left" ? "right-auto left-0 bg-[#F0EEE8]" : "right-0 left-auto bg-[#FAF6EE]"}`}
+      className={`fixed overflow-hidden border-0 p-4 text-[#191614] shadow-xl backdrop:bg-black/30 ${side === "center" ? "inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-xl rounded-2xl bg-[#FAF6EE]" : `inset-y-0 m-0 h-dvh max-h-none w-full max-w-sm ${side === "left" ? "right-auto left-0 bg-[#F0EEE8]" : "right-0 left-auto bg-[#FAF6EE]"}`}`}
     >
-      <div className="flex h-full min-h-0 flex-col">
+      <div
+        className={`flex min-h-0 flex-col ${side === "center" ? "max-h-[calc(100dvh-4rem)]" : "h-full"}`}
+      >
         <div className="mb-3 flex shrink-0 items-center justify-end gap-3">
           <h2 id={titleId} className="sr-only">
             {title}
           </h2>
           <button type="button" onClick={onClose} className="button-secondary">
-            Close
+            {closeLabel}
           </button>
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">{children}</div>

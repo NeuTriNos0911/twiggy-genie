@@ -268,12 +268,15 @@ twiggy-genie/
 │   │   │   ├── groups/           # Collaborative group ordering endpoints (B3)
 │   │   │   └── chat/             # Streaming Genie agent + sessions API
 │   │   ├── mcp/route.ts          # Authenticated Streamable HTTP MCP endpoint
-│   │   ├── chat/page.tsx         # Genie chat workspace + voice + live cart + SSE banner
-│   │   ├── discover/page.tsx     # Restaurant/menu discovery + meal-time strip
-│   │   ├── group/                # Group order index & [code] collaborative room
-│   │   ├── orders/               # Order history & [id] live SSE tracker
+│   │   ├── (workspace)/          # Shared authenticated UI layout; URLs unchanged
+│   │   │   ├── layout.tsx       # Persistent ChatWorkspace + route content
+│   │   │   ├── chat/page.tsx     # Conversation displayed by the shared workspace
+│   │   │   ├── discover/        # Swipeable restaurant cards + menu drawer
+│   │   │   ├── group/           # Group index & [code] collaborative room
+│   │   │   ├── orders/          # Scrollable history & [id] live SSE tracker
+│   │   │   └── profile/         # Diet, allergen, city, budget & address settings
+│   │   ├── chat/                # Persistent conversation, sidebar, draft, cart & voice
 │   │   ├── login/ & signup/      # Email/password + Google OAuth 2.0 SSO
-│   │   ├── profile/page.tsx      # Diet, allergen, city, budget & address settings
 │   │   ├── globals.css
 │   │   ├── layout.tsx
 │   │   └── page.tsx              # Public Twiggy Genie landing page
@@ -340,7 +343,7 @@ stateDiagram-v2
 - **LLM Provider Quotas & Expiration Risk:**
   - `LLM_PROVIDER=google` and `LLM_MODEL=gemini-2.5-flash` are configured on Vercel, while `GOOGLE_GENERATIVE_AI_API_KEY` must be supplied by the project owner. Free-tier Gemini API keys carry RPM/RPD caps; monitor usage before heavy evaluation bursts.
 - **Google OAuth 2.0 SSO:**
-  - Enabled in production via `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`. While Google Auth Platform remains in Testing mode, add reviewer/demo accounts under **Audience → Test users**; standard email/password signup and `POST /api/eval/token` work for any user without restriction.
+  - Enabled in production via `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`. The request uses only `openid email profile`; Google's [current OAuth rules](https://developers.google.com/identity/protocols/oauth2/production-readiness/overview) describe an allowlist exception for these basic identity scopes in External Testing mode. Complete project-owner login is verified; a separate non-owner evaluator login remains unverified. Email/password signup and `POST /api/eval/token` provide independent access paths.
 
 ---
 

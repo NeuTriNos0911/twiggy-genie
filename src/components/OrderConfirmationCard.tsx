@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import styles from "./OrderConfirmationCard.module.css";
 
 export interface OrderPreviewSnapshot {
   confirmationId: string;
@@ -104,45 +105,38 @@ export function OrderConfirmationCard({
       role="region"
       aria-label="Order Confirmation Snapshot"
       data-testid="order-confirmation-card"
-      className="flex flex-col gap-4 rounded-2xl border border-[#E7DEC9] bg-white p-5"
+      className={styles.card}
     >
-      <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0">
-          <p className="text-sm font-medium text-[#157347]">Review your order</p>
-          <h3 className="font-display mt-1 text-2xl font-semibold text-[#1C1917]">
-            {preview.restaurant.name}
-          </h3>
+      <div className={styles.header}>
+        <div className={styles.restaurant}>
+          <p className={styles.label}>Review your order</p>
+          <h3>{preview.restaurant.name}</h3>
         </div>
-        <span className="shrink-0 text-sm text-[#5A534C]">ETA {preview.etaMinutes} min</span>
-      </div>
-
-      <div className="rounded-xl bg-[#FAF6EE] p-3 text-sm leading-6 text-[#5A534C]">
-        <div>
-          <span className="font-semibold">Deliver to:</span> {preview.deliveryAddress}
+        <div className={styles.timing}>
+          <span>ETA {preview.etaMinutes} min</span>
+          <time dateTime={preview.expiresAt}>
+            Until{" "}
+            {new Date(preview.expiresAt).toLocaleTimeString([], {
+              hour: "2-digit",
+              minute: "2-digit",
+            })}
+          </time>
         </div>
-        <p className="mt-1 text-[13px]">
-          Review valid until{" "}
-          {new Date(preview.expiresAt).toLocaleTimeString([], {
-            hour: "2-digit",
-            minute: "2-digit",
-          })}
-        </p>
       </div>
+      <p className={styles.address}>Deliver to: {preview.deliveryAddress}</p>
 
-      <ul className="divide-y divide-[#E7DEC9] text-sm">
+      <ul className={styles.items}>
         {preview.items.map((item) => (
-          <li key={item.dishId} className="flex items-start justify-between gap-3 py-3">
-            <span className="min-w-0 break-words text-[#191614]">
+          <li key={item.dishId}>
+            <span>
               {item.quantity}x {item.name}{" "}
             </span>
-            <span className="shrink-0 font-semibold text-[#191614] tabular-nums">
-              ₹{item.lineTotalInr}
-            </span>
+            <strong>₹{item.lineTotalInr}</strong>
           </li>
         ))}
       </ul>
 
-      <div className="flex items-center justify-between border-t border-[#E6DCCB] pt-4 text-xl font-semibold text-[#1C1917]">
+      <div className={styles.total}>
         <span>Total to pay</span>
         <span>₹{preview.totalInr}</span>
       </div>
@@ -186,7 +180,7 @@ export function OrderConfirmationCard({
         </label>
       )}
 
-      <p className="text-[13px] leading-5 text-[#5A534C]">{preview.crossContaminationDisclaimer}</p>
+      <p className={styles.disclaimer}>{preview.crossContaminationDisclaimer}</p>
 
       {error && (
         <div
@@ -197,21 +191,16 @@ export function OrderConfirmationCard({
         </div>
       )}
 
-      <div className="flex flex-wrap gap-2 pt-1">
+      <div className={styles.actions}>
         <button
           type="button"
           disabled={!canConfirm || submitting}
           onClick={handleConfirmAndPlace}
-          className="button-confirm w-full"
+          className="button-confirm"
         >
           {submitting ? "Placing order..." : `Place order · ₹${preview.totalInr}`}
         </button>
-        <button
-          type="button"
-          disabled={submitting}
-          onClick={onCancel}
-          className="button-secondary w-full"
-        >
+        <button type="button" disabled={submitting} onClick={onCancel} className="button-secondary">
           Back to cart
         </button>
       </div>

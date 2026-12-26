@@ -101,7 +101,7 @@ Production credential values and rotation status are not certified by local test
 No hardcoded demo password is committed to the repository. Reviewers and users have three clean options:
 
 1. **Create a personal account (recommended):** Open https://twiggy-genie-nine-chi.vercel.app/signup, set your name, email, password, city, diet, allergens, address, and default budget, then explore `/discover`, `/chat`, `/group`, and `/orders`.
-2. **Continue with Google (SSO):** Click **Continue with Google** on `/login` or `/signup` (OAuth 2.0 + PKCE `S256`). _(Note: while Google Auth Platform is in Testing mode, non-owner Gmail accounts must be added under Test Users in Google Cloud Console.)_
+2. **Continue with Google (SSO):** Click **Continue with Google** on `/login` or `/signup` (OAuth 2.0 + PKCE `S256`). The app requests only `openid email profile`. Google's [current OAuth rules](https://developers.google.com/identity/protocols/oauth2/production-readiness/overview) allow those basic identity scopes without a test-user allowlist in External Testing mode. A full owner login is verified; a separate non-owner evaluator login still needs verification.
 3. **Instant isolated evaluator token (`POST /api/eval/token`):** Generates a fresh, isolated user (`is_eval = true`) per call with no manual signup.
 
 ---
@@ -226,8 +226,8 @@ PLAYWRIGHT_CHANNEL=chrome \
 
 ## Known Limitations & Operational Longevity
 
-- **Gemini free-tier RPM limit & secret rotation:** Google AI Studio free tier enforces `provider-specific RPM limits` on `gemini-3.5-flash-lite`; heavy multi-step evaluation bursts need `--delay-ms 20000` (with 62s retry backoff built into `src/eval/runner.ts`). Rotate both `GOOGLE_GENERATIVE_AI_API_KEY` and `GOOGLE_CLIENT_SECRET` before wide public sharing since they were entered during interactive setup.
-- **Google OAuth Testing mode & secret rotation:** Add reviewer emails as Test Users while Google Auth Platform is in Testing mode, and rotate `GOOGLE_CLIENT_SECRET` since it was shared during interactive setup.
+- **Gemini free-tier RPM limit:** Google AI Studio free tier enforces provider-specific RPM limits on `gemini-3.5-flash-lite`; heavy multi-step evaluation bursts need `--delay-ms 20000` (with 62s retry backoff built into `src/eval/runner.ts`).
+- **Google credentials and evaluator access:** Replacement Google API/OAuth values are deployed and functionally verified. Old-credential revocation needs confirmation; local `.env.local` still uses both original values and needs synchronization before their retirement. The replacement Gemini key appeared in a chat screenshot and the owner chose to use it for the assignment. Complete owner Google login passed; a separate non-owner evaluator login remains unverified. See `SUBMISSION.md` for cutover evidence and remaining owner actions.
 - **Historical hosting configuration (confirm before release; quotas and availability are not guaranteed):**
   - **Vercel Fluid Compute:** `sin1` (Singapore, co-located with Neon `aws-ap-southeast-1`), `300s` timeout, Standard Deployment Protection (`all_except_custom_domains`) keeps production open to evaluators.
   - **Neon `free_v3`:** `aws-ap-southeast-1`, Postgres 18, `0.25–2 CU` autoscaling with scale-to-zero and `1 GiB` branch cap; monthly compute/transfer counters reset on the 1st of each month (well ahead of 31 January 2027).

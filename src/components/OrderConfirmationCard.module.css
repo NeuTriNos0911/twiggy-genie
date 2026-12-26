@@ -1,0 +1,106 @@
+.card {
+  display: flex;
+  width: 100%;
+  max-width: 560px;
+  min-width: 0;
+  flex-direction: column;
+  gap: 8px;
+  border: 1px solid #e0dbd2;
+  border-radius: 16px;
+  padding: 16px;
+  background: white;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+.restaurant {
+  min-width: 0;
+}
+.label {
+  color: #157347;
+  font-size: 13px;
+}
+.header h3 {
+  margin-top: 2px;
+  overflow-wrap: anywhere;
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.timing {
+  flex-shrink: 0;
+  color: #6b6861;
+  text-align: right;
+  font-size: 13px;
+}
+.timing time {
+  display: block;
+  margin-top: 2px;
+}
+.address {
+  color: #6b6861;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.items li {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding-block: 8px;
+}
+.items li + li {
+  border-top: 1px solid #eeebe5;
+}
+.items span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.items strong {
+  flex-shrink: 0;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.total {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  border-top: 1px solid #e0dbd2;
+  padding-top: 8px;
+  font-size: 18px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.disclaimer {
+  color: #6b6861;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+}
+@media (max-width: 420px) {
+  .header {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .timing {
+    text-align: left;
+  }
+  .timing time {
+    display: inline;
+    margin-left: 8px;
+  }
+  .actions button {
+    width: 100%;
+  }
+}

@@ -2,17 +2,19 @@
 
 Updated 26 December 2026. Live evaluation, migration, release push, deployment and production audits are complete. Owner confirmations are listed below.
 
+The subsequent shared-workspace and chat-choice fixes are a local candidate for review. They have not been pushed or deployed. The current agent now waits for dish selection on browsing requests; the earlier live evaluation and production evidence below apply to the recorded releases, and targeted Gemini conversation regressions are recorded in [chat-selection verification](./eval-results/chat-selection-2026-12-26/README.md). Two scenarios passed, including the original Rava Upma flow; the final Hinglish live scenario is blocked by provider quota. A complete fresh 40-intent evaluation and production verification of this candidate remain unverified.
+
 ## Local verification
 
 Final source verification passed after the approved conversation-first UI revision:
 
-| Check                               | Result                                                                               |
-| ----------------------------------- | ------------------------------------------------------------------------------------ |
-| `npm run ci`                        | Passed: formatting, lint, type checking, tests and production build                  |
-| Vitest                              | 134 passed, 2 live Neon tests intentionally skipped; 21 files passed, 1 file skipped |
-| `npm run test:e2e` (Chrome)         | 12 passed (isolated browser suite); production audit runs separately                 |
-| Deterministic MCP adversarial suite | 23/23 passed; live agent results are listed separately below                         |
-| Existing-cart upgrade regression    | Passed: additive migration retains cart identity and supplies safe defaults          |
+| Check                               | Result                                                                      |
+| ----------------------------------- | --------------------------------------------------------------------------- |
+| `npm run ci`                        | Passed: formatting, lint, type checking, tests and production build         |
+| Vitest                              | 141 passed, 5 opt-in live tests skipped; 21 files passed, 2 files skipped   |
+| `npm run test:e2e` (Chrome)         | 26 passed (isolated browser suite); 2 production audits skipped             |
+| Deterministic MCP adversarial suite | 23/23 passed; live agent results are listed separately below                |
+| Existing-cart upgrade regression    | Passed: additive migration retains cart identity and supplies safe defaults |
 
 Verification commands:
 
@@ -44,6 +46,18 @@ Allergen exclusions remain in checkout until explicitly changed on the profile p
 - GitHub `main` triggers Vercel automatically, so migration was deliberately applied before the release push. No deployment should run against the old schema.
 
 ## Release verification
+
+### Google credential replacement and production cutover (26 December 2026)
+
+The owner created and saved replacement values for `GOOGLE_GENERATIVE_AI_API_KEY` and `GOOGLE_CLIENT_SECRET` in Vercel for Production and Preview. The existing OAuth client ID and redirect URIs were retained. Vercel reported a successful [production redeployment](https://vercel.com/twiggy6/twiggy-genie/HSinUrafPHeJHAUqiBZzjg38qYi9) of source `9ac6dd4` after both updates.
+
+- **Live production audits: 2/2 passed**, including live Gemini chat, all 12 MCP tools and 11 adversarial scenarios.
+- **Deployed UI regressions: 12/12 passed** using production assets with mocked API responses.
+- **Additional live safety checks: 8/8 passed**, including live agent preview and informational-confirmation refusal. Fresh evaluator users created by these eight checks were deleted and cleanup verified.
+- **Complete owner Google login: passed.** A fresh production Continue with Google flow selected the project-owner account, returned through the callback and rendered authenticated chat. This verifies the deployed OAuth token exchange; a separate non-owner evaluator login remains unverified.
+- Both changed variables were observed with Production and Preview scope. Preview was not separately deployed or tested. Old-credential revocation remains unverified. A local check of credential suffixes found that `.env.local` still contains both original values; it needs synchronization before those credentials are retired. The replacement Gemini key was shown in a chat screenshot; the owner explicitly chose to use that key for this assignment. This records a successful functional cutover, without certifying that credential exposure has been eliminated.
+- Fresh local `npm run ci` passed: formatting, lint, type checking, 134 isolated tests and the production build, with two opt-in live database tests skipped. These local checks validate the unchanged application source and updated notes; the live checks above validate the deployed configuration.
+- [Sanitized cutover evidence](./eval-results/credential-update-2026-12-26/production-regressions.json) contains no credential values. No application code, schema or dependency changed, and the 40-intent evaluation was not repeated for this configuration update.
 
 ### Conversation-first UI release (26 December 2026)
 
@@ -98,7 +112,7 @@ Direct Neon verification requires `$env:RUN_LIVE_NEON_TESTS = 'true'` before run
 
 ## Owner confirmations still outstanding
 
-- Rotation status of the previously shared Google API/OAuth secrets is unverified. The authorized tests used configured credentials; successful API calls do not establish that secrets were rotated.
-- Google OAuth Testing-mode access for evaluator accounts is unverified. Email/password signup and the evaluator-token flow are available independently.
+- Replacement Google API/OAuth values are deployed and functionally verified. Old-credential revocation needs confirmation. Local `.env.local` still uses both original values and needs synchronization before their retirement. The owner accepted using the replacement Gemini key after its value appeared in a chat screenshot.
+- Complete Google login is verified for the project owner; a separate non-owner evaluator login is still unverified. The app requests only basic identity scopes (`openid email profile`); Google's [current OAuth rules](https://developers.google.com/identity/protocols/oauth2/production-readiness/overview) describe a Testing-mode allowlist exception for those scopes. Email/password signup and the evaluator-token flow are available independently.
 - The assignment unlock date was not provided. Confirm it precedes public repository creation (`2026-12-22T09:47:15Z`).
 - Continued hosting/quota availability through any required review deadline depends on the owner account and provider limits.

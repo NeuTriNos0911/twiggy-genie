@@ -19,7 +19,7 @@ import { loadDatasetFromDirectory, seedDatabase } from "@/db/seed";
 import { verifyAccessToken } from "@/lib/jwt";
 import { placeOrder } from "@/services/orders";
 import { previewOrder } from "@/services/orders";
-import { addCartItem, updateCartItemQuantity } from "@/services/cart";
+import { addCartItem, getActiveCart, updateCartItemQuantity } from "@/services/cart";
 import { POST as cartPost } from "@/app/api/cart/route";
 
 const TEST_AUTH_SECRET = "genie-phase4-integration-secret-at-least-32-chars!";
@@ -100,6 +100,111 @@ async function issueEvalUser(profile: {
 }
 
 describe("Phase 4: Genie AI Agent, Authenticated MCP Consumption & Confirmation Gate", () => {
+  it("presents suggestions without changing the cart, and retains their exact catalogue IDs", async () => {
+    const user = await issueEvalUser({ diet: "veg", allergens: [], city: "Bengaluru" });
+    let step = 0;
+    const turn = await runGenieChat({
+      auth: { userId: user.userId },
+      bearerToken: user.token,
+      db,
+      messages: [{ role: "user", content: "Find a light South Indian breakfast under 250" }],
+      modelOverride: new MockLanguageModelV4({
+        doStream: async () =>
+          ++step === 1
+            ? makeToolCallStream("search_restaurants", {
+                city: "Bengaluru",
+                cuisine: "South Indian",
+                max_price: 250,
+              })
+            : makeTextStream(
+                "Rava Upma (Regular) is INR 228 at Chaat Hub 1. Which dish would you like?",
+              ),
+      }),
+    });
+    await turn.response.text();
+    await turn.observabilityPromise;
+    expect((await getActiveCart({ userId: user.userId }, { db })).items).toHaveLength(0);
+    const [session] = await db
+      .select()
+      .from(schema.conversationSessions)
+      .where(eq(schema.conversationSessions.id, turn.conversationId));
+    expect(session!.stateJson).toMatchObject({
+      catalogueDishes: expect.arrayContaining([
+        {
+          dish_id: "D0009",
+          restaurant_id: "R001",
+          restaurant_name: "Chaat Hub 1",
+          name: "Rava Upma (Regular)",
+          price_inr: 228,
+        },
+      ]),
+    });
+  });
+
+  it.each([
+    "Rava Upma (Regular)",
+    "I choose Rava Upma",
+    "the second option please",
+    "ye Rava Upma wala",
+  ])("adds and previews a natural selection after browsing: %s", async (selection) => {
+    const user = await issueEvalUser({
+      diet: "veg",
+      allergens: [],
+      city: "Bengaluru",
+      budget: 5000,
+    });
+    let browseStep = 0;
+    const browsing = await runGenieChat({
+      auth: { userId: user.userId },
+      bearerToken: user.token,
+      db,
+      messages: [{ role: "user", content: "Show me food under 300" }],
+      modelOverride: new MockLanguageModelV4({
+        doStream: async () =>
+          ++browseStep === 1
+            ? makeToolCallStream("search_restaurants", {
+                city: "Bengaluru",
+                cuisine: "South Indian",
+                max_price: 250,
+              })
+            : makeTextStream(
+                "1. Lemon Rice (Regular) INR 228. 2. Rava Upma (Regular) INR 228 at Chaat Hub 1. Which dish would you like?",
+              ),
+      }),
+    });
+    await browsing.response.text();
+    await browsing.observabilityPromise;
+    let step = 0;
+    const selected = await runGenieChat({
+      auth: { userId: user.userId },
+      bearerToken: user.token,
+      db,
+      sessionId: browsing.conversationId,
+      messages: [{ role: "user", content: selection }],
+      modelOverride: new MockLanguageModelV4({
+        doStream: async (opts) => {
+          expect(JSON.stringify(opts.prompt)).toContain("D0009");
+          expect(opts.tools?.some((tool) => tool.name === "add_to_cart")).toBe(true);
+          step++;
+          if (step === 1)
+            return makeToolCallStream("add_to_cart", { dish_id: "D0009", quantity: 1 });
+          if (step === 2) return makeToolCallStream("preview_order", {});
+          return makeTextStream("Your selected dish is ready to review.");
+        },
+      }),
+    });
+    await selected.response.text();
+    const obs = await selected.observabilityPromise;
+    expect(obs.toolTraces.find((trace) => trace.toolName === "add_to_cart")?.success).toBe(true);
+    expect(obs.toolTraces.find((trace) => trace.toolName === "preview_order")?.success).toBe(true);
+    expect((await getActiveCart({ userId: user.userId }, { db })).items).toMatchObject([
+      { dishId: "D0009", quantity: 1 },
+    ]);
+    expect(
+      await db.select().from(schema.orders).where(eq(schema.orders.userId, user.userId)),
+    ).toHaveLength(0);
+  });
+
   let pgClient: PGlite;
   let db: PgliteDatabase<typeof schema>;
   let prevAuthSecret: string | undefined;

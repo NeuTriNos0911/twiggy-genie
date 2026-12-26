@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
 import { TwiggyBrandLogo } from "@/components/AppNav";
 import styles from "./chat.module.css";
@@ -37,14 +37,17 @@ export function ConversationSidebar({
   onSelectSession,
   onNewConversation,
   busy,
+  onNavigate,
 }: {
   sessions: SessionSummary[];
   activeSessionId?: string;
   onSelectSession: (id: string) => void;
   onNewConversation: () => void;
   busy: boolean;
+  onNavigate: () => void;
 }) {
   const router = useRouter();
+  const pathname = usePathname();
   const [signingOut, setSigningOut] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -65,7 +68,7 @@ export function ConversationSidebar({
 
   return (
     <div className={styles.sidebarContent}>
-      <Link href="/" className={styles.brand}>
+      <Link href="/chat" onClick={onNavigate} className={styles.brand}>
         <TwiggyBrandLogo />
         <span>Twiggy Genie</span>
       </Link>
@@ -90,7 +93,13 @@ export function ConversationSidebar({
           <span className="whitespace-nowrap">New chat</span>
         </button>
         {destinations.map((item) => (
-          <Link key={item.href} href={item.href} className={styles.navItem}>
+          <Link
+            key={item.href}
+            href={item.href}
+            onClick={onNavigate}
+            aria-current={pathname.startsWith(item.href) ? "page" : undefined}
+            className={`${styles.navItem} ${pathname.startsWith(item.href) ? styles.selected : ""}`}
+          >
             <svg
               aria-hidden="true"
               viewBox="0 0 24 24"
@@ -132,7 +141,12 @@ export function ConversationSidebar({
         )}
       </div>
       <div className={styles.account}>
-        <Link href="/profile" className={styles.navItem}>
+        <Link
+          href="/profile"
+          onClick={onNavigate}
+          className={`${styles.navItem} ${pathname === "/profile" ? styles.selected : ""}`}
+          aria-current={pathname === "/profile" ? "page" : undefined}
+        >
           <svg
             aria-hidden="true"
             viewBox="0 0 24 24"

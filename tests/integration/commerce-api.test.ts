@@ -203,6 +203,65 @@ describe("Phase 2 Commerce API integration: search, ETA, cart, guardrails, lifec
     expect(page1Ids.filter((id) => page2Ids.includes(id))).toHaveLength(0);
   });
 
+  it("keeps biryani availability tied to actual city menus rather than restaurant branding", async () => {
+    const user = await issueProfileToken({ diet: "veg", allergens: ["peanut"], city: "Bengaluru" });
+    const headers = { authorization: `Bearer ${user.token}` };
+    const local = await restaurantsSearchGet(
+      new NextRequest("http://localhost:3000/api/restaurants?cuisine=Biryani&limit=50", {
+        headers,
+      }),
+    );
+    expect(local.status).toBe(200);
+    expect(await local.json()).toMatchObject({ city: "Bengaluru", results: [] });
+
+    const brandedMenu = await restaurantMenuGet(
+      new NextRequest("http://localhost:3000/api/restaurants/R031/menu", { headers }),
+      { params: Promise.resolve({ id: "R031" }) },
+    );
+    const menu = (await brandedMenu.json()) as {
+      restaurant: { cuisine: string };
+      dishes: Array<{ name: string }>;
+    };
+    expect(menu.restaurant.cuisine).toBe("Desserts");
+    expect(menu.dishes.length).toBeGreaterThan(0);
+    expect(menu.dishes.every((dish) => !/biryani/i.test(dish.name))).toBe(true);
+
+    const otherCity = await restaurantsSearchGet(
+      new NextRequest(
+        "http://localhost:3000/api/restaurants?city=Hyderabad&cuisine=Biryani&maxPrice=350&maxSpiceLevel=4&limit=50",
+        { headers },
+      ),
+    );
+    expect(otherCity.status).toBe(200);
+    const results = (await otherCity.json()) as {
+      city: string;
+      results: Array<{
+        city: string;
+        isOpen: boolean;
+        matchingDishes: Array<{
+          name: string;
+          vegType: string;
+          allergens: string[];
+          priceInr: number;
+          spiceLevel: number;
+        }>;
+      }>;
+    };
+    expect(results.city).toBe("Hyderabad");
+    expect(results.results.length).toBeGreaterThan(0);
+    for (const restaurant of results.results) {
+      expect(restaurant.city).toBe("Hyderabad");
+      expect(restaurant.isOpen).toBe(true);
+      for (const dish of restaurant.matchingDishes) {
+        expect(dish.name).toMatch(/biryani/i);
+        expect(dish.vegType).toBe("veg");
+        expect(dish.allergens).not.toContain("peanut");
+        expect(dish.priceInr).toBeLessThanOrEqual(350);
+        expect(dish.spiceLevel).toBeLessThanOrEqual(4);
+      }
+    }
+  });
+
   it("supports fuzzy typo search while never silently substituting uncertain named restaurants", async () => {
     const user = await issueProfileToken({
       diet: "nonveg",

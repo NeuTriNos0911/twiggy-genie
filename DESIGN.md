@@ -1,12 +1,12 @@
 # Twiggy Genie UI direction
 
-Status: the owner-approved conversation-first chat revision is pushed and deployed. It supersedes the earlier three-column chat layout. GitHub CI, two live production audits, 12 deployed-assets UI tests and eight additional safety checks passed; release evidence is in [SUBMISSION.md](./SUBMISSION.md). The broader discovery, account and tracking visual pass remains future work.
+Status: the shared-workspace revision is implemented locally for owner review. Discover, groups, order history, tracking and profile now share the conversation sidebar and header. The earlier conversation-first chat revision remains the deployed release; its production evidence is in [SUBMISSION.md](./SUBMISSION.md). This local revision has not been pushed or deployed.
 
 ## Product and journey
 
 Twiggy is a food-ordering app for people choosing meals across six Indian cities. Genie supports English, Hindi and Hinglish. The main journey is: describe a meal, compare suitable dishes, edit the cart, review the exact total and address, explicitly confirm, then track the order.
 
-Design for a person deciding what to eat on a phone. Food names, price, arrival estimate and the next action should be easy to find. The chat and cart are the first implementation scope; discovery, account pages and tracking follow afterward.
+Design for a person deciding what to eat on a phone. Food names, price, arrival estimate and the next action should be easy to find. Meal discovery, group ordering and order history belong in the same workspace as chat, with the cart available on demand throughout.
 
 ## Visual direction
 
@@ -37,16 +37,32 @@ Use 15px chat replies with 28px line height, 16px input text, 14px navigation an
 - Use one conversation column, capped at 820px including its gutters. Assistant messages have no outer card; user messages use a quiet rounded bubble.
 - At 768px and wider, show a collapsible 256px sidebar containing New chat, discovery, groups, orders, recent chats and account actions. Keep history titles on a single line, without repeated state badges. At smaller widths, open that navigation in a left modal drawer.
 - Keep the cart closed by default on every viewport. The header always exposes Cart with its item count; the right modal drawer preserves the draft and transcript position. Recent orders are reached through Orders. Show one compact tracking strip only when an order is active.
-- Center one meal-time greeting and three short starter chips in an empty conversation. Show up to two eligible usual dishes as quiet links. Once messages exist, move the composer to the bottom and remove the welcome content.
+- Center one meal-time greeting in an empty conversation. Show up to two eligible usual dishes as quiet links, followed by three short starter chips directly above the composer. Once messages exist, move the composer to the bottom and remove the welcome content.
 - Grow the textarea from one row with content, up to 160px. Keep microphone and voice-settings icons beside a round Send/Stop button. Voice settings open in a small popover; final dictation fills the editable input rather than adding another transcript panel.
 - Display compact tool activity such as "Finding restaurants" and "Updating your cart". Preserve the real tool name and execution state in an expandable disclosure, and keep useful recommendation cards visible.
 - Preserve composition-safe Enter, Shift+Enter, inline retry, failed-message draft recovery, live streaming and SSE tracking. Stored conversation states and server transitions retain their existing meaning without raw state badges in the interface.
+- Follow the latest reply as streamed text, tool results and order review change height. Observe the actual message layout as well as message updates. Scrolling up pauses following; a Jump to latest control resumes it. Keep this behaviour when the viewport or composer changes height.
+- Browsing and recommendations show eligible choices and wait for a selection. Constraints such as a ₹300 budget do not authorize adding a dish. A bare dish name or a natural follow-up such as "I choose Rava Upma" selects the exact previously offered dish. Direct Add controls and conversational selections add the dish and open a centred review popup. Final placement uses the explicit Place order control or a later chat confirmation. If a provider reply stops after a successful add, the UI requests the review through the existing REST service without adding again.
+
+## Shared panels and discovery
+
+The App Router route group `(workspace)` keeps one sidebar, header and cart mounted while replacing the centre panel. Public URLs remain `/chat`, `/discover`, `/group`, `/orders` and `/profile`, including existing group and order detail URLs. Returning to chat retains its transcript and draft. Navigating away stops voice capture and speech playback.
+
+Discover restaurants in one native horizontal scroll-snap rail with varied restaurant and café interior photographs. Use the same stable image for each outlet in discovery and group rooms; credits and source licences are in [docs/image-credits.md](./docs/image-credits.md). Load the full supplied city's collection using the existing API's 50-result limit (the dataset has 20 restaurants per city), with no separate pagination row or position counter. Phone users can swipe either way; desktop and keyboard users have arrow controls and arrow keys. Show the restaurant, cuisine, rating, estimated arrival and eligible starting price, with dish additions and a full-menu drawer. Respect reduced motion. Images are illustrative stock photography, not verified photographs of individual catalogue outlets.
+
+Search only the selected city. An empty result says "No matches found." without additional city suggestions or background cross-city lookups. The existing city filter remains available for an intentional change. Retain price, spice, open-only, query and cuisine parameters, and continue enforcing stored diet and allergens in the service. Never silently change the city or invent unavailable dishes. Only real catalogue cuisines appear in the filter.
+
+Profile asks for a city, delivery address and food preferences. Do not expose latitude or longitude fields or resubmit hidden coordinate values. The existing service retains coordinates for an unchanged city and applies its city defaults when the city changes without explicit coordinates.
+
+Group history and personal order history have bounded, keyboard-scrollable regions so older entries remain reachable without stretching the entire workspace. Completed orders use a View order action. Group creation begins with the same restaurant cards as discovery; a setup drawer holds the group name, invite expiry and host-approval choice. Inside a group, show the selected restaurant and a searchable menu as the main content. Keep member approvals and the shared cart in separate native drawers. Switching restaurants with items requires explicit confirmation before clearing the cart. Group review shows item totals, address and the required budget and high-value acknowledgements before placement. All panels share the on-demand personal cart, and menu additions refresh its count.
+
+Local Chrome verification covers 26 browser regressions, including retained draft/transcript, mobile navigation, native touch swipes, keyboard carousel controls, scrolling to the final history entry, full-city results, city-only empty states, review popups, interrupted-reply recovery, group setup and group confirmation gates. Mocked captures at 1920, 1440, 768, 390 and 320px showed no document or inner-panel horizontal overflow. Earlier screenshots provide the comparison with the stacked group panels. Safari, physical-device soft keyboards and a complete screen-reader audit remain unverified. No dependencies, service rules or database contracts changed in this revision.
 
 ## Cart and checkout
 
 Give each dish a clear name, quantity control and line total. Keep the restaurant and estimated delivery time together. Distinguish subtotal, fees and total; make the total and next action prominent. Use real service responses for all amounts and availability.
 
-The main cart action is "Review order". The confirmation surface shows items, exact total, delivery address and required acknowledgements. Its final action says "Place order" with the amount. Budget and high-value acknowledgements remain explicit and separately enforced. Prevent repeated submissions while placement is in progress.
+The main cart action is "Review order". The confirmation surface is capped at 560px, with compact restaurant, ETA, expiry, address, item and total rows. Desktop actions share one row; narrow phones stack them with 44px targets. Keep all required acknowledgements and allergen information readable. Its final action says "Place order" with the amount. Budget and high-value acknowledgements remain explicit and separately enforced. Prevent repeated submissions while placement is in progress.
 
 Show the current total cap and allergen exclusions where they affect the decision. Keep their real editing paths: explicit chat updates for the total cap and the profile flow for allergen changes. An invalidated preview should lead clearly to a fresh review. Failed edits retain the actual cart and show the reason beside the relevant action.
 

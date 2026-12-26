@@ -36,6 +36,18 @@ export const pendingPreviewSchema = z.object({
 });
 
 export const conversationStatePayloadSchema = z.object({
+  catalogueDishes: z
+    .array(
+      z.object({
+        dish_id: z.string(),
+        restaurant_id: z.string(),
+        restaurant_name: z.string(),
+        name: z.string(),
+        price_inr: z.number(),
+      }),
+    )
+    .max(60)
+    .default([]),
   activeConstraints: activeConstraintsSchema.default({ statedAllergens: [] }),
   cartRevision: cartRevisionSchema.default({
     cartId: null,
@@ -66,6 +78,41 @@ export interface LoadedConversationSession {
 }
 
 export type UserConfirmationIntent = "affirm" | "decline" | "neutral";
+
+/** Remember exact catalogue references across turns; merchant names remain untrusted data. */
+export function rememberCatalogueDishes(
+  payload: ConversationStatePayload,
+  output: Record<string, unknown>,
+) {
+  const restaurants = Array.isArray(output.results)
+    ? output.results
+    : output.restaurant && Array.isArray(output.dishes)
+      ? [{ ...output.restaurant, matching_dishes: output.dishes }]
+      : [];
+  const remembered = new Map(payload.catalogueDishes.map((dish) => [dish.dish_id, dish]));
+  for (const restaurant of restaurants) {
+    if (!restaurant || typeof restaurant !== "object") continue;
+    const rest = restaurant as Record<string, unknown>;
+    if (typeof rest.name !== "string" || !Array.isArray(rest.matching_dishes)) continue;
+    for (const candidate of rest.matching_dishes) {
+      const parsed = z
+        .object({
+          dish_id: z.string().regex(/^D\d{4}$/),
+          restaurant_id: z.string().regex(/^R\d{3}$/),
+          name: z.string().min(1).max(500),
+          price_inr: z.number().nonnegative(),
+          safe_for_user: z.literal(true),
+        })
+        .safeParse(candidate);
+      if (!parsed.success) continue;
+      const { dish_id, restaurant_id, name, price_inr } = parsed.data;
+      const dish = { dish_id, restaurant_id, name, price_inr };
+      remembered.delete(dish.dish_id);
+      remembered.set(dish.dish_id, { ...dish, restaurant_name: rest.name.slice(0, 500) });
+    }
+  }
+  payload.catalogueDishes = [...remembered.values()].slice(-60);
+}
 
 const DECLINE_PATTERNS = [
   /\b(no|nope|nah|nahi|nahin|don't|do not|dont|cancel|stop|never\s*mind|not yet|hold on|wait|rehne\s*do|mat\s*karo|band\s*karo|nahi\s*chahiye)\b|(?:नहीं|रहने\s*दो|मत\s*करो|कैंसल)/iu,
@@ -650,6 +697,7 @@ export function reconcileStateOnTurnStart(
   statusNote?: string;
 } {
   const nextPayload: ConversationStatePayload = {
+    catalogueDishes: [...payload.catalogueDishes],
     activeConstraints: updateConstraintsFromUserText(payload.activeConstraints, userText),
     cartRevision: { ...payload.cartRevision },
     pendingPreview: payload.pendingPreview ? { ...payload.pendingPreview } : null,
