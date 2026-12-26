@@ -240,17 +240,19 @@ PLAYWRIGHT_CHANNEL=chrome \
 
 ## Web Application Routes
 
-| Route               | Purpose                                                                                                           |
-| ------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| `/`                 | Twiggy Genie warm cream/orange showcase (`AppNav`), CTAs, and overview                                            |
-| `/login`, `/signup` | Session cookie + JWT Bearer auth and **Continue with Google** OAuth 2.0 SSO                                       |
-| `/profile`          | Name, city, delivery address, coordinates, dietary policy, allergens, and default budget settings                 |
-| `/discover`         | Restaurant & dish search with cuisine/budget/spice/open filters, meal-time chips, cart & single-restaurant swap   |
-| `/chat`             | Desktop 3-column / mobile drawer workspace: history, voice controls, meal-time tips, `"Your Usual"`, live cart    |
-| `/group`            | Create expiring group ordering invite links or join hosted/invited group orders                                   |
-| `/group/[code]`     | Collaborative group cart: host approval, per-participant diet/allergen enforcement, ownership, host-only checkout |
-| `/orders`           | Order history with lifecycle badges, cancellation for `PLACED`/`ACCEPTED`, and links to live tracking             |
-| `/orders/[id]`      | Live order tracker subscribing to `GET /api/orders/[id]/stream` (SSE) with reconnect & 4s polling fallback        |
+| Route               | Purpose                                                                                                                |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `/`                 | Twiggy Genie warm cream/orange showcase (`AppNav`), CTAs, and overview                                                 |
+| `/login`, `/signup` | Session cookie + JWT Bearer auth and **Continue with Google** OAuth 2.0 SSO                                            |
+| `/profile`          | Name, city, delivery address, dietary policy, allergens, and default budget settings                                   |
+| `/discover`         | Restaurant & dish search with cuisine/budget/spice/open filters, meal-time chips, cart & single-restaurant swap        |
+| `/chat`             | Shared conversation workspace: history, automatic-language voice input, meal-time tips, `"Your Usual"`, on-demand cart |
+| `/group`            | Create expiring group ordering invite links or join hosted/invited group orders                                        |
+| `/group/[code]`     | Collaborative group cart: host approval, per-participant diet/allergen enforcement, ownership, host-only checkout      |
+| `/orders`           | Order history with lifecycle badges, cancellation for `PLACED`/`ACCEPTED`, and links to live tracking                  |
+| `/orders/[id]`      | Live order tracker subscribing to `GET /api/orders/[id]/stream` (SSE) with reconnect & 4s polling fallback             |
+
+Local follow-up, awaiting deployment: the sun/moon button switches light and dark mode and remembers the choice. Mic input detects language through Gemini, fills the editable draft and enables spoken replies automatically. Pause or tap the mic to finish recording; Stop audio and the speaker control remain available. The authenticated `POST /api/voice/transcribe` endpoint accepts recordings up to 1 MB, with a client recording cap of 30 seconds and a per-user limit of six requests per minute. Transcription uses the existing Gemini key and quota; the app does not save recordings. Browser voice playback depends on installed voices. Local generated-audio evidence is in [the transcription report](./eval-results/voice-ui-local/live-transcription.json).
 
 ---
 

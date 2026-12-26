@@ -169,30 +169,33 @@ function TrackOrderContent() {
   return (
     <section className={`${panelStyles.page} ${panelStyles.narrow}`} aria-label="Order tracking">
       <div className="flex items-center justify-between gap-2">
-        <Link href="/orders" className="text-xs font-semibold text-[#5A534C] hover:underline">
+        <Link
+          href="/orders"
+          className="text-xs font-semibold text-[var(--ink-muted)] hover:underline"
+        >
           ← Back to Orders
         </Link>
-        <span className="rounded-full bg-[#F4EDE0] px-3 py-0.5 font-mono text-[11px] text-[#5A534C]">
+        <span className="rounded-full bg-[var(--surface-warm)] px-3 py-0.5 font-mono text-[11px] text-[var(--ink-muted)]">
           Live sync: {streamMode}
         </span>
       </div>
 
       {loading ? (
-        <div className="rounded-3xl border border-[#E7DEC9] bg-white p-8 text-sm text-[#5A534C]">
+        <div className="rounded-3xl border border-[var(--hairline)] bg-[var(--surface)] p-8 text-sm text-[var(--ink-muted)]">
           Loading order telemetry...
         </div>
       ) : !order ? (
-        <div className="rounded-3xl border border-red-200 bg-red-50 p-6 text-sm text-red-800">
+        <div className="rounded-3xl border border-[var(--error-border)] bg-[var(--error-surface)] p-6 text-sm text-[var(--error-ink)]">
           {error ?? "Order not found."}
         </div>
       ) : (
-        <div className="space-y-6 rounded-3xl border border-[#E7DEC9] bg-white p-6 shadow-xs sm:p-8">
-          <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#E7DEC9] pb-4">
+        <div className="space-y-6 rounded-3xl border border-[var(--hairline)] bg-[var(--surface)] p-6 shadow-xs sm:p-8">
+          <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[var(--hairline)] pb-4">
             <div>
-              <h1 className="font-display text-3xl font-semibold text-[#191614]">
+              <h1 className="font-display text-3xl font-semibold text-[var(--ink)]">
                 {order.restaurant.name}
               </h1>
-              <p className="mt-0.5 font-mono text-xs text-[#5A534C]">
+              <p className="mt-0.5 font-mono text-xs text-[var(--ink-muted)]">
                 Order {order.orderId} · {order.restaurant.city}
               </p>
             </div>
@@ -201,22 +204,22 @@ function TrackOrderContent() {
                 data-testid="tracked-order-status"
                 className={`inline-block rounded-full px-3 py-1 font-mono text-xs font-bold ${
                   order.status === "CANCELLED"
-                    ? "bg-red-100 text-red-800"
+                    ? "bg-[var(--error-surface)] text-[var(--error-ink)]"
                     : order.status === "DELIVERED"
-                      ? "bg-[#157347] text-white"
-                      : "bg-orange-100 text-[#C74108]"
+                      ? "bg-[var(--leaf)] text-white"
+                      : "bg-[var(--warning-surface)] text-[var(--accent)]"
                 }`}
               >
                 {order.status}
               </span>
-              <div className="mt-1 text-xs text-[#5A534C]">
+              <div className="mt-1 text-xs text-[var(--ink-muted)]">
                 Remaining ETA: {order.remainingMinutes} min
               </div>
             </div>
           </div>
 
           {order.status === "CANCELLED" && (
-            <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-800">
+            <div className="rounded-xl border border-[var(--error-border)] bg-[var(--error-surface)] px-4 py-3 text-xs text-[var(--error-ink)]">
               Order cancelled at{" "}
               {order.cancelledAt ? new Date(order.cancelledAt).toLocaleString() : "N/A"}.
               {order.cancellationReason ? ` Reason: ${order.cancellationReason}` : ""}
@@ -224,15 +227,15 @@ function TrackOrderContent() {
           )}
 
           <section aria-label="Order Lifecycle Timeline" className="space-y-3">
-            <h2 className="text-sm font-bold text-[#1C1917]">Lifecycle Stages</h2>
+            <h2 className="text-sm font-bold text-[var(--ink)]">Lifecycle Stages</h2>
             <ol className="space-y-2.5">
               {order.timeline.map((stage) => (
                 <li
                   key={stage.status}
                   className={`flex items-center justify-between rounded-xl border px-3.5 py-2.5 text-xs ${
                     stage.reached
-                      ? "border-emerald-200 bg-[#ECFDF5] text-[#15803D]"
-                      : "border-[#E6DCCB] bg-white text-[#78716C]"
+                      ? "border-emerald-200 bg-[var(--success-surface)] text-[var(--success)]"
+                      : "border-[var(--border)] bg-[var(--surface)] text-[var(--workspace-muted)]"
                   }`}
                 >
                   <span className="font-mono font-semibold">{stage.status}</span>
@@ -244,11 +247,11 @@ function TrackOrderContent() {
             </ol>
           </section>
 
-          <section className="space-y-2 border-t border-[#E6DCCB] pt-4 text-xs">
-            <div className="text-[#44403C]">
+          <section className="space-y-2 border-t border-[var(--border)] pt-4 text-xs">
+            <div className="text-[var(--workspace-text)]">
               <span className="font-semibold">Delivery Address:</span> {order.deliveryAddress}
             </div>
-            <ul className="divide-y divide-[#E6DCCB] pt-2">
+            <ul className="divide-y divide-[var(--border)] pt-2">
               {order.items.map((item) => (
                 <li key={item.dishId} className="flex justify-between py-1.5">
                   <span>
@@ -258,14 +261,14 @@ function TrackOrderContent() {
                 </li>
               ))}
             </ul>
-            <div className="flex justify-between border-t border-[#E6DCCB] pt-2 text-sm font-bold">
+            <div className="flex justify-between border-t border-[var(--border)] pt-2 text-sm font-bold">
               <span>Total Paid</span>
               <span>₹{order.totalInr}</span>
             </div>
           </section>
 
           {error && (
-            <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800">
+            <div className="rounded-xl border border-[var(--error-border)] bg-[var(--error-surface)] px-3 py-2 text-xs text-[var(--error-ink)]">
               {error}
             </div>
           )}
@@ -274,7 +277,7 @@ function TrackOrderContent() {
             <button
               type="button"
               onClick={fetchSnapshot}
-              className="rounded-full border border-[#D8CCB5] bg-white px-5 py-2 text-xs font-semibold text-[#191614] hover:bg-[#F4EDE0]"
+              className="rounded-full border border-[var(--control-border)] bg-[var(--surface)] px-5 py-2 text-xs font-semibold text-[var(--ink)] hover:bg-[var(--surface-warm)]"
             >
               Refresh Status
             </button>
@@ -300,7 +303,7 @@ export default function TrackOrderPage() {
     <Suspense
       fallback={
         <div className={panelStyles.page}>
-          <div className="rounded-3xl border border-[#E7DEC9] bg-white p-8 text-sm text-[#5A534C]">
+          <div className="rounded-3xl border border-[var(--hairline)] bg-[var(--surface)] p-8 text-sm text-[var(--ink-muted)]">
             Loading live order timeline…
           </div>
         </div>

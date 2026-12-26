@@ -154,8 +154,8 @@ export default function DiscoverPage() {
       role="status"
       className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border px-4 py-2.5 text-xs font-medium ${
         feedback.type === "ok"
-          ? "border-emerald-200 bg-[#ECFDF5] text-[#15803D]"
-          : "border-red-200 bg-red-50 text-red-800"
+          ? "border-emerald-200 bg-[var(--success-surface)] text-[var(--success)]"
+          : "border-[var(--error-border)] bg-[var(--error-surface)] text-[var(--error-ink)]"
       }`}
     >
       <span>{feedback.text}</span>
@@ -163,7 +163,7 @@ export default function DiscoverPage() {
         <button
           type="button"
           onClick={() => addDishToCart(conflictDishId, true)}
-          className="rounded-lg bg-[#EA580C] px-3 py-1 text-xs font-semibold text-white"
+          className="rounded-lg bg-[var(--action)] px-3 py-1 text-xs font-semibold text-white"
         >
           Replace cart &amp; add
         </button>
@@ -174,10 +174,10 @@ export default function DiscoverPage() {
   return (
     <section className={panelStyles.page} aria-label="Discover meals">
       <div className="flex flex-col gap-1">
-        <h1 className="font-display text-3xl font-semibold tracking-tight text-[#191614]">
+        <h1 className="font-display text-3xl font-semibold tracking-tight text-[var(--ink)]">
           Discover Restaurants &amp; Menus
         </h1>
-        <p className="text-sm text-[#5A534C]">
+        <p className="text-sm text-[var(--ink-muted)]">
           Filtered automatically by your stored dietary preferences and allergen guardrails.
         </p>
       </div>
@@ -185,9 +185,9 @@ export default function DiscoverPage() {
       {mealContext && (
         <div
           data-testid="discover-meal-time-strip"
-          className="flex flex-wrap items-center gap-2 rounded-2xl border border-[#E7DEC9] bg-[#F4EDE0]/70 px-4 py-2.5 text-xs"
+          className="flex flex-wrap items-center gap-2 rounded-2xl border border-[var(--hairline)] bg-[var(--surface-warm)]/70 px-4 py-2.5 text-xs"
         >
-          <span className="font-semibold text-[#C74108]">Good for {mealContext.label}:</span>
+          <span className="font-semibold text-[var(--accent)]">Good for {mealContext.label}:</span>
           {mealContext.recommendedCuisines
             .filter((c) => (CUISINES as readonly string[]).includes(c))
             .map((c) => (
@@ -199,8 +199,8 @@ export default function DiscoverPage() {
                 }}
                 className={`rounded-full px-3 py-1 font-medium transition ${
                   cuisine === c
-                    ? "bg-[#E8520E] text-white"
-                    : "border border-[#D8CCB5] bg-white text-[#191614] hover:bg-[#FAF6EE]"
+                    ? "bg-action text-white"
+                    : "border border-[var(--control-border)] bg-[var(--surface)] text-[var(--ink)] hover:bg-[var(--canvas)]"
                 }`}
               >
                 {c}
@@ -211,7 +211,7 @@ export default function DiscoverPage() {
 
       <form
         onSubmit={handleFilterSubmit}
-        className="grid gap-3 rounded-2xl border border-[#E7DEC9] bg-white p-4 sm:grid-cols-2 xl:grid-cols-4"
+        className="grid gap-3 rounded-2xl border border-[var(--hairline)] bg-[var(--surface)] p-4 sm:grid-cols-2 xl:grid-cols-4"
       >
         <input
           type="search"
@@ -219,13 +219,13 @@ export default function DiscoverPage() {
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Search dish or restaurant..."
           aria-label="Search dish or restaurant"
-          className="rounded-xl border border-[#D8CCB5] bg-white px-3 py-2 text-sm focus:border-[#E8520E] focus:outline-none sm:col-span-2"
+          className="rounded-xl border border-[var(--control-border)] bg-[var(--surface)] px-3 py-2 text-sm focus:border-[var(--accent)] focus:outline-none sm:col-span-2"
         />
         <select
           aria-label="City filter"
           value={city}
           onChange={(e) => setCity(e.target.value)}
-          className="rounded-xl border border-[#D8CCB5] bg-white px-3 py-2 text-sm"
+          className="rounded-xl border border-[var(--control-border)] bg-[var(--surface)] px-3 py-2 text-sm"
         >
           <option value="">Default profile city</option>
           {CITIES.filter(Boolean).map((c) => (
@@ -238,7 +238,7 @@ export default function DiscoverPage() {
           aria-label="Cuisine filter"
           value={cuisine}
           onChange={(e) => setCuisine(e.target.value)}
-          className="rounded-xl border border-[#D8CCB5] bg-white px-3 py-2 text-sm"
+          className="rounded-xl border border-[var(--control-border)] bg-[var(--surface)] px-3 py-2 text-sm"
         >
           <option value="">All cuisines</option>
           {CUISINES.filter(Boolean).map((c) => (
@@ -255,13 +255,13 @@ export default function DiscoverPage() {
           onChange={(e) => setMaxPrice(e.target.value)}
           placeholder="Max price (₹)"
           aria-label="Maximum price INR"
-          className="rounded-xl border border-[#D8CCB5] bg-white px-3 py-2 text-sm"
+          className="rounded-xl border border-[var(--control-border)] bg-[var(--surface)] px-3 py-2 text-sm"
         />
         <select
           aria-label="Maximum spice level"
           value={maxSpice}
           onChange={(e) => setMaxSpice(e.target.value)}
-          className="rounded-xl border border-[#D8CCB5] bg-white px-3 py-2 text-sm"
+          className="rounded-xl border border-[var(--control-border)] bg-[var(--surface)] px-3 py-2 text-sm"
         >
           <option value="">Any spice (0–5)</option>
           {[0, 1, 2, 3, 4, 5].map((s) => (
@@ -274,7 +274,7 @@ export default function DiscoverPage() {
           aria-label="Sort by"
           value={sortBy}
           onChange={(e) => setSortBy(e.target.value)}
-          className="rounded-xl border border-[#D8CCB5] bg-white px-3 py-2 text-sm"
+          className="rounded-xl border border-[var(--control-border)] bg-[var(--surface)] px-3 py-2 text-sm"
         >
           <option value="rating">Sort: Rating</option>
           <option value="eta">Sort: Fastest ETA</option>
@@ -283,12 +283,12 @@ export default function DiscoverPage() {
         </select>
 
         <div className="flex items-center justify-between gap-2">
-          <label className="flex items-center gap-1.5 text-xs font-medium text-[#191614]">
+          <label className="flex items-center gap-1.5 text-xs font-medium text-[var(--ink)]">
             <input
               type="checkbox"
               checked={openOnly}
               onChange={(e) => setOpenOnly(e.target.checked)}
-              className="h-4 w-4 accent-[#E8520E]"
+              className="h-4 w-4 accent-[var(--accent)]"
             />
             Open only
           </label>
@@ -307,12 +307,12 @@ export default function DiscoverPage() {
           closeLabel="Close menu"
           onClose={() => setSelectedMenu(null)}
         >
-          <div className="mb-4 flex items-start justify-between gap-2 border-b border-[#E6DCCB] pb-3">
+          <div className="mb-4 flex items-start justify-between gap-2 border-b border-[var(--border)] pb-3">
             <div>
-              <span className="font-mono text-[11px] text-[#78716C]">
+              <span className="font-mono text-[11px] text-[var(--workspace-muted)]">
                 {selectedMenu.restaurant.cuisine}
               </span>
-              <h2 className="text-lg font-bold text-[#1C1917]">
+              <h2 className="text-lg font-bold text-[var(--ink)]">
                 {selectedMenu.restaurant.name} Menu
               </h2>
             </div>
@@ -322,24 +322,24 @@ export default function DiscoverPage() {
             {selectedMenu.dishes.map((dish) => (
               <div
                 key={dish.id}
-                className="flex flex-col justify-between gap-2 rounded-xl border border-[#E6DCCB] bg-white p-3.5"
+                className="flex flex-col justify-between gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3.5"
               >
                 <div>
                   <div className="flex items-start justify-between gap-2">
-                    <span className="text-sm font-bold text-[#1C1917]">{dish.name}</span>
-                    <span className="font-mono text-sm font-bold text-[#1C1917]">
+                    <span className="text-sm font-bold text-[var(--ink)]">{dish.name}</span>
+                    <span className="font-mono text-sm font-bold text-[var(--ink)]">
                       ₹{dish.priceInr}
                     </span>
                   </div>
                   <div className="mt-1 flex flex-wrap gap-1.5 text-[10px]">
-                    <span className="rounded bg-[#ECFDF5] px-1.5 py-0.5 font-semibold text-[#15803D]">
+                    <span className="rounded bg-[var(--success-surface)] px-1.5 py-0.5 font-semibold text-[var(--success)]">
                       {dish.jainFriendly ? "Jain" : dish.vegType}
                     </span>
-                    <span className="rounded bg-[#F5EFE3] px-1.5 py-0.5 text-[#57534E]">
+                    <span className="rounded bg-[var(--surface-warm)] px-1.5 py-0.5 text-[var(--ink-muted)]">
                       Spice {dish.spiceLevel}/5 · ETA {dish.etaMinutes}m
                     </span>
                     {dish.allergens.length > 0 && (
-                      <span className="rounded bg-amber-50 px-1.5 py-0.5 text-amber-900">
+                      <span className="rounded bg-[var(--warning-surface)] px-1.5 py-0.5 text-[var(--warning-ink)]">
                         {dish.allergens.join(", ")}
                       </span>
                     )}
@@ -349,7 +349,7 @@ export default function DiscoverPage() {
                   type="button"
                   disabled={!dish.safeForUser || !selectedMenu.restaurant.isOpen}
                   onClick={() => addDishToCart(dish.id)}
-                  className="rounded-lg bg-[#EA580C] px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-[#C2410C] disabled:cursor-not-allowed disabled:bg-stone-300"
+                  className="rounded-lg bg-[var(--action)] px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-[var(--action-hover)] disabled:cursor-not-allowed disabled:bg-[var(--disabled-bg)]"
                 >
                   {!selectedMenu.restaurant.isOpen
                     ? "Restaurant Closed"
@@ -364,7 +364,10 @@ export default function DiscoverPage() {
       )}
 
       {searchError ? (
-        <div role="alert" className="flex flex-wrap items-center gap-4 py-8 text-sm text-red-800">
+        <div
+          role="alert"
+          className="flex flex-wrap items-center gap-4 py-8 text-sm text-[var(--error-ink)]"
+        >
           <p>{searchError}</p>
           <button
             type="button"
@@ -375,11 +378,11 @@ export default function DiscoverPage() {
           </button>
         </div>
       ) : loading ? (
-        <div className="rounded-3xl border border-[#E7DEC9] bg-white p-8 text-sm text-[#5A534C]">
+        <div className="rounded-3xl border border-[var(--hairline)] bg-[var(--surface)] p-8 text-sm text-[var(--ink-muted)]">
           Searching restaurants...
         </div>
       ) : restaurants.length === 0 ? (
-        <p role="status" className="py-8 text-sm text-[#5A534C]">
+        <p role="status" className="py-8 text-sm text-[var(--ink-muted)]">
           No matches found.
         </p>
       ) : (

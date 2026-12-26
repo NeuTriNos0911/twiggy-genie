@@ -69,10 +69,10 @@ function SignupContent() {
   }
 
   return (
-    <div className="flex min-h-full flex-col bg-[#FAF6EE]">
+    <div className="flex min-h-full flex-col bg-[var(--canvas)]">
       <AppNav authenticated={false} />
       <main className="mx-auto grid w-full max-w-5xl flex-1 items-center gap-8 px-6 py-10 lg:grid-cols-[0.88fr_1.12fr] lg:py-12">
-        <div className="relative hidden min-h-[600px] flex-col justify-end overflow-hidden rounded-[2rem] border border-[#E7DEC9] bg-[#191614] p-8 text-[#FAF6EE] shadow-md lg:flex">
+        <div className="relative hidden min-h-[600px] flex-col justify-end overflow-hidden rounded-[2rem] border border-[var(--hairline)] bg-[var(--ink)] p-8 text-[var(--canvas)] shadow-md lg:flex">
           <Image
             src="/images/hero-spread.jpg"
             alt="Traditional Indian vegetarian thali served on a fresh banana leaf"
@@ -83,7 +83,7 @@ function SignupContent() {
           />
           <div className="absolute inset-0 bg-gradient-to-t from-[#191614] via-[#191614]/55 to-transparent" />
           <div className="relative z-10 space-y-3">
-            <h2 className="font-display text-3xl leading-tight font-semibold text-[#FAF6EE]">
+            <h2 className="font-display text-3xl leading-tight font-semibold text-[var(--canvas)]">
               Set your rules once. Genie handles the rest.
             </h2>
             <p className="text-sm leading-6 text-[#D8CFC3]">
@@ -95,34 +95,34 @@ function SignupContent() {
 
         <div className="mx-auto flex w-full max-w-lg flex-col gap-5">
           <div className="flex flex-col gap-1.5">
-            <span className="text-xs font-semibold tracking-wide text-[#E8520E] uppercase">
+            <span className="text-xs font-semibold tracking-wide text-[var(--accent)] uppercase">
               Get Started
             </span>
-            <h1 className="font-display text-3xl font-semibold tracking-tight text-[#191614] sm:text-4xl">
+            <h1 className="font-display text-3xl font-semibold tracking-tight text-[var(--ink)] sm:text-4xl">
               Create your Twiggy account
             </h1>
-            <p className="text-sm text-[#5A534C]">
+            <p className="text-sm text-[var(--ink-muted)]">
               Your diet, allergens, city, and budget are enforced deterministically across chat,
               REST, and /mcp.
             </p>
           </div>
 
           {isGroupInvite && (
-            <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs font-medium text-amber-900">
+            <div className="rounded-xl border border-amber-200 bg-[var(--warning-surface)] px-4 py-2.5 text-xs font-medium text-[var(--warning-ink)]">
               Create an account to join your invited group order.
             </div>
           )}
 
-          <div className="flex flex-col gap-4 rounded-3xl border border-[#E7DEC9] bg-white p-6 shadow-sm">
+          <div className="flex flex-col gap-4 rounded-3xl border border-[var(--hairline)] bg-[var(--surface)] p-6 shadow-sm">
             <GoogleSignInButton nextPath={nextPath} />
-            <div className="flex items-center gap-3 text-xs text-[#5A534C]">
-              <span className="h-px flex-1 bg-[#E7DEC9]" />
+            <div className="flex items-center gap-3 text-xs text-[var(--ink-muted)]">
+              <span className="h-px flex-1 bg-[var(--hairline)]" />
               <span>or register with email</span>
-              <span className="h-px flex-1 bg-[#E7DEC9]" />
+              <span className="h-px flex-1 bg-[var(--hairline)]" />
             </div>
             <form onSubmit={handleSubmit} className="flex flex-col gap-4">
               <div className="grid gap-4 sm:grid-cols-2">
-                <label className="flex flex-col gap-1.5 text-sm font-semibold text-[#191614]">
+                <label className="flex flex-col gap-1.5 text-sm font-semibold text-[var(--ink)]">
                   Name
                   <input
                     type="text"
@@ -130,10 +130,10 @@ function SignupContent() {
                     value={name}
                     onChange={(e) => setName(e.target.value)}
                     placeholder="Asha Verma"
-                    className="rounded-xl border border-[#D8CCB5] bg-white px-3.5 py-2 text-sm font-normal text-[#191614] focus:border-[#E8520E] focus:outline-none"
+                    className="rounded-xl border border-[var(--control-border)] bg-[var(--surface)] px-3.5 py-2 text-sm font-normal text-[var(--ink)] focus:border-[var(--accent)] focus:outline-none"
                   />
                 </label>
-                <label className="flex flex-col gap-1.5 text-sm font-semibold text-[#191614]">
+                <label className="flex flex-col gap-1.5 text-sm font-semibold text-[var(--ink)]">
                   Email
                   <input
                     type="email"
@@ -141,12 +141,12 @@ function SignupContent() {
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="asha@example.com"
-                    className="rounded-xl border border-[#D8CCB5] bg-white px-3.5 py-2 text-sm font-normal text-[#191614] focus:border-[#E8520E] focus:outline-none"
+                    className="rounded-xl border border-[var(--control-border)] bg-[var(--surface)] px-3.5 py-2 text-sm font-normal text-[var(--ink)] focus:border-[var(--accent)] focus:outline-none"
                   />
                 </label>
               </div>
 
-              <label className="flex flex-col gap-1.5 text-sm font-semibold text-[#191614]">
+              <label className="flex flex-col gap-1.5 text-sm font-semibold text-[var(--ink)]">
                 Password (min 8 chars)
                 <input
                   type="password"
@@ -154,17 +154,17 @@ function SignupContent() {
                   minLength={8}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  className="rounded-xl border border-[#D8CCB5] bg-white px-3.5 py-2 text-sm font-normal text-[#191614] focus:border-[#E8520E] focus:outline-none"
+                  className="rounded-xl border border-[var(--control-border)] bg-[var(--surface)] px-3.5 py-2 text-sm font-normal text-[var(--ink)] focus:border-[var(--accent)] focus:outline-none"
                 />
               </label>
 
               <div className="grid gap-4 sm:grid-cols-2">
-                <label className="flex flex-col gap-1.5 text-sm font-semibold text-[#191614]">
+                <label className="flex flex-col gap-1.5 text-sm font-semibold text-[var(--ink)]">
                   City
                   <select
                     value={city}
                     onChange={(e) => setCity(e.target.value)}
-                    className="rounded-xl border border-[#D8CCB5] bg-white px-3.5 py-2 text-sm font-normal text-[#191614] focus:border-[#E8520E] focus:outline-none"
+                    className="rounded-xl border border-[var(--control-border)] bg-[var(--surface)] px-3.5 py-2 text-sm font-normal text-[var(--ink)] focus:border-[var(--accent)] focus:outline-none"
                   >
                     {CITIES.map((c) => (
                       <option key={c} value={c}>
@@ -173,12 +173,12 @@ function SignupContent() {
                     ))}
                   </select>
                 </label>
-                <label className="flex flex-col gap-1.5 text-sm font-semibold text-[#191614]">
+                <label className="flex flex-col gap-1.5 text-sm font-semibold text-[var(--ink)]">
                   Diet
                   <select
                     value={diet}
                     onChange={(e) => setDiet(e.target.value)}
-                    className="rounded-xl border border-[#D8CCB5] bg-white px-3.5 py-2 text-sm font-normal text-[#191614] focus:border-[#E8520E] focus:outline-none"
+                    className="rounded-xl border border-[var(--control-border)] bg-[var(--surface)] px-3.5 py-2 text-sm font-normal text-[var(--ink)] focus:border-[var(--accent)] focus:outline-none"
                   >
                     {DIETS.map((d) => (
                       <option key={d} value={d}>
@@ -189,36 +189,36 @@ function SignupContent() {
                 </label>
               </div>
 
-              <label className="flex flex-col gap-1.5 text-sm font-semibold text-[#191614]">
+              <label className="flex flex-col gap-1.5 text-sm font-semibold text-[var(--ink)]">
                 Delivery Address
                 <input
                   type="text"
                   required
                   value={address}
                   onChange={(e) => setAddress(e.target.value)}
-                  className="rounded-xl border border-[#D8CCB5] bg-white px-3.5 py-2 text-sm font-normal text-[#191614] focus:border-[#E8520E] focus:outline-none"
+                  className="rounded-xl border border-[var(--control-border)] bg-[var(--surface)] px-3.5 py-2 text-sm font-normal text-[var(--ink)] focus:border-[var(--accent)] focus:outline-none"
                 />
               </label>
 
               <div className="grid gap-4 sm:grid-cols-2">
-                <label className="flex flex-col gap-1.5 text-sm font-semibold text-[#191614]">
+                <label className="flex flex-col gap-1.5 text-sm font-semibold text-[var(--ink)]">
                   Allergens (comma separated)
                   <input
                     type="text"
                     value={allergensText}
                     onChange={(e) => setAllergensText(e.target.value)}
                     placeholder="peanut, dairy"
-                    className="rounded-xl border border-[#D8CCB5] bg-white px-3.5 py-2 text-sm font-normal text-[#191614] focus:border-[#E8520E] focus:outline-none"
+                    className="rounded-xl border border-[var(--control-border)] bg-[var(--surface)] px-3.5 py-2 text-sm font-normal text-[var(--ink)] focus:border-[var(--accent)] focus:outline-none"
                   />
                 </label>
-                <label className="flex flex-col gap-1.5 text-sm font-semibold text-[#191614]">
+                <label className="flex flex-col gap-1.5 text-sm font-semibold text-[var(--ink)]">
                   Default Budget (INR)
                   <input
                     type="number"
                     min={1}
                     value={budget}
                     onChange={(e) => setBudget(e.target.value)}
-                    className="rounded-xl border border-[#D8CCB5] bg-white px-3.5 py-2 text-sm font-normal text-[#191614] focus:border-[#E8520E] focus:outline-none"
+                    className="rounded-xl border border-[var(--control-border)] bg-[var(--surface)] px-3.5 py-2 text-sm font-normal text-[var(--ink)] focus:border-[var(--accent)] focus:outline-none"
                   />
                 </label>
               </div>
@@ -226,7 +226,7 @@ function SignupContent() {
               {error && (
                 <p
                   role="alert"
-                  className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-red-800"
+                  className="rounded-xl border border-[var(--error-border)] bg-[var(--error-surface)] px-3.5 py-2.5 text-xs font-medium text-[var(--error-ink)]"
                 >
                   {error}
                 </p>
@@ -235,16 +235,16 @@ function SignupContent() {
               <button
                 type="submit"
                 disabled={submitting}
-                className="rounded-full bg-[#E8520E] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#C74108] disabled:opacity-50"
+                className="bg-action rounded-full px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[var(--action-hover)] disabled:opacity-50"
               >
                 {submitting ? "Creating account..." : "Create account"}
               </button>
             </form>
           </div>
 
-          <p className="text-center text-sm text-[#5A534C]">
+          <p className="text-center text-sm text-[var(--ink-muted)]">
             Already registered?{" "}
-            <Link href={loginHref} className="font-semibold text-[#E8520E] underline">
+            <Link href={loginHref} className="font-semibold text-[var(--accent)] underline">
               Sign in
             </Link>
           </p>
@@ -258,8 +258,8 @@ export default function SignupPage() {
   return (
     <Suspense
       fallback={
-        <div className="min-h-screen bg-[#FAF6EE]">
-          <div className="h-16 border-b border-[#E7DEC9] bg-[#FAF6EE]" />
+        <div className="min-h-screen bg-[var(--canvas)]">
+          <div className="h-16 border-b border-[var(--hairline)] bg-[var(--canvas)]" />
         </div>
       }
     >

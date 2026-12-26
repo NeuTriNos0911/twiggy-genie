@@ -29,11 +29,9 @@ import {
   type OrderPreviewSnapshot,
 } from "@/components/OrderConfirmationCard";
 import { SafeChatMarkdown } from "@/components/SafeChatMarkdown";
-import {
-  VoiceControls,
-  stripMarkdownForSpeech,
-  type VoiceLanguage,
-} from "@/components/VoiceControls";
+import { VoiceControls, stripMarkdownForSpeech } from "@/components/VoiceControls";
+import { ThemeToggle } from "@/components/ThemeToggle";
+import { replySpeechLanguage } from "@/lib/voice";
 import { getMealTimeContext, type MealTimeContext } from "@/lib/meal-time";
 
 interface OrderPanelItem {
@@ -118,7 +116,8 @@ export default function ChatWorkspace({ children }: { children: ReactNode }) {
   const [cartOpen, setCartOpen] = useState(false);
   const [mobileHistoryOpen, setMobileHistoryOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
-  const [voiceLanguage, setVoiceLanguage] = useState<VoiceLanguage>("en-IN");
+  const [speechLanguage, setSpeechLanguage] = useState("en-IN");
+  const [voiceSessionKey, setVoiceSessionKey] = useState(0);
   const [autoSpeak, setAutoSpeak] = useState(false);
   const [speaking, setSpeaking] = useState(false);
   const [showJumpToLatest, setShowJumpToLatest] = useState(false);
@@ -429,7 +428,10 @@ export default function ChatWorkspace({ children }: { children: ReactNode }) {
   }, [isChat, authChecked, scrollToLatest]);
 
   useEffect(() => {
-    if (!isChat && "speechSynthesis" in window) window.speechSynthesis.cancel();
+    if (isChat) return;
+    if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+    const reset = requestAnimationFrame(() => setSpeaking(false));
+    return () => cancelAnimationFrame(reset);
   }, [isChat]);
 
   useEffect(() => {
@@ -454,12 +456,24 @@ export default function ChatWorkspace({ children }: { children: ReactNode }) {
     lastSpokenMessageIdRef.current = latestAssistant.id;
     window.speechSynthesis.cancel();
     const utterance = new SpeechSynthesisUtterance(cleaned);
-    utterance.lang = /[\u0900-\u097F]/.test(cleaned) ? "hi-IN" : voiceLanguage;
+    utterance.lang = replySpeechLanguage(cleaned, speechLanguage);
+    const voices = window.speechSynthesis.getVoices();
+    const voice =
+      voices.find((voice) => voice.lang === utterance.lang) ??
+      voices.find((voice) => voice.lang.split("-")[0] === utterance.lang.split("-")[0]);
+    if (voice) utterance.voice = voice;
     utterance.onstart = () => setSpeaking(true);
     utterance.onend = () => setSpeaking(false);
     utterance.onerror = () => setSpeaking(false);
     window.speechSynthesis.speak(utterance);
-  }, [autoSpeak, status, messages, voiceLanguage, isChat]);
+  }, [autoSpeak, status, messages, speechLanguage, isChat]);
+
+  function changeVoiceReplies(enabled: boolean) {
+    stopSpeaking();
+    lastSpokenMessageIdRef.current =
+      [...messages].reverse().find((message) => message.role === "assistant")?.id ?? null;
+    setAutoSpeak(enabled);
+  }
 
   const mealCopy = mealContext ? MEAL_COPY[mealContext.period] : null;
   const displayedStarterPrompts = [
@@ -554,6 +568,11 @@ export default function ChatWorkspace({ children }: { children: ReactNode }) {
       };
     };
     clearError();
+    stopSpeaking();
+    lastSpokenMessageIdRef.current =
+      [...json.session.messages].reverse().find((message) => message.role === "assistant")?.id ??
+      null;
+    setVoiceSessionKey((key) => key + 1);
     setSessionId(json.session.id);
     setActivePreview(null);
     setMessages(
@@ -571,6 +590,10 @@ export default function ChatWorkspace({ children }: { children: ReactNode }) {
 
   function startNewConversation() {
     clearError();
+    stopSpeaking();
+    setAutoSpeak(false);
+    setVoiceSessionKey((key) => key + 1);
+    lastSpokenMessageIdRef.current = null;
     setInput("");
     setActionFeedback(null);
     followLatestRef.current = true;
@@ -584,7 +607,9 @@ export default function ChatWorkspace({ children }: { children: ReactNode }) {
 
   if (!authChecked) {
     return (
-      <main className={`${styles.shell} items-center justify-center text-sm text-[#6B6861]`}>
+      <main
+        className={`${styles.shell} items-center justify-center text-sm text-[var(--workspace-muted)]`}
+      >
         Opening Genie…
       </main>
     );
@@ -657,23 +682,26 @@ export default function ChatWorkspace({ children }: { children: ReactNode }) {
               {isChat ? (
                 <h1 className={styles.headerTitle}>Genie</h1>
               ) : (
-                <>
-                  <Link
-                    href="/chat"
-                    className={styles.backToChat}
-                    aria-label="Back to chat"
-                    title="Back to chat"
-                  >
+                <Link
+                  href="/chat"
+                  className={styles.panelLink}
+                  aria-label="Back to chat"
+                  title="Back to chat"
+                >
+                  <span className={styles.backToChat} aria-hidden="true">
                     ←
-                  </Link>
-                  <span className={styles.headerTitle}>{panelTitle}</span>
-                </>
+                  </span>
+                  <span className={styles.headerTitle} title={panelTitle}>
+                    {panelTitle}
+                  </span>
+                </Link>
               )}
               <span role="status" className="sr-only">
                 {isBusy ? "Genie is replying" : ""}
               </span>
             </div>
             <div className={styles.headerGroup}>
+              <ThemeToggle />
               {profile && (
                 <Link href="/profile" className={styles.location}>
                   {profile.city}
@@ -923,15 +951,16 @@ export default function ChatWorkspace({ children }: { children: ReactNode }) {
                 <div className={styles.composerToolbar}>
                   {isChat && (
                     <VoiceControls
-                      language={voiceLanguage}
-                      onLanguageChange={setVoiceLanguage}
-                      onTranscript={(text) =>
+                      key={voiceSessionKey}
+                      onVoiceStart={() => changeVoiceReplies(true)}
+                      onTranscript={(text, language) => {
+                        setSpeechLanguage(language);
                         setInput((previous) =>
                           previous.trim() ? `${previous.trim()} ${text}` : text,
-                        )
-                      }
+                        );
+                      }}
                       autoSpeak={autoSpeak}
-                      onAutoSpeakChange={setAutoSpeak}
+                      onAutoSpeakChange={changeVoiceReplies}
                       speaking={speaking}
                       onStopSpeaking={stopSpeaking}
                       disabled={isBusy}

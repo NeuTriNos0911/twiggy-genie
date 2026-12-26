@@ -118,7 +118,7 @@ export function ConversationSidebar({
       <div className={styles.history}>
         <h2 className={styles.historyHeading}>Recent chats</h2>
         {sessions.length === 0 ? (
-          <p className="px-3 py-2 text-[13px] text-[#6B6861]">
+          <p className="px-3 py-2 text-[13px] text-[var(--workspace-muted)]">
             Your conversations will appear here.
           </p>
         ) : (
@@ -168,7 +168,7 @@ export function ConversationSidebar({
           {signingOut ? "Signing out…" : "Sign out"}
         </button>
         {error && (
-          <p role="alert" className="px-3 text-[13px] text-red-800">
+          <p role="alert" className="px-3 text-[13px] text-[var(--error-ink)]">
             {error}
           </p>
         )}

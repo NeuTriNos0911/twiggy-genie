@@ -281,9 +281,11 @@ test.describe("Live Production Website & MCP Audit", () => {
     await page.goto("/chat");
     await expect(main.getByTestId("meal-time-greeting")).toBeVisible();
     await expect(main.getByTestId("your-usual-section")).toBeVisible({ timeout: 15_000 });
-    await main.getByRole("button", { name: "Voice options" }).click();
-    await expect(main.getByTestId("voice-lang-select")).toBeVisible();
-    await main.getByRole("button", { name: "Voice options" }).click();
+    await expect(
+      main.getByRole("button", { name: "Read replies aloud", exact: true }),
+    ).toBeVisible();
+    await expect(main.getByRole("combobox", { name: "Voice language" })).toHaveCount(0);
+    await expect(main.getByRole("button", { name: /Switch to (dark|light) mode/ })).toBeVisible();
     await expect(page.getByRole("button", { name: "New chat" })).toBeVisible();
 
     await main.getByLabel("Message Genie").fill("hi");

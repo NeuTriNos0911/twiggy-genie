@@ -214,7 +214,7 @@ function renderInlineCodeNodes(text: string, keyPrefix: string): ReactNode[] {
       return (
         <code
           key={key}
-          className="rounded-md bg-[#F5EFE3] px-1.5 py-0.5 font-mono text-[12px] font-medium text-[#C2410C] not-italic"
+          className="rounded-md bg-[var(--surface-warm)] px-1.5 py-0.5 font-mono text-[12px] font-medium text-[var(--accent)] not-italic"
         >
           {seg.value}
         </code>
@@ -230,13 +230,13 @@ function renderInlineNodes(text: string, keyPrefix: string): ReactNode[] {
     switch (token.type) {
       case "bold":
         return (
-          <strong key={key} className="font-semibold text-[#1C1917]">
+          <strong key={key} className="font-semibold text-[var(--ink)]">
             {token.value.includes("`") ? renderInlineCodeNodes(token.value, key) : token.value}
           </strong>
         );
       case "italic":
         return (
-          <em key={key} className="text-[#57534E] italic">
+          <em key={key} className="text-[var(--ink-muted)] italic">
             {token.value.includes("`") ? renderInlineCodeNodes(token.value, key) : token.value}
           </em>
         );
@@ -244,7 +244,7 @@ function renderInlineNodes(text: string, keyPrefix: string): ReactNode[] {
         return (
           <code
             key={key}
-            className="rounded-md bg-[#F5EFE3] px-1.5 py-0.5 font-mono text-[12px] font-medium text-[#C2410C]"
+            className="rounded-md bg-[var(--surface-warm)] px-1.5 py-0.5 font-mono text-[12px] font-medium text-[var(--accent)]"
           >
             {token.value}
           </code>
@@ -259,15 +259,15 @@ export function SafeChatMarkdown({ content }: { content: string }) {
   const blocks = parseChatMarkdownBlocks(content);
 
   return (
-    <div className="space-y-4 text-[15px] leading-7 text-[#292824]">
+    <div className="space-y-4 text-[15px] leading-7 text-[var(--workspace-text)]">
       {blocks.map((block, bIdx) => {
         const key = `b-${bIdx}`;
         if (block.type === "hr") {
-          return <hr key={key} className="my-2 border-[#E6DCCB]" />;
+          return <hr key={key} className="my-2 border-[var(--border)]" />;
         }
         if (block.type === "heading") {
           return (
-            <h3 key={key} className="pt-2 text-base font-semibold text-[#1C1917]">
+            <h3 key={key} className="pt-2 text-base font-semibold text-[var(--ink)]">
               {renderInlineNodes(block.text, key)}
             </h3>
           );
@@ -291,7 +291,7 @@ export function SafeChatMarkdown({ content }: { content: string }) {
                 <li key={`${key}-li-${idx}`} className="flex items-start gap-2">
                   <span
                     aria-hidden="true"
-                    className="mt-3 h-1 w-1 shrink-0 rounded-full bg-[#8A867F]"
+                    className="mt-3 h-1 w-1 shrink-0 rounded-full bg-[var(--workspace-muted)]"
                   />
                   <span className="min-w-0 flex-1">{renderInlineNodes(item, `${key}-${idx}`)}</span>
                 </li>
@@ -311,21 +311,21 @@ export function SafeChatMarkdown({ content }: { content: string }) {
                   <div className="flex items-start gap-2.5">
                     <span
                       aria-hidden="true"
-                      className="mt-0.5 inline-flex min-w-5 shrink-0 justify-center text-sm font-medium text-[#6B6861]"
+                      className="mt-0.5 inline-flex min-w-5 shrink-0 justify-center text-sm font-medium text-[var(--workspace-muted)]"
                     >
                       {item.index}.
                     </span>
-                    <div className="min-w-0 flex-1 font-medium text-[#1C1917]">
+                    <div className="min-w-0 flex-1 font-medium text-[var(--ink)]">
                       {renderInlineNodes(item.text, `${key}-h-${idx}`)}
                     </div>
                   </div>
                   {hasChildren && (
-                    <ul className="mt-2 space-y-1.5 pl-7 text-sm text-[#44403C]">
+                    <ul className="mt-2 space-y-1.5 pl-7 text-sm text-[var(--workspace-text)]">
                       {item.children.map((child, cIdx) => (
                         <li key={`${key}-ol-${idx}-c-${cIdx}`} className="flex items-start gap-2">
                           <span
                             aria-hidden="true"
-                            className="mt-2 h-1 w-1 shrink-0 rounded-full bg-[#A8A29E]"
+                            className="mt-2 h-1 w-1 shrink-0 rounded-full bg-[var(--workspace-muted)]"
                           />
                           <span className="min-w-0 flex-1">
                             {renderInlineNodes(child, `${key}-ol-${idx}-c-${cIdx}`)}

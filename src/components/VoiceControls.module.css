@@ -1,0 +1,65 @@
+.controls {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 4px;
+}
+.icon {
+  display: inline-flex;
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  color: var(--workspace-muted);
+}
+.icon:hover {
+  background: var(--rail);
+}
+.icon[aria-pressed="true"] {
+  background: var(--rail);
+  color: var(--workspace-text);
+}
+.icon[data-listening="true"] {
+  background: var(--error-surface);
+  color: var(--error-ink);
+}
+.icon:disabled {
+  opacity: 0.4;
+}
+.icon svg {
+  width: 19px;
+  height: 19px;
+}
+.stop {
+  min-height: 44px;
+  padding-inline: 8px;
+  font-size: 13px;
+  color: var(--workspace-muted);
+}
+.status {
+  max-width: 110px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  color: var(--workspace-muted);
+}
+.error {
+  position: absolute;
+  bottom: 100%;
+  left: 0;
+  z-index: 30;
+  width: 256px;
+  max-width: calc(100vw - 56px);
+  margin-bottom: 12px;
+  border: 1px solid var(--error-border);
+  border-radius: 12px;
+  padding: 12px;
+  background: var(--error-surface);
+  color: var(--error-ink);
+  font-size: 14px;
+  line-height: 1.6;
+}

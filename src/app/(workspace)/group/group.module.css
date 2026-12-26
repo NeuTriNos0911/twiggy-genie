@@ -13,7 +13,7 @@
 }
 .subtitle {
   margin-top: 8px;
-  color: #6b6861;
+  color: var(--workspace-muted);
   font-size: 14px;
   line-height: 1.7;
 }
@@ -28,25 +28,50 @@
   align-items: center;
   justify-content: center;
   gap: 8px;
-  border: 1px solid #d8d3c9;
+  border: 1px solid var(--border);
   border-radius: 12px;
   padding: 10px 16px;
-  background: white;
-  color: #292824;
+  background: var(--surface);
+  color: var(--workspace-text);
   font-size: 14px;
   font-weight: 600;
   line-height: 1.5;
 }
 .button:hover {
-  background: #f0eee8;
+  background: var(--rail);
+}
+.membersButton {
+  position: relative;
+}
+.memberDot {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #d92d20;
+  box-shadow: 0 0 0 2px var(--surface);
+}
+.memberNotice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.memberNotice p {
+  min-width: 0;
+  flex: 1 1 180px;
+  overflow-wrap: anywhere;
 }
 .primary {
-  border-color: #292824;
-  background: #292824;
-  color: white;
+  border-color: var(--send-bg);
+  background: var(--send-bg);
+  color: var(--send-ink);
 }
 .primary:hover {
-  background: #45433c;
+  opacity: 0.85;
 }
 .button:disabled,
 .primary:disabled {
@@ -69,11 +94,11 @@
 .form input:not([type="checkbox"]) {
   min-width: 0;
   min-height: 44px;
-  border: 1px solid #d8d3c9;
+  border: 1px solid var(--border);
   border-radius: 12px;
   padding: 10px 14px;
-  background: white;
-  color: #292824;
+  background: var(--surface);
+  color: var(--workspace-text);
   font-size: 16px;
 }
 .filters {
@@ -84,7 +109,7 @@
   margin-bottom: 20px;
 }
 .selectedSummary {
-  border-top: 1px solid #e0dbd2;
+  border-top: 1px solid var(--border);
   padding-top: 20px;
 }
 .selectedSummary strong {
@@ -104,7 +129,7 @@
   margin-top: 12px;
 }
 .history li + li {
-  border-top: 1px solid #e0dbd2;
+  border-top: 1px solid var(--border);
 }
 .history a {
   display: flex;
@@ -113,11 +138,11 @@
   gap: 16px;
   padding: 18px 8px;
   border-radius: 8px;
-  color: #292824;
+  color: var(--workspace-text);
   font-size: 14px;
 }
 .history a:hover {
-  background: #f0eee8;
+  background: var(--rail);
 }
 .history strong {
   font-weight: 600;
@@ -127,7 +152,7 @@
 .history small {
   display: block;
   margin-top: 6px;
-  color: #6b6861;
+  color: var(--workspace-muted);
   font-size: 13px;
   line-height: 1.7;
 }
@@ -154,21 +179,21 @@
 }
 .checkbox input {
   margin-top: 5px;
-  accent-color: #292824;
+  accent-color: var(--workspace-text);
 }
 .hero {
   display: grid;
   min-width: 0;
   grid-template-columns: 260px minmax(0, 1fr);
   overflow: hidden;
-  border: 1px solid #e0dbd2;
+  border: 1px solid var(--border);
   border-radius: 20px;
-  background: white;
+  background: var(--surface);
 }
 .heroImage {
   position: relative;
   min-height: 200px;
-  background: #f0eee8;
+  background: var(--rail);
 }
 .heroImage img {
   object-fit: cover;
@@ -188,7 +213,7 @@
   overflow-wrap: anywhere;
 }
 .heroContent p {
-  color: #6b6861;
+  color: var(--workspace-muted);
   font-size: 14px;
 }
 .picker {
@@ -217,7 +242,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  border-bottom: 1px solid #e0dbd2;
+  border-bottom: 1px solid var(--border);
   padding: 20px 0;
 }
 .dish > div {
@@ -231,7 +256,7 @@
 }
 .dish p {
   margin-top: 6px;
-  color: #6b6861;
+  color: var(--workspace-muted);
   font-size: 13px;
   line-height: 1.7;
 }
@@ -251,12 +276,12 @@
   align-items: center;
   gap: 12px;
   padding-block: 12px;
-  color: #6b6861;
+  color: var(--workspace-muted);
   font-size: 14px;
   line-height: 1.7;
 }
 .notice[data-error="true"] {
-  color: #912c27;
+  color: var(--error-ink);
 }
 .drawer {
   display: flex;
@@ -273,7 +298,7 @@
   align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
-  border-bottom: 1px solid #e0dbd2;
+  border-bottom: 1px solid var(--border);
   padding-block: 16px;
   font-size: 14px;
   line-height: 1.7;
@@ -283,7 +308,7 @@
 }
 .drawerList small {
   display: block;
-  color: #6b6861;
+  color: var(--workspace-muted);
   font-size: 13px;
 }
 .drawerList strong {
@@ -297,7 +322,7 @@
   display: block;
   min-height: 44px;
   margin-left: auto;
-  color: #912c27;
+  color: var(--error-ink);
   text-decoration: underline;
   text-underline-offset: 4px;
 }
@@ -309,7 +334,7 @@
   font-variant-numeric: tabular-nums;
 }
 .disclaimer {
-  color: #6b6861;
+  color: var(--workspace-muted);
   font-size: 13px;
   line-height: 1.8;
 }
@@ -327,7 +352,7 @@
 }
 .confirmation input {
   margin-top: 6px;
-  accent-color: #292824;
+  accent-color: var(--workspace-text);
 }
 @media (max-width: 900px) {
   .hero {

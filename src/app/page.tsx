@@ -83,18 +83,18 @@ const MCP_TOOLS = [
 
 export default function Home() {
   return (
-    <div className="flex min-h-full flex-col bg-[#FAF6EE] text-[#191614]">
+    <div className="flex min-h-full flex-col bg-[var(--canvas)] text-[var(--ink)]">
       <AppNav authenticated={false} />
 
       <main className="flex-1">
         {/* 1. Asymmetric Editorial Hero */}
         <section className="mx-auto grid w-full max-w-7xl items-center gap-10 px-6 pt-12 pb-16 sm:px-8 lg:grid-cols-[1.02fr_0.98fr] lg:gap-14 lg:pt-16 lg:pb-24">
           <div className="flex flex-col gap-6">
-            <h1 className="font-display text-4xl leading-[1.06] font-semibold tracking-tight text-[#191614] sm:text-5xl lg:text-[3.6rem]">
+            <h1 className="font-display text-4xl leading-[1.06] font-semibold tracking-tight text-[var(--ink)] sm:text-5xl lg:text-[3.6rem]">
               Tell Genie what you&apos;re craving.
             </h1>
 
-            <p className="max-w-xl text-base leading-7 text-[#5A534C] sm:text-lg">
+            <p className="max-w-xl text-base leading-7 text-[var(--ink-muted)] sm:text-lg">
               Order from 120 kitchens across six Indian cities in plain English or Hinglish. Find
               meals that fit your diet and budget, then review every order before placing it.
             </p>
@@ -102,20 +102,20 @@ export default function Home() {
             <div className="flex flex-wrap items-center gap-3 pt-1">
               <Link
                 href="/chat"
-                className="bg-action inline-flex items-center justify-center rounded-full px-7 py-3 text-sm font-semibold text-white shadow-xs transition hover:bg-[#C74108] focus:outline-2 focus:outline-offset-2 focus:outline-[#E8520E]"
+                className="bg-action inline-flex items-center justify-center rounded-full px-7 py-3 text-sm font-semibold text-white shadow-xs transition hover:bg-[var(--action-hover)] focus:outline-2 focus:outline-offset-2 focus:outline-[var(--accent)]"
               >
                 Order with Genie
               </Link>
               <Link
                 href="/discover"
-                className="inline-flex items-center justify-center rounded-full border border-[#D8CCB5] bg-white px-7 py-3 text-sm font-semibold text-[#191614] transition hover:bg-[#F4EDE0] focus:outline-2 focus:outline-offset-2 focus:outline-[#191614]"
+                className="inline-flex items-center justify-center rounded-full border border-[var(--control-border)] bg-[var(--surface)] px-7 py-3 text-sm font-semibold text-[var(--ink)] transition hover:bg-[var(--surface-warm)] focus:outline-2 focus:outline-offset-2 focus:outline-[var(--ink)]"
               >
                 Browse menus
               </Link>
             </div>
 
             <div className="pt-2">
-              <p className="mb-2.5 text-xs font-semibold tracking-wide text-[#5A534C]">
+              <p className="mb-2.5 text-xs font-semibold tracking-wide text-[var(--ink-muted)]">
                 Popular cravings to start with
               </p>
               <div className="flex flex-wrap gap-2">
@@ -123,7 +123,7 @@ export default function Home() {
                   <Link
                     key={item.label}
                     href={`/chat?prompt=${encodeURIComponent(item.prompt)}`}
-                    className="rounded-full border border-[#E7DEC9] bg-white px-4 py-1.5 text-xs font-medium text-[#191614] transition hover:border-[#E8520E] hover:text-[#C74108]"
+                    className="rounded-full border border-[var(--hairline)] bg-[var(--surface)] px-4 py-1.5 text-xs font-medium text-[var(--ink)] transition hover:border-[var(--accent)] hover:text-[var(--accent)]"
                   >
                     {item.label}
                   </Link>
@@ -133,7 +133,7 @@ export default function Home() {
           </div>
 
           <div className="relative">
-            <div className="relative aspect-[4/3] w-full overflow-hidden rounded-[2rem] border border-[#E7DEC9] bg-[#191614] shadow-lg">
+            <div className="relative aspect-[4/3] w-full overflow-hidden rounded-[2rem] border border-[var(--hairline)] bg-[var(--ink)] shadow-lg">
               <Image
                 src="/images/hero-spread.jpg"
                 alt="Traditional Indian vegetarian thali served on a fresh banana leaf with flatbread, papad, dal, curries, and chutneys"
@@ -144,9 +144,11 @@ export default function Home() {
               />
             </div>
 
-            <div className="absolute right-5 -bottom-5 left-5 rounded-2xl border border-[#E7DEC9] bg-white/95 p-4 shadow-md backdrop-blur-xs sm:right-auto sm:max-w-xs">
-              <p className="text-sm font-semibold text-[#191614]">Veg · No peanuts · Under ₹300</p>
-              <p className="mt-0.5 text-xs text-[#157347]">
+            <div className="absolute right-5 -bottom-5 left-5 rounded-2xl border border-[var(--hairline)] bg-[var(--surface)]/95 p-4 shadow-md backdrop-blur-xs sm:right-auto sm:max-w-xs">
+              <p className="text-sm font-semibold text-[var(--ink)]">
+                Veg · No peanuts · Under ₹300
+              </p>
+              <p className="mt-0.5 text-xs text-[var(--success)]">
                 Explicit confirmation before every order
               </p>
             </div>
@@ -154,21 +156,21 @@ export default function Home() {
         </section>
 
         {/* 2. Culinary Showcase & 6-City Bar */}
-        <section className="border-t border-[#E7DEC9] bg-white/60">
+        <section className="border-t border-[var(--hairline)] bg-[var(--surface)]/60">
           <div className="mx-auto flex w-full max-w-7xl flex-col gap-10 px-6 py-16 sm:px-8 lg:py-20">
             <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
               <div>
-                <h2 className="font-display text-3xl font-semibold tracking-tight text-[#191614] sm:text-4xl">
+                <h2 className="font-display text-3xl font-semibold tracking-tight text-[var(--ink)] sm:text-4xl">
                   From comfort tiffins to late-night sweets
                 </h2>
-                <p className="mt-2 max-w-xl text-sm leading-6 text-[#5A534C]">
+                <p className="mt-2 max-w-xl text-sm leading-6 text-[var(--ink-muted)]">
                   Explore verified kitchens with real prices, spice levels from 0 to 5, and allergen
                   tags checked against your saved profile.
                 </p>
               </div>
               <Link
                 href="/discover"
-                className="shrink-0 text-sm font-semibold text-[#E8520E] underline-offset-4 hover:underline"
+                className="shrink-0 text-sm font-semibold text-[var(--accent)] underline-offset-4 hover:underline"
               >
                 Explore all kitchens
               </Link>
@@ -179,9 +181,9 @@ export default function Home() {
                 <Link
                   key={card.cuisine}
                   href={`/discover?cuisine=${encodeURIComponent(card.cuisine)}`}
-                  className="group flex flex-col overflow-hidden rounded-3xl border border-[#E7DEC9] bg-white transition hover:-translate-y-0.5 hover:border-[#D8CCB5] hover:shadow-md"
+                  className="group flex flex-col overflow-hidden rounded-3xl border border-[var(--hairline)] bg-[var(--surface)] transition hover:-translate-y-0.5 hover:border-[var(--control-border)] hover:shadow-md"
                 >
-                  <div className="relative aspect-[4/3] w-full overflow-hidden bg-[#F4EDE0]">
+                  <div className="relative aspect-[4/3] w-full overflow-hidden bg-[var(--surface-warm)]">
                     <Image
                       src={card.image}
                       alt={card.alt}
@@ -191,23 +193,23 @@ export default function Home() {
                     />
                   </div>
                   <div className="flex flex-col gap-1.5 p-5">
-                    <h3 className="font-display text-xl font-semibold text-[#191614]">
+                    <h3 className="font-display text-xl font-semibold text-[var(--ink)]">
                       {card.cuisine}
                     </h3>
-                    <p className="text-sm leading-6 text-[#5A534C]">{card.tagline}</p>
+                    <p className="text-sm leading-6 text-[var(--ink-muted)]">{card.tagline}</p>
                   </div>
                 </Link>
               ))}
             </div>
 
-            <div className="flex flex-col gap-3 rounded-2xl border border-[#E7DEC9] bg-[#FAF6EE] p-5 sm:flex-row sm:items-center sm:justify-between">
-              <span className="text-sm font-semibold text-[#191614]">Serving six cities</span>
+            <div className="flex flex-col gap-3 rounded-2xl border border-[var(--hairline)] bg-[var(--canvas)] p-5 sm:flex-row sm:items-center sm:justify-between">
+              <span className="text-sm font-semibold text-[var(--ink)]">Serving six cities</span>
               <div className="flex flex-wrap gap-2">
                 {CITIES.map((city) => (
                   <Link
                     key={city}
                     href={`/discover?city=${encodeURIComponent(city)}`}
-                    className="rounded-full border border-[#D8CCB5] bg-white px-4 py-1.5 text-xs font-semibold text-[#191614] transition hover:bg-[#191614] hover:text-white"
+                    className="rounded-full border border-[var(--control-border)] bg-[var(--surface)] px-4 py-1.5 text-xs font-semibold text-[var(--ink)] transition hover:bg-[var(--send-bg)] hover:text-[var(--send-ink)]"
                   >
                     {city}
                   </Link>
@@ -218,10 +220,10 @@ export default function Home() {
         </section>
 
         {/* 3. Dark Espresso Contrast Band */}
-        <section className="bg-[#191614] text-[#FAF6EE]">
+        <section className="bg-[var(--ink)] text-[var(--canvas)]">
           <div className="mx-auto flex w-full max-w-7xl flex-col gap-12 px-6 py-20 sm:px-8 lg:py-24">
             <div className="max-w-2xl">
-              <h2 className="font-display text-3xl leading-tight font-semibold tracking-tight text-[#FAF6EE] sm:text-4xl">
+              <h2 className="font-display text-3xl leading-tight font-semibold tracking-tight text-[var(--canvas)] sm:text-4xl">
                 Built so the AI never places a surprise or unsafe order.
               </h2>
               <p className="mt-3 text-base leading-7 text-[#C9C0B5]">
@@ -236,7 +238,7 @@ export default function Home() {
                   <span className="font-mono text-xs font-semibold tracking-widest text-[#FF8C5A]">
                     {step.num}
                   </span>
-                  <h3 className="font-display text-xl font-semibold text-[#FAF6EE]">
+                  <h3 className="font-display text-xl font-semibold text-[var(--canvas)]">
                     {step.title}
                   </h3>
                   <p className="text-sm leading-6 text-[#C9C0B5]">{step.body}</p>
@@ -248,12 +250,12 @@ export default function Home() {
 
         {/* 4. Group Ordering & Live Tracking Split */}
         <section className="mx-auto grid w-full max-w-7xl gap-6 px-6 py-16 sm:px-8 lg:grid-cols-2 lg:py-20">
-          <div className="flex flex-col justify-between gap-8 rounded-3xl border border-[#E7DEC9] bg-white p-8">
+          <div className="flex flex-col justify-between gap-8 rounded-3xl border border-[var(--hairline)] bg-[var(--surface)] p-8">
             <div className="space-y-3">
-              <h2 className="font-display text-2xl font-semibold text-[#191614] sm:text-3xl">
+              <h2 className="font-display text-2xl font-semibold text-[var(--ink)] sm:text-3xl">
                 Order together with one link
               </h2>
-              <p className="text-sm leading-6 text-[#5A534C]">
+              <p className="text-sm leading-6 text-[var(--ink-muted)]">
                 Pick any open restaurant across all six cities and share an expiring invite link.
                 Each friend adds their own dishes under their own dietary and allergen guardrails,
                 while the host reviews and places the final order.
@@ -262,20 +264,20 @@ export default function Home() {
             <div>
               <Link
                 href="/group"
-                className="inline-flex items-center rounded-full bg-[#191614] px-6 py-2.5 text-sm font-semibold text-white transition hover:bg-[#322C28]"
+                className="inline-flex items-center rounded-full bg-[var(--send-bg)] px-6 py-2.5 text-sm font-semibold text-[var(--send-ink)] transition hover:bg-[var(--send-bg)]"
               >
                 Start a group order
               </Link>
             </div>
           </div>
 
-          <div className="flex flex-col justify-between gap-8 rounded-3xl border border-[#E7DEC9] bg-[#F4EDE0] p-8">
+          <div className="flex flex-col justify-between gap-8 rounded-3xl border border-[var(--hairline)] bg-[var(--surface-warm)] p-8">
             <div className="space-y-4">
               <div className="space-y-2">
-                <h2 className="font-display text-2xl font-semibold text-[#191614] sm:text-3xl">
+                <h2 className="font-display text-2xl font-semibold text-[var(--ink)] sm:text-3xl">
                   Watch every stage live
                 </h2>
-                <p className="text-sm leading-6 text-[#5A534C]">
+                <p className="text-sm leading-6 text-[var(--ink-muted)]">
                   Track persisted order timestamps from kitchen acceptance through delivery, and
                   cancel directly from your history while an order is still eligible.
                 </p>
@@ -290,8 +292,8 @@ export default function Home() {
                     key={stage.label}
                     className={`rounded-full px-3 py-1 font-mono text-[10px] font-semibold tracking-wide ${
                       stage.active
-                        ? "bg-[#157347] text-white"
-                        : "border border-[#D8CCB5] bg-white/80 text-[#5A534C]"
+                        ? "bg-[var(--leaf)] text-white"
+                        : "border border-[var(--control-border)] bg-[var(--surface)]/80 text-[var(--ink-muted)]"
                     }`}
                   >
                     {stage.label}
@@ -302,7 +304,7 @@ export default function Home() {
             <div>
               <Link
                 href="/orders"
-                className="inline-flex items-center rounded-full border border-[#191614]/20 bg-white px-6 py-2.5 text-sm font-semibold text-[#191614] transition hover:bg-[#191614] hover:text-white"
+                className="inline-flex items-center rounded-full border border-[var(--ink)]/20 bg-[var(--surface)] px-6 py-2.5 text-sm font-semibold text-[var(--ink)] transition hover:bg-[var(--send-bg)] hover:text-[var(--send-ink)]"
               >
                 Track orders
               </Link>
@@ -312,58 +314,61 @@ export default function Home() {
       </main>
 
       {/* 5. Footer with Collapsed Developer Details */}
-      <footer className="border-t border-[#E7DEC9] bg-[#F4EDE0]/60">
+      <footer className="border-t border-[var(--hairline)] bg-[var(--surface-warm)]/60">
         <div className="mx-auto flex w-full max-w-7xl flex-col gap-6 px-6 py-10 sm:px-8">
           <div className="flex flex-col justify-between gap-6 sm:flex-row sm:items-center">
             <div className="flex items-center gap-2.5">
               <TwiggyBrandLogo />
-              <span className="font-display text-base font-semibold text-[#191614]">
+              <span className="font-display text-base font-semibold text-[var(--ink)]">
                 Twiggy Genie
               </span>
             </div>
 
             <nav aria-label="Footer navigation" className="flex flex-wrap gap-5 text-sm">
-              <Link href="/chat" className="text-[#5A534C] hover:text-[#191614]">
+              <Link href="/chat" className="text-[var(--ink-muted)] hover:text-[var(--ink)]">
                 Genie Chat
               </Link>
-              <Link href="/discover" className="text-[#5A534C] hover:text-[#191614]">
+              <Link href="/discover" className="text-[var(--ink-muted)] hover:text-[var(--ink)]">
                 Discover
               </Link>
-              <Link href="/group" className="text-[#5A534C] hover:text-[#191614]">
+              <Link href="/group" className="text-[var(--ink-muted)] hover:text-[var(--ink)]">
                 Group Orders
               </Link>
-              <Link href="/orders" className="text-[#5A534C] hover:text-[#191614]">
+              <Link href="/orders" className="text-[var(--ink-muted)] hover:text-[var(--ink)]">
                 Orders
               </Link>
-              <Link href="/signup" className="text-[#5A534C] hover:text-[#191614]">
+              <Link href="/signup" className="text-[var(--ink-muted)] hover:text-[var(--ink)]">
                 Create Account
               </Link>
             </nav>
           </div>
 
-          <details className="rounded-2xl border border-[#E7DEC9] bg-white px-4 py-3 text-xs text-[#5A534C]">
-            <summary className="cursor-pointer font-semibold text-[#191614] select-none">
+          <details className="rounded-2xl border border-[var(--hairline)] bg-[var(--surface)] px-4 py-3 text-xs text-[var(--ink-muted)]">
+            <summary className="cursor-pointer font-semibold text-[var(--ink)] select-none">
               Developer &amp; MCP integration
             </summary>
-            <div className="mt-4 space-y-4 border-t border-[#E7DEC9] pt-4">
+            <div className="mt-4 space-y-4 border-t border-[var(--hairline)] pt-4">
+              {/* ui-slop-ignore text-only-feature-grid: Endpoint reference inside the optional developer disclosure. */}
               <div className="grid gap-3 sm:grid-cols-3">
-                <div className="rounded-xl bg-[#FAF6EE] p-3">
-                  <div className="font-mono font-semibold text-[#191614]">/mcp</div>
+                <div className="rounded-xl bg-[var(--canvas)] p-3">
+                  <div className="font-mono font-semibold text-[var(--ink)]">/mcp</div>
                   <p className="mt-1">
                     Authenticated Streamable HTTP MCP server exposing 12 commerce and ordering
                     tools.
                   </p>
                 </div>
-                <div className="rounded-xl bg-[#FAF6EE] p-3">
-                  <div className="font-mono font-semibold text-[#191614]">POST /api/eval/token</div>
+                <div className="rounded-xl bg-[var(--canvas)] p-3">
+                  <div className="font-mono font-semibold text-[var(--ink)]">
+                    POST /api/eval/token
+                  </div>
                   <p className="mt-1">
                     Creates an isolated test user from a JSON profile and returns a Bearer JWT.
                   </p>
                 </div>
-                <div className="rounded-xl bg-[#FAF6EE] p-3">
+                <div className="rounded-xl bg-[var(--canvas)] p-3">
                   <Link
                     href="/api/health"
-                    className="font-mono font-semibold text-[#E8520E] underline"
+                    className="font-mono font-semibold text-[var(--accent)] underline"
                   >
                     /api/health
                   </Link>
@@ -375,7 +380,7 @@ export default function Home() {
                 {MCP_TOOLS.map((tool) => (
                   <code
                     key={tool}
-                    className="rounded-lg border border-[#E7DEC9] bg-[#FAF6EE] px-2.5 py-1 font-mono text-[11px] text-[#191614]"
+                    className="rounded-lg border border-[var(--hairline)] bg-[var(--canvas)] px-2.5 py-1 font-mono text-[11px] text-[var(--ink)]"
                   >
                     {tool}
                   </code>
@@ -384,7 +389,7 @@ export default function Home() {
             </div>
           </details>
 
-          <p className="text-[11px] text-[#5A534C]/80">
+          <p className="text-[11px] text-[var(--ink-muted)]/80">
             Allergen filtering relies on declared dish metadata and cannot verify kitchen
             cross-contamination. Delivery ETAs are simulated from Haversine distance. Selected
             photographs via Wikimedia Commons (CC BY-SA 4.0 Rajeeb Dutta; CC BY-SA 2.0 Charles

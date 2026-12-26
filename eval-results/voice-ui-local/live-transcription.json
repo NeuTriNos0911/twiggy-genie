@@ -1,0 +1,32 @@
+{
+  "scope": "Local uncommitted voice revision; live Gemini, generated speech fixtures. Not a production deployment or 40-intent evaluation.",
+  "fixtures": "Windows speech synthesis; Chrome fake microphone for WebM. No human microphone recording.",
+  "results": [
+    {
+      "fixture": "english",
+      "ok": true,
+      "bytes": 203288,
+      "text": "Show me vegetarian food under 300 rupees in Bengaluru.",
+      "language": "en-IN"
+    },
+    {
+      "fixture": "hinglish",
+      "ok": true,
+      "bytes": 314664,
+      "text": "Namaste, mujhe 300 ke andar dosa chahiye. Kya aap dikha sakte hain?",
+      "language": "hi-IN"
+    },
+    {
+      "ok": true,
+      "source": "Chrome MediaRecorder with generated microphone fixture",
+      "mimeType": "audio/webm;codecs=opus",
+      "bytes": 49797,
+      "text": "Show me vegetarian food under 300 rupees in Bengaluru. Show me vegetarian food under 300",
+      "language": "en-IN"
+    }
+  ],
+  "notes": [
+    "Chrome fake microphone loops the source WAV; the repeated phrase reflects the recorded input.",
+    "No new credentials, billing settings or database records were changed by these direct transcription probes."
+  ]
+}

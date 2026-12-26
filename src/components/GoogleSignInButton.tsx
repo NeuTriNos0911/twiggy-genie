@@ -34,7 +34,7 @@ export function GoogleSignInButton({ nextPath = "/chat" }: GoogleSignInButtonPro
       <a
         href={href}
         data-testid="google-sso-btn"
-        className="flex w-full items-center justify-center gap-2.5 rounded-xl border border-[#D6CBB8] bg-white px-4 py-2.5 text-sm font-semibold text-[#1C1917] shadow-xs transition hover:bg-[#F5EFE3] focus:outline-2 focus:outline-offset-2 focus:outline-[#EA580C]"
+        className="flex w-full items-center justify-center gap-2.5 rounded-xl border border-[var(--control-border)] bg-[var(--surface)] px-4 py-2.5 text-sm font-semibold text-[var(--ink)] shadow-xs transition hover:bg-[var(--surface-warm)] focus:outline-2 focus:outline-offset-2 focus:outline-[var(--accent)]"
       >
         <svg viewBox="0 0 24 24" className="h-4 w-4 shrink-0" aria-hidden="true">
           <path
@@ -57,7 +57,7 @@ export function GoogleSignInButton({ nextPath = "/chat" }: GoogleSignInButtonPro
         Continue with Google
       </a>
       {googleEnabled === false && (
-        <p className="text-center text-[11px] text-[#78716C]">
+        <p className="text-center text-[11px] text-[var(--workspace-muted)]">
           Google SSO credentials are not yet configured on this server.
         </p>
       )}

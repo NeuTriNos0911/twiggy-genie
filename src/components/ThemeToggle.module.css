@@ -1,0 +1,47 @@
+.toggle {
+  display: inline-flex;
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--workspace-text);
+  transition:
+    background-color 180ms,
+    border-color 180ms;
+}
+.toggle:hover {
+  background: var(--rail);
+  border-color: var(--control-border);
+}
+.toggle svg {
+  width: 21px;
+  height: 21px;
+  overflow: visible;
+}
+.sun,
+.moon {
+  transform-origin: 12px 12px;
+  transition:
+    opacity 180ms,
+    transform 250ms;
+}
+.sun {
+  opacity: 1;
+  transform: rotate(0);
+}
+.moon {
+  opacity: 0;
+  transform: rotate(-35deg) scale(0.7);
+}
+:global([data-theme="dark"]) .sun {
+  opacity: 0;
+  transform: rotate(45deg) scale(0.7);
+}
+:global([data-theme="dark"]) .moon {
+  opacity: 1;
+  transform: rotate(0) scale(1);
+}

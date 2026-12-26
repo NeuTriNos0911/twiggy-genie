@@ -5,7 +5,7 @@ export default function WorkspaceLayout({ children }: { children: ReactNode }) {
   return (
     <Suspense
       fallback={
-        <main className="flex h-dvh items-center justify-center text-sm text-[#6B6861]">
+        <main className="flex h-dvh items-center justify-center text-sm text-[var(--workspace-muted)]">
           Opening workspace…
         </main>
       }

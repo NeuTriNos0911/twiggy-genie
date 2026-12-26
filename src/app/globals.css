@@ -1,6 +1,27 @@
 @import "tailwindcss";
 
 :root {
+  color-scheme: light;
+  --workspace-bg: #faf9f6;
+  --rail: #f0eee8;
+  --workspace-text: #292824;
+  --workspace-muted: #6b6861;
+  --hover: #e5e2da;
+  --border: #dedad1;
+  --bubble: #edeae4;
+  --send-bg: #292824;
+  --send-ink: #ffffff;
+  --disabled-bg: #e5e2dc;
+  --disabled-ink: #96918a;
+  --accent: #c74108;
+  --success: #157347;
+  --success-surface: #ecfdf5;
+  --error-ink: #912c27;
+  --error-surface: #fceceb;
+  --error-border: #f0b3ae;
+  --warning-surface: #fffbeb;
+  --warning-ink: #78350f;
+  --warning-border: #fcd34d;
   --canvas: #faf6ee;
   --surface: #ffffff;
   --surface-warm: #f4ede0;
@@ -13,6 +34,37 @@
   --action: #c74108;
   --action-hover: #a93606;
   --control-border: #8a7f6d;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --canvas: #171715;
+  --workspace-bg: #171715;
+  --surface: #22221f;
+  --surface-warm: #292923;
+  --rail: #23231f;
+  --ink: #f1eee7;
+  --ink-muted: #beb8ad;
+  --workspace-text: #f1eee7;
+  --workspace-muted: #b9b4a9;
+  --hover: #30302a;
+  --border: #706d64;
+  --hairline: #45443b;
+  --control-border: #79766b;
+  --bubble: #30302a;
+  --send-bg: #eeeae0;
+  --send-ink: #20201d;
+  --disabled-bg: #3a3a33;
+  --disabled-ink: #b1ac9f;
+  --accent: #ffae80;
+  --success: #79d4a6;
+  --success-surface: #19382a;
+  --error-ink: #ffb5ad;
+  --error-surface: #402723;
+  --error-border: #8c4d45;
+  --warning-surface: #3b301d;
+  --warning-ink: #f2cd88;
+  --warning-border: #80602e;
 }
 
 @theme inline {
@@ -80,7 +132,7 @@ body {
   }
   .button-secondary {
     border: 1px solid var(--control-border);
-    background: white;
+    background: var(--surface);
     color: var(--ink);
   }
   .button-secondary:hover {

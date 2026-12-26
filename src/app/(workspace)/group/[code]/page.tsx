@@ -107,6 +107,14 @@ interface MenuDish {
 
 type RestaurantOption = RestaurantCardData;
 
+function saveSeenMembers(key: string, seen: Set<string>) {
+  try {
+    sessionStorage.setItem(key, JSON.stringify([...seen]));
+  } catch {
+    // Keep the in-memory read state when browser storage is unavailable.
+  }
+}
+
 function GroupOrderDetailContent() {
   const params = useParams<{ code: string }>();
   const router = useRouter();
@@ -119,6 +127,9 @@ function GroupOrderDetailContent() {
   const [menuLoading, setMenuLoading] = useState(true);
   const [menuSearch, setMenuSearch] = useState("");
   const [membersOpen, setMembersOpen] = useState(false);
+  const [memberUpdates, setMemberUpdates] = useState<GroupParticipant[]>([]);
+  const memberReadRef = useRef<{ key: string; seen: Set<string> } | null>(null);
+  const membersViewingRef = useRef<string | null>(null);
   const [cartOpen, setCartOpen] = useState(false);
 
   const [needsJoin, setNeedsJoin] = useState(false);
@@ -142,6 +153,73 @@ function GroupOrderDetailContent() {
   );
 
   const loginRedirectUrl = `/login?next=${encodeURIComponent(`/group/${code}`)}`;
+
+  const applyGroup = useCallback((next: GroupDetail) => {
+    setGroup(next);
+    if (!next.isHost) {
+      memberReadRef.current = null;
+      setMemberUpdates([]);
+      return;
+    }
+    const hostId = next.participants.find((participant) => participant.role === "HOST")?.userId;
+    const key = `twiggy:group-members:v1:${next.id}:${hostId}`;
+    if (memberReadRef.current?.key !== key) {
+      let stored: unknown = null;
+      try {
+        stored = JSON.parse(sessionStorage.getItem(key) ?? "null");
+      } catch {
+        // A first visit, invalid storage or blocked storage uses the current member baseline.
+      }
+      const saved =
+        Array.isArray(stored) && stored.every((id) => typeof id === "string")
+          ? (stored as string[])
+          : null;
+      memberReadRef.current = {
+        key,
+        seen: new Set(
+          saved ??
+            next.participants
+              .filter((participant) => participant.approvalStatus !== "PENDING")
+              .map((participant) => participant.userId),
+        ),
+      };
+      saveSeenMembers(key, memberReadRef.current.seen);
+    }
+    const read = memberReadRef.current;
+    if (
+      (membersViewingRef.current === next.id || next.status !== "OPEN" || next.isExpired) &&
+      (read.seen.size !== next.participants.length ||
+        next.participants.some((participant) => !read.seen.has(participant.userId)))
+    ) {
+      read.seen = new Set(next.participants.map((participant) => participant.userId));
+      saveSeenMembers(key, read.seen);
+    }
+    setMemberUpdates(
+      next.participants.filter(
+        (participant) =>
+          participant.role !== "HOST" &&
+          participant.approvalStatus !== "REJECTED" &&
+          !read.seen.has(participant.userId),
+      ),
+    );
+  }, []);
+
+  function openMembers() {
+    membersViewingRef.current = group?.id ?? null;
+    if (group?.isHost && memberReadRef.current) {
+      memberReadRef.current.seen = new Set(
+        group.participants.map((participant) => participant.userId),
+      );
+      saveSeenMembers(memberReadRef.current.key, memberReadRef.current.seen);
+    }
+    setMemberUpdates([]);
+    setMembersOpen(true);
+  }
+
+  function closeMembers() {
+    membersViewingRef.current = null;
+    setMembersOpen(false);
+  }
 
   const loadMenuForRestaurant = useCallback(async (restaurantId: string) => {
     const request = ++menuRequestRef.current;
@@ -184,10 +262,10 @@ function GroupOrderDetailContent() {
     const json = (await res.json()) as { group: GroupDetail };
     setNeedsJoin(false);
     setJoinClosedReason(null);
-    setGroup(json.group);
+    applyGroup(json.group);
     setLoading(false);
     await loadMenuForRestaurant(json.group.restaurant.id);
-  }, [code, loadMenuForRestaurant, loginRedirectUrl, router]);
+  }, [applyGroup, code, loadMenuForRestaurant, loginRedirectUrl, router]);
 
   useEffect(() => {
     let active = true;
@@ -213,7 +291,7 @@ function GroupOrderDetailContent() {
         if (!active) return;
         setNeedsJoin(false);
         setJoinClosedReason(null);
-        setGroup(json.group);
+        applyGroup(json.group);
         setPickerOpen(false);
         setPickerCity(json.group.restaurant.city);
 
@@ -228,7 +306,7 @@ function GroupOrderDetailContent() {
     return () => {
       active = false;
     };
-  }, [code, loadMenuForRestaurant, loginRedirectUrl, router]);
+  }, [applyGroup, code, loadMenuForRestaurant, loginRedirectUrl, router]);
 
   const groupStatus = group?.status;
   const groupExpired = group?.isExpired ?? false;
@@ -281,25 +359,35 @@ function GroupOrderDetailContent() {
     if (groupStatus !== "OPEN" || groupExpired || busy || preview !== null) {
       return;
     }
+    let active = true;
+    let inFlight = false;
     const interval = setInterval(() => {
-      if (typeof document !== "undefined" && document.visibilityState !== "visible") {
+      if (inFlight || document.visibilityState !== "visible") {
         return;
       }
+      inFlight = true;
       void fetch(`/api/groups/${encodeURIComponent(code)}`)
         .then(async (res) => {
           if (!res.ok) return;
           const json = (await res.json()) as { group: GroupDetail };
-          setGroup(json.group);
+          if (!active) return;
+          applyGroup(json.group);
           if (loadedMenuRestaurantIdRef.current !== json.group.restaurant.id) {
             await loadMenuForRestaurant(json.group.restaurant.id);
           }
         })
         .catch(() => {
           // Ignore transient background poll errors
+        })
+        .finally(() => {
+          inFlight = false;
         });
     }, 5000);
-    return () => clearInterval(interval);
-  }, [busy, code, groupExpired, groupStatus, loadMenuForRestaurant, preview]);
+    return () => {
+      active = false;
+      clearInterval(interval);
+    };
+  }, [applyGroup, busy, code, groupExpired, groupStatus, loadMenuForRestaurant, preview]);
 
   const filteredPickerRestaurants = useMemo(() => {
     const q = pickerSearch.trim().toLowerCase();
@@ -369,7 +457,7 @@ function GroupOrderDetailContent() {
         await loadGroup();
         return;
       }
-      setGroup(json.group);
+      applyGroup(json.group);
       await loadMenuForRestaurant(json.group.restaurant.id);
       setPickerOpen(false);
       setMenuSearch("");
@@ -409,7 +497,7 @@ function GroupOrderDetailContent() {
         setFeedback({ type: "err", text: json.error?.message ?? "Approval update failed." });
         return;
       }
-      setGroup(json.group);
+      applyGroup(json.group);
       setFeedback({ type: "ok", text: `Participant marked ${approvalStatus}.` });
     } finally {
       setBusy(false);
@@ -435,7 +523,7 @@ function GroupOrderDetailContent() {
         await loadGroup();
         return;
       }
-      setGroup(json.group);
+      applyGroup(json.group);
       const dishName = menu.find((dish) => dish.id === dishId)?.name ?? "Your dish";
       setFeedback({ type: "ok", text: `${dishName} added to the group cart.` });
     } finally {
@@ -464,7 +552,7 @@ function GroupOrderDetailContent() {
         await loadGroup();
         return;
       }
-      setGroup(json.group);
+      applyGroup(json.group);
     } finally {
       setBusy(false);
     }
@@ -570,12 +658,23 @@ function GroupOrderDetailContent() {
       {feedback.text}
     </p>
   );
+  const pendingMemberUpdates = memberUpdates.filter(
+    (participant) => participant.approvalStatus === "PENDING",
+  ).length;
+  const memberUpdateText =
+    memberUpdates.length === 1
+      ? `${memberUpdates[0]!.name} ${pendingMemberUpdates ? "requested to join" : "joined"} ${group?.title}.`
+      : pendingMemberUpdates === memberUpdates.length
+        ? `${memberUpdates.length} people requested to join ${group?.title}.`
+        : pendingMemberUpdates === 0
+          ? `${memberUpdates.length} people joined ${group?.title}.`
+          : `${pendingMemberUpdates} join request${pendingMemberUpdates === 1 ? "" : "s"} and ${memberUpdates.length - pendingMemberUpdates} new member${memberUpdates.length - pendingMemberUpdates === 1 ? "" : "s"} in ${group?.title}.`;
 
   return (
     <section className={panelStyles.page} aria-label="Group order details">
       <Link
         href="/group"
-        className="inline-flex min-h-11 items-center self-start text-sm text-[#6B6861] hover:underline"
+        className="inline-flex min-h-11 items-center self-start text-sm text-[var(--workspace-muted)] hover:underline"
       >
         ← All group orders
       </Link>
@@ -625,14 +724,35 @@ function GroupOrderDetailContent() {
               </p>
             </div>
             <div className={styles.actions}>
-              <button type="button" onClick={() => setMembersOpen(true)} className={styles.button}>
+              <button
+                type="button"
+                onClick={openMembers}
+                className={`${styles.button} ${styles.membersButton}`}
+                aria-describedby={memberUpdates.length ? "group-member-updates" : undefined}
+              >
                 Members ({group.participants.length})
+                {memberUpdates.length > 0 && (
+                  <span
+                    aria-hidden="true"
+                    data-testid="member-notification-dot"
+                    className={styles.memberDot}
+                  />
+                )}
               </button>
               <button type="button" onClick={() => setCartOpen(true)} className={styles.primary}>
                 Group cart ({group.totalQuantity}) · ₹{group.totalInr}
               </button>
             </div>
           </div>
+
+          {memberUpdates.length > 0 && (
+            <div role="status" className={`${styles.notice} ${styles.memberNotice}`}>
+              <p id="group-member-updates">{memberUpdateText}</p>
+              <button type="button" onClick={openMembers} className={styles.button}>
+                View members
+              </button>
+            </div>
+          )}
 
           <div className={styles.actions}>
             {group.status === "OPEN" && !group.isExpired ? (
@@ -833,11 +953,7 @@ function GroupOrderDetailContent() {
           )}
 
           {membersOpen && (
-            <ChatDrawer
-              label="Group members"
-              title="Your people"
-              onClose={() => setMembersOpen(false)}
-            >
+            <ChatDrawer label="Group members" title="Your people" onClose={closeMembers}>
               <div className={styles.drawer}>
                 {feedbackPanel}
                 <ul className={styles.drawerList}>
@@ -1037,7 +1153,7 @@ export default function GroupOrderDetailPage() {
     <Suspense
       fallback={
         <div className={panelStyles.page}>
-          <div className="rounded-2xl border border-[#E6DCCB] bg-white p-8 text-sm text-[#57534E]">
+          <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-8 text-sm text-[var(--ink-muted)]">
             Loading group order…
           </div>
         </div>

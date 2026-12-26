@@ -142,18 +142,18 @@ export function OrderConfirmationCard({
       </div>
 
       {preview.warning && (
-        <div className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-3 text-sm text-amber-900">
+        <div className="rounded-xl border border-[var(--warning-border)] bg-[var(--warning-surface)] px-3 py-3 text-sm text-[var(--warning-ink)]">
           {preview.warning}
         </div>
       )}
 
       {needsBudget && (
-        <label className="flex cursor-pointer items-start gap-2 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
+        <label className="flex cursor-pointer items-start gap-2 rounded-xl border border-[var(--warning-border)] bg-[var(--warning-surface)] p-3 text-sm text-[var(--warning-ink)]">
           <input
             type="checkbox"
             checked={budgetAcked}
             onChange={(e) => setBudgetAcked(e.target.checked)}
-            className="mt-0.5 h-4 w-4 accent-[#EA580C]"
+            className="mt-0.5 h-4 w-4 accent-[var(--accent)]"
           />
           <span>
             I intentionally confirm this order exceeds my saved default budget (₹
@@ -165,13 +165,13 @@ export function OrderConfirmationCard({
       {needsHighValue && (
         <label
           data-testid="high-value-checkbox"
-          className="flex cursor-pointer items-start gap-2 rounded-xl border border-orange-300 bg-orange-50 p-3 text-sm font-medium text-orange-950"
+          className="flex cursor-pointer items-start gap-2 rounded-xl border border-[var(--warning-border)] bg-[var(--warning-surface)] p-3 text-sm font-medium text-[var(--warning-ink)]"
         >
           <input
             type="checkbox"
             checked={highValueAcked}
             onChange={(e) => setHighValueAcked(e.target.checked)}
-            className="mt-0.5 h-4 w-4 accent-[#EA580C]"
+            className="mt-0.5 h-4 w-4 accent-[var(--accent)]"
           />
           <span>
             High-value verification (&gt; ₹2,000): I explicitly confirm placing this ₹
@@ -185,7 +185,7 @@ export function OrderConfirmationCard({
       {error && (
         <div
           role="alert"
-          className="rounded-xl border border-red-200 bg-red-50 px-3 py-3 text-sm text-red-800"
+          className="rounded-xl border border-[var(--error-border)] bg-[var(--error-surface)] px-3 py-3 text-sm text-[var(--error-ink)]"
         >
           {error}
         </div>

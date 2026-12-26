@@ -1,5 +1,59 @@
 import { expect, test, type Page } from "@playwright/test";
 
+async function installVoiceMock(page: Page) {
+  await page.addInitScript(() => {
+    const state = {
+      denied: false,
+      stopped: 0,
+      spoken: [] as Array<{ text: string; lang: string }>,
+    };
+    Object.assign(window, { __voiceMock: state });
+    Object.defineProperty(navigator, "mediaDevices", {
+      configurable: true,
+      value: {
+        getUserMedia: async () => {
+          if (state.denied) throw new DOMException("Permission denied", "NotAllowedError");
+          return { getTracks: () => [{ stop: () => state.stopped++ }] };
+        },
+      },
+    });
+    class MockRecorder {
+      static isTypeSupported() {
+        return true;
+      }
+      state = "inactive";
+      mimeType = "audio/webm";
+      ondataavailable: ((event: { data: Blob }) => void) | null = null;
+      onstop: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      start() {
+        this.state = "recording";
+      }
+      stop() {
+        this.state = "inactive";
+        this.ondataavailable?.({
+          data: new Blob(["mock recorded speech"], { type: this.mimeType }),
+        });
+        this.onstop?.();
+      }
+    }
+    Object.defineProperty(window, "MediaRecorder", { configurable: true, value: MockRecorder });
+    Object.defineProperty(window, "AudioContext", { configurable: true, value: undefined });
+    Object.defineProperty(window, "speechSynthesis", {
+      configurable: true,
+      value: {
+        cancel() {},
+        getVoices: () => [],
+        speak(utterance: SpeechSynthesisUtterance) {
+          state.spoken.push({ text: utterance.text, lang: utterance.lang });
+          utterance.onstart?.(new SpeechSynthesisEvent("start", { utterance }));
+          setTimeout(() => utterance.onend?.(new SpeechSynthesisEvent("end", { utterance })), 50);
+        },
+      },
+    });
+  });
+}
+
 interface StatefulMockOptions {
   initialCartQty?: number;
   failChatWith503?: boolean;
@@ -482,7 +536,331 @@ async function installStatefulBackendMock(page: Page, options: StatefulMockOptio
   });
 }
 
+async function installGroupMemberMock(page: Page, requireHostApproval: boolean) {
+  await installStatefulBackendMock(page);
+  const group = {
+    id: "group-notifications",
+    inviteCode: "member-notification-invite",
+    title: "Team Dinner",
+    status: "OPEN",
+    requireHostApproval,
+    version: 1,
+    expiresAt: new Date(Date.now() + 3600_000).toISOString(),
+    isExpired: false,
+    isHost: true,
+    myApprovalStatus: "APPROVED",
+    placedOrderId: null,
+    restaurant: {
+      id: "R001",
+      name: "Chaat Hub 1",
+      city: "Bengaluru",
+      cuisine: "South Indian",
+      isOpen: true,
+    },
+    participants: [
+      {
+        userId: "host-notifications",
+        name: "Host User",
+        role: "HOST",
+        approvalStatus: "APPROVED",
+        joinedAt: new Date().toISOString(),
+        approvedAt: new Date().toISOString() as string | null,
+      },
+    ],
+    items: [],
+    totalQuantity: 0,
+    subtotalInr: 0,
+    totalInr: 0,
+    etaMinutes: null,
+    exceedsHighValueThreshold: false,
+    crossContaminationDisclaimer: "Declared allergens only.",
+  };
+  let failNextRead = false;
+  let reads = 0;
+  await page.route(/\/api\/groups\/member-notification-invite$/, async (route) => {
+    reads++;
+    if (failNextRead) {
+      failNextRead = false;
+      await route.fulfill({ status: 503, json: { error: { message: "Please retry" } } });
+    } else await route.fulfill({ json: { group } });
+  });
+  await page.route(/\/api\/restaurants\/R001\/menu$/, (route) =>
+    route.fulfill({ json: { dishes: [] } }),
+  );
+  return {
+    group,
+    reads: () => reads,
+    failNext: () => {
+      failNextRead = true;
+    },
+    join: (name = "Asha", userId = "friend-notifications") =>
+      group.participants.push({
+        userId,
+        name,
+        role: "PARTICIPANT",
+        approvalStatus: requireHostApproval ? "PENDING" : "APPROVED",
+        joinedAt: new Date().toISOString(),
+        approvedAt: requireHostApproval ? null : new Date().toISOString(),
+      }),
+  };
+}
+
 test.describe("Phase 6 Twiggy Genie Full-Stack Web UI E2E", () => {
+  test("sun and moon theme switch remembers the choice across workspace pages and reload", async ({
+    page,
+  }) => {
+    await installStatefulBackendMock(page);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.emulateMedia({ colorScheme: "light" });
+    await page.goto("/chat");
+    await page.getByRole("button", { name: "Switch to dark mode", exact: true }).click();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+    await expect(page.getByTestId("workspace-shell")).toHaveCSS(
+      "background-color",
+      "rgb(23, 23, 21)",
+    );
+    await page.reload();
+    await expect(
+      page.getByRole("button", { name: "Switch to light mode", exact: true }),
+    ).toBeVisible();
+    await page.goto("/discover");
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+    await page.getByRole("button", { name: "Cart (0)", exact: true }).click();
+    await expect(page.getByRole("dialog", { name: "Your cart", exact: true })).toHaveCSS(
+      "background-color",
+      "rgb(23, 23, 21)",
+    );
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "Switch to light mode", exact: true }).click();
+    await page.reload();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+    await expect(page.getByTestId("workspace-shell")).toHaveCSS(
+      "background-color",
+      "rgb(250, 249, 246)",
+    );
+  });
+
+  test("microphone detects language and turns spoken replies on without reading old replies", async ({
+    page,
+  }) => {
+    await installStatefulBackendMock(page);
+    await installVoiceMock(page);
+    let transcriptions = 0;
+    await page.route("**/api/voice/transcribe", (route) => {
+      transcriptions++;
+      expect(route.request().headers()["content-type"]).toContain("audio/webm");
+      return route.fulfill({ json: { text: "मुझे दोसा दिखाओ", language: "hi-IN" } });
+    });
+    await page.route("**/api/chat", (route) =>
+      route.fulfill({
+        contentType: "text/event-stream",
+        headers: { "x-vercel-ai-ui-message-stream": "v1" },
+        body:
+          [
+            { type: "start", messageId: "hindi-reply" },
+            { type: "text-start", id: "answer" },
+            { type: "text-delta", id: "answer", delta: "आपके लिए दोसा उपलब्ध है।" },
+            { type: "text-end", id: "answer" },
+            { type: "finish", finishReason: "stop" },
+          ]
+            .map((event) => `data: ${JSON.stringify(event)}\n\n`)
+            .join("") + "data: [DONE]\n\n",
+      }),
+    );
+    await page.goto("/chat");
+    await expect(page.getByRole("combobox", { name: "Voice language" })).toHaveCount(0);
+    await page.getByRole("button", { name: "Start Voice", exact: true }).click();
+    await expect(
+      page.getByRole("button", { name: "Read replies aloud", exact: true }),
+    ).toHaveAttribute("aria-pressed", "true");
+    await page.getByRole("button", { name: "Stop Voice", exact: true }).click();
+    await expect(page.getByLabel("Message Genie")).toHaveValue("मुझे दोसा दिखाओ");
+    expect(transcriptions).toBe(1);
+    await page.getByRole("button", { name: "Send", exact: true }).click();
+    await expect
+      .poll(() =>
+        page.evaluate(
+          () => (window as unknown as { __voiceMock: { spoken: unknown[] } }).__voiceMock.spoken,
+        ),
+      )
+      .toEqual([{ text: "आपके लिए दोसा उपलब्ध है।", lang: "hi-IN" }]);
+    await page.getByRole("button", { name: "Read replies aloud", exact: true }).click();
+    await page.getByRole("button", { name: "Start Voice", exact: true }).click();
+    await expect(
+      page.getByRole("button", { name: "Read replies aloud", exact: true }),
+    ).toHaveAttribute("aria-pressed", "true");
+    await page.getByRole("link", { name: "Orders", exact: true }).click();
+    await expect(page).toHaveURL(/\/orders$/);
+    expect(transcriptions).toBe(1);
+    expect(
+      await page.evaluate(
+        () =>
+          (window as unknown as { __voiceMock: { stopped: number; spoken: unknown[] } })
+            .__voiceMock,
+      ),
+    ).toMatchObject({ stopped: 2, spoken: [{ text: "आपके लिए दोसा उपलब्ध है।", lang: "hi-IN" }] });
+  });
+
+  test("voice recording stops at its limit, preserves the draft on failure and can retry", async ({
+    page,
+  }) => {
+    await installStatefulBackendMock(page);
+    await installVoiceMock(page);
+    await page.clock.install();
+    let attempts = 0;
+    await page.route("**/api/voice/transcribe", (route) => {
+      attempts++;
+      return attempts === 1
+        ? route.fulfill({
+            status: 429,
+            json: {
+              error: {
+                message: "Voice input has reached its limit. Try again later or type your message.",
+              },
+            },
+          })
+        : route.fulfill({ json: { text: "dosa please", language: "en-IN" } });
+    });
+    await page.goto("/chat");
+    await page.getByLabel("Message Genie").fill("Keep my draft");
+    await page.getByRole("button", { name: "Start Voice", exact: true }).click();
+    await page.clock.runFor(30_000);
+    await expect(page.getByTestId("voice-error-notice")).toContainText("reached its limit");
+    await expect(page.getByLabel("Message Genie")).toHaveValue("Keep my draft");
+    await page.getByRole("button", { name: "Start Voice", exact: true }).click();
+    await page.getByRole("button", { name: "Stop Voice", exact: true }).click();
+    await expect(page.getByLabel("Message Genie")).toHaveValue("Keep my draft dosa please");
+    await page.evaluate(() => {
+      Object.assign(window, { __micAmplitude: 0.05 });
+      class PauseAnalyserContext {
+        resume() {
+          return Promise.resolve();
+        }
+        close() {
+          return Promise.resolve();
+        }
+        createMediaStreamSource() {
+          return { connect() {} };
+        }
+        createAnalyser() {
+          return {
+            fftSize: 512,
+            getFloatTimeDomainData(samples: Float32Array) {
+              samples.fill((window as unknown as { __micAmplitude: number }).__micAmplitude);
+            },
+          };
+        }
+      }
+      Object.defineProperty(window, "AudioContext", {
+        configurable: true,
+        value: PauseAnalyserContext,
+      });
+    });
+    await page.getByRole("button", { name: "Start Voice", exact: true }).click();
+    await page.clock.runFor(300);
+    await page.evaluate(() => {
+      Object.assign(window, { __micAmplitude: 0 });
+    });
+    await page.clock.runFor(1800);
+    await expect(page.getByLabel("Message Genie")).toHaveValue(
+      "Keep my draft dosa please dosa please",
+    );
+    await page.getByRole("button", { name: "Start Voice", exact: true }).click();
+    await page.getByRole("button", { name: "New chat", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Start Voice", exact: true })).toBeVisible();
+    await page.clock.runFor(30_000);
+    expect(attempts).toBe(3);
+    await expect(page.getByLabel("Message Genie")).toHaveValue("");
+  });
+
+  for (const requireHostApproval of [true, false]) {
+    test(`host sees member notifications for ${requireHostApproval ? "join requests" : "direct joins"}`, async ({
+      page,
+    }) => {
+      const backend = await installGroupMemberMock(page, requireHostApproval);
+      await page.clock.install();
+      await page.goto(`/group/${backend.group.inviteCode}`);
+      const dot = page.getByTestId("member-notification-dot");
+      await expect(page.getByRole("button", { name: "Members (1)", exact: true })).toBeVisible();
+      await expect(dot).toHaveCount(0);
+      const initialReads = backend.reads();
+      backend.join();
+      await page.clock.runFor(5000);
+      const members = page.getByRole("button", { name: "Members (2)", exact: true });
+      await expect(members).toBeVisible();
+      await expect(dot).toBeVisible();
+      const message = requireHostApproval
+        ? "Asha requested to join Team Dinner."
+        : "Asha joined Team Dinner.";
+      await expect(page.getByRole("status").filter({ hasText: message })).toBeVisible();
+      await expect(members).toHaveAccessibleDescription(message);
+      expect(backend.reads()).toBeGreaterThan(initialReads);
+      backend.failNext();
+      await page.clock.runFor(5000);
+      await expect(dot).toBeVisible();
+      await page.clock.runFor(5000);
+      await expect(page.getByText(message, { exact: true })).toHaveCount(1);
+      await page.getByRole("button", { name: "View members", exact: true }).click();
+      const drawer = page.getByRole("dialog", { name: "Group members", exact: true });
+      await expect(drawer.getByText("Asha", { exact: true })).toBeVisible();
+      await expect(
+        drawer
+          .getByText(requireHostApproval ? "Awaiting approval" : "Ready to order", { exact: true })
+          .last(),
+      ).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(dot).toHaveCount(0);
+      await page.clock.runFor(5000);
+      await expect(dot).toHaveCount(0);
+      await page.reload();
+      await expect(page.getByRole("button", { name: "Members (2)", exact: true })).toBeVisible();
+      await expect(dot).toHaveCount(0);
+      await page.goto("/orders");
+      backend.join("Kiran", "second-friend-notifications");
+      await page.goto(`/group/${backend.group.inviteCode}`);
+      await expect(page.getByRole("button", { name: "Members (3)", exact: true })).toBeVisible();
+      await expect(dot).toBeVisible();
+      await expect(
+        page.getByText(
+          requireHostApproval
+            ? "Kiran requested to join Team Dinner."
+            : "Kiran joined Team Dinner.",
+          { exact: true },
+        ),
+      ).toBeVisible();
+      await page.getByRole("button", { name: "Members (3)", exact: true }).click();
+      backend.join("Nikhil", "third-friend-notifications");
+      await page.clock.runFor(5000);
+      await expect(drawer.getByText("Nikhil", { exact: true })).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(dot).toHaveCount(0);
+      await page.reload();
+      await expect(page.getByRole("button", { name: "Members (4)", exact: true })).toBeVisible();
+      await expect(dot).toHaveCount(0);
+    });
+  }
+
+  test("existing pending requests alert the host without notifying other members", async ({
+    page,
+  }) => {
+    const backend = await installGroupMemberMock(page, true);
+    backend.join();
+    backend.join("Kiran", "second-friend-notifications");
+    await page.goto(`/group/${backend.group.inviteCode}`);
+    await expect(page.getByTestId("member-notification-dot")).toBeVisible();
+    await expect(
+      page.getByText("2 people requested to join Team Dinner.", { exact: true }),
+    ).toBeVisible();
+    backend.group.isHost = false;
+    backend.group.myApprovalStatus = "PENDING";
+    await page.reload();
+    await expect(page.getByRole("button", { name: "Members (3)", exact: true })).toBeVisible();
+    await expect(page.getByTestId("member-notification-dot")).toHaveCount(0);
+    await expect(
+      page.getByText("2 people requested to join Team Dinner.", { exact: true }),
+    ).toHaveCount(0);
+  });
+
   test("an interrupted model reply after adding still opens review without duplicating the dish", async ({
     page,
   }) => {
@@ -1221,70 +1599,26 @@ test.describe("Phase 6 Twiggy Genie Full-Stack Web UI E2E", () => {
   test("supports voice transcription, permission error, unsupported fallback, and meal-time banner", async ({
     page,
   }) => {
-    await page.addInitScript(() => {
-      class MockSpeechRecognition {
-        lang = "en-IN";
-        continuous = false;
-        interimResults = true;
-        onresult: ((e: unknown) => void) | null = null;
-        onerror: ((e: unknown) => void) | null = null;
-        onend: (() => void) | null = null;
-        start() {
-          const mode = (window as unknown as { __mockSpeechMode?: string }).__mockSpeechMode;
-          setTimeout(() => {
-            if (mode === "deny") {
-              this.onerror?.({ error: "not-allowed" });
-              this.onend?.();
-              return;
-            }
-            this.onresult?.({
-              resultIndex: 0,
-              results: Object.assign(
-                [
-                  Object.assign([{ transcript: "Haan, order kar do" }], {
-                    isFinal: true,
-                    length: 1,
-                  }),
-                ],
-                { length: 1 },
-              ),
-            });
-            this.onend?.();
-          }, 50);
-        }
-        stop() {
-          this.onend?.();
-        }
-        abort() {
-          this.onend?.();
-        }
-      }
-      (window as unknown as { SpeechRecognition?: unknown }).SpeechRecognition =
-        MockSpeechRecognition;
-    });
-
     await installStatefulBackendMock(page);
+    await installVoiceMock(page);
+    await page.route("**/api/voice/transcribe", (route) =>
+      route.fulfill({ json: { text: "Haan, order kar do", language: "hi-IN" } }),
+    );
     await page.goto("/chat");
-
     await expect(page.getByTestId("meal-time-greeting")).toBeVisible();
-    await page.getByRole("button", { name: "Voice options" }).click();
-    await page.getByTestId("voice-lang-select").selectOption("hi-IN");
-    await page.getByTestId("voice-toggle-btn").click();
+    await page.getByRole("button", { name: "Start Voice", exact: true }).click();
+    await page.getByRole("button", { name: "Stop Voice", exact: true }).click();
     await expect(page.getByLabel("Message Genie")).toHaveValue("Haan, order kar do");
-
-    // Permission denied error
     await page.evaluate(() => {
-      (window as unknown as { __mockSpeechMode?: string }).__mockSpeechMode = "deny";
+      (window as unknown as { __voiceMock: { denied: boolean } }).__voiceMock.denied = true;
     });
-    await page.getByTestId("voice-toggle-btn").click();
+    await page.getByRole("button", { name: "Start Voice", exact: true }).click();
     await expect(page.getByTestId("voice-error-notice")).toContainText("permission denied");
-
-    // Unsupported browser fallback
-    await page.addInitScript(() => {
-      delete (window as unknown as { SpeechRecognition?: unknown }).SpeechRecognition;
-      delete (window as unknown as { webkitSpeechRecognition?: unknown }).webkitSpeechRecognition;
+    await page.evaluate(() => {
+      Object.defineProperty(window, "MediaRecorder", { configurable: true, value: undefined });
     });
-    await page.reload();
+    await page.getByRole("link", { name: "Orders", exact: true }).click();
+    await page.getByRole("button", { name: "New chat", exact: true }).click();
     await expect(page.getByTestId("voice-unsupported-notice")).toBeVisible();
   });
 
@@ -1518,7 +1852,7 @@ test.describe("Phase 6 Twiggy Genie Full-Stack Web UI E2E", () => {
       });
 
       await page.goto(`/group/${groupState.inviteCode}`);
-      await expect(page.getByText("Team Dinner")).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Team Dinner", exact: true })).toBeVisible();
       await page.getByRole("button", { name: "Change restaurant", exact: true }).click();
       const picker = page.getByTestId("group-restaurant-picker");
       await expect(picker.locator("img")).toHaveCount(3);

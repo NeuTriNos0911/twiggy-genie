@@ -132,12 +132,12 @@ export function ChatRecommendationCards({
         {restaurants.map((rest) => (
           <div
             key={rest.restaurant_id}
-            className="rounded-xl border border-[#E6DCCB] bg-[#FFFDF9] p-3 text-sm"
+            className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3 text-sm"
           >
             <div className="flex items-start justify-between gap-2">
               <div>
-                <div className="font-bold text-[#1C1917]">{rest.name}</div>
-                <div className="text-[13px] text-[#57534E]">
+                <div className="font-bold text-[var(--ink)]">{rest.name}</div>
+                <div className="text-[13px] text-[var(--ink-muted)]">
                   {rest.cuisine} · ★ {rest.rating} · {rest.estimated_eta_minutes}m
                 </div>
               </div>
@@ -151,13 +151,13 @@ export function ChatRecommendationCards({
                     .map((dish) => (
                       <div
                         key={dish.dish_id}
-                        className="flex items-center justify-between gap-2 rounded-lg border border-[#E6DCCB] bg-white px-2.5 py-1.5"
+                        className="flex items-center justify-between gap-2 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5"
                       >
                         <div className="min-w-0">
-                          <div className="font-semibold break-words text-[#292524]">
+                          <div className="font-semibold break-words text-[var(--ink)]">
                             {dish.name}
                           </div>
-                          <div className="text-[13px] text-[#57534E]">
+                          <div className="text-[13px] text-[var(--ink-muted)]">
                             {dish.jain_friendly ? "Jain" : dish.veg_type} · ₹{dish.price_inr}
                             {dish.allergens.length > 0 ? ` · ${dish.allergens.join(", ")}` : ""}
                           </div>
@@ -188,11 +188,11 @@ export function ChatRecommendationCards({
         {dishes.map((dish) => (
           <div
             key={dish.dish_id}
-            className="flex items-center justify-between gap-2 rounded-xl border border-[#E6DCCB] bg-[#FFFDF9] px-3 py-2 text-sm"
+            className="flex items-center justify-between gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm"
           >
             <div className="min-w-0">
-              <div className="font-semibold break-words text-[#1C1917]">{dish.name}</div>
-              <div className="text-[13px] text-[#57534E]">
+              <div className="font-semibold break-words text-[var(--ink)]">{dish.name}</div>
+              <div className="text-[13px] text-[var(--ink-muted)]">
                 {dish.jain_friendly ? "Jain" : dish.veg_type} · Spice {dish.spice_level}/5 · ₹
                 {dish.price_inr}
               </div>

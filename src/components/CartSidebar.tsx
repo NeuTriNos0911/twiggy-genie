@@ -153,28 +153,28 @@ export function CartSidebar({
     <section
       data-testid="live-cart-panel"
       aria-label="Your cart"
-      className="rounded-2xl border border-[#E7DEC9] bg-white p-5"
+      className="rounded-2xl border border-[var(--hairline)] bg-[var(--surface)] p-5"
     >
       <div className="mb-5 flex items-center justify-between gap-3">
-        <h2 className="font-display text-2xl font-semibold text-[#191614]">Your cart</h2>
+        <h2 className="font-display text-2xl font-semibold text-[var(--ink)]">Your cart</h2>
         {cart && cart.items.length > 0 && (
           <button
             type="button"
             disabled={cartBusy}
             onClick={clearEntireCart}
-            className="min-h-11 px-2 text-sm font-medium text-red-700 underline-offset-4 hover:underline disabled:opacity-50"
+            className="min-h-11 px-2 text-sm font-medium text-[var(--error-ink)] underline-offset-4 hover:underline disabled:opacity-50"
           >
             {clearing ? "Clearing…" : "Clear"}
           </button>
         )}
       </div>
       {cart?.orderBudgetInr != null && (
-        <p className="mb-3 text-sm text-[#5A534C]">
+        <p className="mb-3 text-sm text-[var(--ink-muted)]">
           Total limit: <strong>₹{cart.orderBudgetInr}</strong> · change in chat
         </p>
       )}
       {Boolean(cart?.statedAllergens?.length) && (
-        <p className="mb-3 text-sm text-[#5A534C]">
+        <p className="mb-3 text-sm text-[var(--ink-muted)]">
           Excluding {cart?.statedAllergens?.join(", ")}.{" "}
           <Link
             href="/profile"
@@ -186,16 +186,19 @@ export function CartSidebar({
         </p>
       )}
       {staleNotice && (
-        <p role="status" className="mb-4 rounded-xl bg-amber-50 p-3 text-sm text-amber-950">
+        <p
+          role="status"
+          className="mb-4 rounded-xl bg-[var(--warning-surface)] p-3 text-sm text-[var(--warning-ink)]"
+        >
           {staleNotice}
         </p>
       )}
       {!cart ? (
-        <p className="py-5 text-sm text-[#5A534C]">Loading your cart…</p>
+        <p className="py-5 text-sm text-[var(--ink-muted)]">Loading your cart…</p>
       ) : cart.items.length === 0 ? (
         <div className="py-5">
-          <p className="font-medium text-[#191614]">Something good starts here.</p>
-          <p className="mt-2 text-sm leading-6 text-[#5A534C]">
+          <p className="font-medium text-[var(--ink)]">Something good starts here.</p>
+          <p className="mt-2 text-sm leading-6 text-[var(--ink-muted)]">
             Ask Genie for a meal or{" "}
             <Link
               href="/discover"
@@ -210,28 +213,29 @@ export function CartSidebar({
       ) : (
         <>
           {cart.restaurant && (
-            <div className="mb-3 rounded-xl bg-[#FAF6EE] p-3">
-              <h3 className="font-semibold text-[#191614]">{cart.restaurant.name}</h3>
-              <p className="mt-1 text-sm text-[#5A534C]">
+            <div className="mb-3 rounded-xl bg-[var(--canvas)] p-3">
+              <h3 className="font-semibold text-[var(--ink)]">{cart.restaurant.name}</h3>
+              <p className="mt-1 text-sm text-[var(--ink-muted)]">
                 {cart.restaurant.cuisine} · {cart.restaurant.city}
               </p>
-              <p className="mt-1 text-sm font-medium text-[#157347]">
+              <p className="mt-1 text-sm font-medium text-[var(--success)]">
                 {cart.etaMinutes === null
                   ? "Delivery estimate at review"
                   : `Arrives in about ${cart.etaMinutes} min`}
               </p>
             </div>
           )}
-          <ul className="divide-y divide-[#E7DEC9]">
+          <ul className="divide-y divide-[var(--hairline)]">
             {cart.items.map((item) => {
               return (
+                // ui-slop-ignore crowded-row-actions: Quantity and Remove are the core cart editing controls.
                 <li key={item.dishId} className="py-4">
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
-                      <p className="text-base font-semibold break-words text-[#191614]">
+                      <p className="text-base font-semibold break-words text-[var(--ink)]">
                         {item.quantity}x {item.name}
                       </p>
-                      <p className="mt-1 text-[13px] text-[#157347]">
+                      <p className="mt-1 text-[13px] text-[var(--success)]">
                         {item.jainFriendly
                           ? "Jain"
                           : item.vegType === "veg"
@@ -239,23 +243,23 @@ export function CartSidebar({
                             : item.vegType}
                       </p>
                       {item.allergens.length > 0 && (
-                        <p className="mt-1 text-[13px] text-amber-900">
+                        <p className="mt-1 text-[13px] text-[var(--warning-ink)]">
                           Contains {item.allergens.join(", ")}
                         </p>
                       )}
                     </div>
-                    <span className="shrink-0 text-base font-semibold text-[#191614] tabular-nums">
+                    <span className="shrink-0 text-base font-semibold text-[var(--ink)] tabular-nums">
                       ₹{item.lineTotalInr}
                     </span>
                   </div>
                   <div className="mt-3 flex items-center justify-between gap-2">
-                    <div className="inline-flex items-center overflow-hidden rounded-xl border border-[#8A7F6D] bg-white">
+                    <div className="inline-flex items-center overflow-hidden rounded-xl border border-[var(--control-border)] bg-[var(--surface)]">
                       <button
                         type="button"
                         aria-label={`Decrease quantity of ${item.name}`}
                         disabled={cartBusy}
                         onClick={() => updateQuantity(item.dishId, item.quantity - 1)}
-                        className="h-11 w-11 text-lg font-medium hover:bg-[#F4EDE0] focus-visible:-outline-offset-4 disabled:opacity-50"
+                        className="h-11 w-11 text-lg font-medium hover:bg-[var(--surface-warm)] focus-visible:-outline-offset-4 disabled:opacity-50"
                       >
                         −
                       </button>
@@ -270,7 +274,7 @@ export function CartSidebar({
                         aria-label={`Increase quantity of ${item.name}`}
                         disabled={cartBusy}
                         onClick={() => updateQuantity(item.dishId, item.quantity + 1)}
-                        className="h-11 w-11 text-lg font-medium hover:bg-[#F4EDE0] focus-visible:-outline-offset-4 disabled:opacity-50"
+                        className="h-11 w-11 text-lg font-medium hover:bg-[var(--surface-warm)] focus-visible:-outline-offset-4 disabled:opacity-50"
                       >
                         +
                       </button>
@@ -279,7 +283,7 @@ export function CartSidebar({
                       type="button"
                       disabled={cartBusy}
                       onClick={() => updateQuantity(item.dishId, 0)}
-                      className="min-h-11 px-2 text-sm font-medium text-red-700 hover:underline disabled:opacity-50"
+                      className="min-h-11 px-2 text-sm font-medium text-[var(--error-ink)] hover:underline disabled:opacity-50"
                     >
                       Remove
                     </button>
@@ -288,7 +292,7 @@ export function CartSidebar({
               );
             })}
           </ul>
-          <dl className="space-y-2 border-t border-[#E7DEC9] pt-4 text-sm text-[#5A534C]">
+          <dl className="space-y-2 border-t border-[var(--hairline)] pt-4 text-sm text-[var(--ink-muted)]">
             <div className="flex justify-between gap-3">
               <dt>
                 Subtotal · {cart.totalQuantity} {cart.totalQuantity === 1 ? "item" : "items"}
@@ -301,18 +305,18 @@ export function CartSidebar({
                 ₹{Math.max(0, Math.round((cart.totalInr - cart.subtotalInr) * 100) / 100)}
               </dd>
             </div>
-            <div className="flex justify-between gap-3 pt-2 text-lg font-semibold text-[#191614]">
+            <div className="flex justify-between gap-3 pt-2 text-lg font-semibold text-[var(--ink)]">
               <dt>Total</dt>
               <dd className="tabular-nums">₹{cart.totalInr}</dd>
             </div>
           </dl>
           {cart.exceedsHighValueThreshold && (
-            <p className="mt-3 rounded-xl bg-orange-50 p-3 text-sm text-[#9A3412]">
+            <p className="mt-3 rounded-xl bg-[var(--warning-surface)] p-3 text-sm text-[var(--warning-ink)]">
               Orders above ₹2,000 need an extra confirmation.
             </p>
           )}
           {cart.exceedsUserBudget && (
-            <p className="mt-3 rounded-xl bg-amber-50 p-3 text-sm text-amber-950">
+            <p className="mt-3 rounded-xl bg-[var(--warning-surface)] p-3 text-sm text-[var(--warning-ink)]">
               Above your saved budget of ₹{cart.defaultBudgetInr}. You’ll be asked to confirm.
             </p>
           )}
@@ -324,7 +328,7 @@ export function CartSidebar({
           >
             {previewing ? "Preparing review…" : "Review order"}
           </button>
-          <p className="mt-3 text-[13px] leading-5 text-[#5A534C]">
+          <p className="mt-3 text-[13px] leading-5 text-[var(--ink-muted)]">
             {cart.crossContaminationDisclaimer}
           </p>
         </>
@@ -332,7 +336,7 @@ export function CartSidebar({
       {error && (
         <p
           role="alert"
-          className="mt-3 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800"
+          className="mt-3 rounded-xl border border-[var(--error-border)] bg-[var(--error-surface)] p-3 text-sm text-[var(--error-ink)]"
         >
           {error}
         </p>

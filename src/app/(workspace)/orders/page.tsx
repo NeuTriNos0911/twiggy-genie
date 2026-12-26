@@ -87,44 +87,44 @@ export default function OrdersHistoryPage() {
 
   return (
     <section className={`${panelStyles.page} ${panelStyles.historyPage}`} aria-label="Orders">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E7DEC9] pb-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--hairline)] pb-4">
         <div>
-          <h1 className="font-display text-3xl font-semibold tracking-tight text-[#191614]">
+          <h1 className="font-display text-3xl font-semibold tracking-tight text-[var(--ink)]">
             Order History
           </h1>
-          <p className="text-sm text-[#5A534C]">Your recent meals and delivery updates.</p>
+          <p className="text-sm text-[var(--ink-muted)]">Your recent meals and delivery updates.</p>
         </div>
         <Link
           href="/chat"
-          className="rounded-full bg-[#E8520E] px-5 py-2 text-xs font-semibold text-white transition hover:bg-[#C74108]"
+          className="bg-action rounded-full px-5 py-2 text-xs font-semibold text-white transition hover:bg-[var(--action-hover)]"
         >
           New Order via Genie
         </Link>
       </div>
 
       {feedback && (
-        <div className="rounded-2xl border border-[#E7DEC9] bg-white px-4 py-3 text-xs font-medium text-[#191614]">
+        <div className="rounded-2xl border border-[var(--hairline)] bg-[var(--surface)] px-4 py-3 text-xs font-medium text-[var(--ink)]">
           {feedback}
         </div>
       )}
 
       {loading ? (
-        <div className="rounded-3xl border border-[#E7DEC9] bg-white p-8 text-sm text-[#5A534C]">
+        <div className="rounded-3xl border border-[var(--hairline)] bg-[var(--surface)] p-8 text-sm text-[var(--ink-muted)]">
           Loading orders...
         </div>
       ) : orders.length === 0 ? (
-        <div className="rounded-3xl border border-dashed border-[#D8CCB5] bg-white p-10 text-center">
-          <p className="text-sm text-[#5A534C]">You have not placed any orders yet.</p>
+        <div className="rounded-3xl border border-dashed border-[var(--control-border)] bg-[var(--surface)] p-10 text-center">
+          <p className="text-sm text-[var(--ink-muted)]">You have not placed any orders yet.</p>
           <div className="mt-4 flex justify-center gap-3">
             <Link
               href="/chat"
-              className="rounded-full bg-[#E8520E] px-5 py-2 text-xs font-semibold text-white hover:bg-[#C74108]"
+              className="bg-action rounded-full px-5 py-2 text-xs font-semibold text-white hover:bg-[var(--action-hover)]"
             >
               Ask Genie
             </Link>
             <Link
               href="/discover"
-              className="rounded-full border border-[#D8CCB5] bg-white px-5 py-2 text-xs font-semibold text-[#191614] hover:bg-[#F4EDE0]"
+              className="rounded-full border border-[var(--control-border)] bg-[var(--surface)] px-5 py-2 text-xs font-semibold text-[var(--ink)] hover:bg-[var(--surface-warm)]"
             >
               Browse Menus
             </Link>
@@ -140,29 +140,29 @@ export default function OrdersHistoryPage() {
           {orders.map((order) => (
             <article
               key={order.orderId}
-              className="flex flex-col justify-between gap-4 rounded-3xl border border-[#E7DEC9] bg-white p-5 shadow-xs sm:flex-row sm:items-center"
+              className="flex flex-col justify-between gap-4 rounded-3xl border border-[var(--hairline)] bg-[var(--surface)] p-5 shadow-xs sm:flex-row sm:items-center"
             >
               <div className="min-w-0 space-y-1">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-base font-semibold break-words text-[#191614]">
+                  <span className="text-base font-semibold break-words text-[var(--ink)]">
                     {order.restaurant.name}
                   </span>
                   <span
                     className={`rounded-full px-2.5 py-0.5 font-mono text-[11px] font-semibold ${
                       order.status === "CANCELLED"
-                        ? "bg-red-50 text-red-700"
+                        ? "bg-[var(--error-surface)] text-[var(--error-ink)]"
                         : order.status === "DELIVERED"
-                          ? "bg-[#157347] text-white"
-                          : "bg-orange-100 text-[#C74108]"
+                          ? "bg-[var(--leaf)] text-white"
+                          : "bg-[var(--warning-surface)] text-[var(--accent)]"
                     }`}
                   >
                     {order.status}
                   </span>
                 </div>
-                <p className="text-sm text-[#5A534C]">
+                <p className="text-sm text-[var(--ink-muted)]">
                   {order.items.map((i) => `${i.quantity}x ${i.name}`).join(", ")}
                 </p>
-                <p className="text-[13px] leading-6 text-[#5A534C] tabular-nums">
+                <p className="text-[13px] leading-6 text-[var(--ink-muted)] tabular-nums">
                   ₹{order.totalInr} · Placed {new Date(order.placedAt).toLocaleString()} · ETA{" "}
                   {order.etaMinutes} min
                 </p>
@@ -171,7 +171,7 @@ export default function OrdersHistoryPage() {
               <div className="flex shrink-0 flex-wrap items-center gap-2">
                 <Link
                   href={`/orders/${order.orderId}`}
-                  className="inline-flex min-h-11 items-center rounded-full bg-[#191614] px-4 py-2 text-[13px] font-semibold text-white transition hover:bg-[#322C28]"
+                  className="inline-flex min-h-11 items-center rounded-full bg-[var(--send-bg)] px-4 py-2 text-[13px] font-semibold text-[var(--send-ink)] transition hover:bg-[var(--send-bg)]"
                 >
                   {order.status === "DELIVERED" || order.status === "CANCELLED"
                     ? "View order"
@@ -182,7 +182,7 @@ export default function OrdersHistoryPage() {
                     type="button"
                     disabled={cancellingId === order.orderId}
                     onClick={() => handleCancel(order.orderId)}
-                    className="min-h-11 rounded-full border border-red-300 bg-white px-4 py-2 text-[13px] font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50"
+                    className="min-h-11 rounded-full border border-[var(--error-border)] bg-[var(--surface)] px-4 py-2 text-[13px] font-semibold text-[var(--error-ink)] hover:bg-[var(--error-surface)] disabled:opacity-50"
                   >
                     {cancellingId === order.orderId ? "Cancelling..." : "Cancel"}
                   </button>
